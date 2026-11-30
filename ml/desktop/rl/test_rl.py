@@ -19,6 +19,27 @@ sys.path.insert(0, str(Path(__file__).parent))
 import env  # noqa: E402
 
 
+def test_structured_contract_constants():
+    assert env.POLICY_SCHEMA_LEGACY == 1
+    assert env.POLICY_SCHEMA_STRUCTURED_V2 == 2
+    assert env.ACTION_KINDS == (
+        'build', 'upgrade', 'sell', 'send', 'frontierBuy', 'frontierManage', 'wait',
+    )
+    assert env.MAX_BUILD_SLOTS == 8
+    assert env.MAX_TOWER_TARGETS == 32
+    assert env.MAX_BRANCH_CHOICES == 4
+    assert env.SEND_SLOTS == 8
+    assert env.FRONTIER_BUY_SLOTS == 2
+    assert env.MAX_OWNED_FRONTIER == 8
+    assert env.MANAGE_ACTIONS == ('overcharge', 'dig', 'harvest')
+    assert env.STRUCTURED_MASK_NAMES == (
+        'kind', 'buildTower', 'buildZone', 'upgradeTarget', 'branch',
+        'sellTarget', 'send', 'frontierBuy', 'manageTarget', 'manageAction',
+    )
+    assert env.STRUCTURED_HEAD_DIM == 116
+    print('Structured-v2 contract constants: OK')
+
+
 def test_gae_hand_computed():
     # 3-step episode, gamma=0.99, lam=0.95.
     # r = [1.0, 0.0, -1.0], V = [0.5, 0.2, -0.3], done only on last step.
@@ -143,6 +164,8 @@ def test_policy_forward_mask_export():
         data = json.loads(p.read_text())
         assert data['state_dim'] == 17 and data['hidden'] == [128, 64]
         assert data['action_dim'] == env.ACTION_DIM
+        assert data['policySchema'] == env.POLICY_SCHEMA_LEGACY
+        assert data['actionContract'] == 'legacy-zone'
         assert len(data['layers']['trunk1_w']) == 128
         assert len(data['layers']['trunk1_w'][0]) == 17
         assert len(data['layers']['policy_w']) == env.ACTION_DIM
@@ -258,6 +281,7 @@ def test_per_faction_action_and_state_dims():
 
 
 if __name__ == '__main__':
+    test_structured_contract_constants()
     test_gae_hand_computed()
     test_gae_mid_episode_done()
     test_load_trajectories()

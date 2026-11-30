@@ -241,6 +241,18 @@ async function runMatchInner(
       .sort((a, b) => a.cost - b.cost);
   }
 
+  function frontierOwned(): import('../systems/bots/BotBrain').OwnedFrontierBuilding[] {
+    return frontierMgr.getActiveBuildings().map(b => ({
+      id: b.def.id,
+      cost: b.def.cost,
+      income: b.def.baseIncome,
+      mechanic: b.def.mechanic,
+      growthStacks: b.growthStacks,
+      digLevel: b.digLevel,
+      dormantWaves: b.dormantWaves,
+    }));
+  }
+
   function makeCtx(): BotContext {
     return {
       playerIndex: 0,
@@ -255,6 +267,7 @@ async function runMatchInner(
       placedTowers: placedTowersSnapshot(),
       sendOptions: [],
       frontierOptions: frontierOptions(),
+      frontierOwned: frontierOwned(),
       betweenWaves: waveMgr.betweenWaves,
       // Surface the next 3 waves so wave-lookahead brains can pick
       // counter towers. The `waveMgr.currentWave` is already
@@ -370,10 +383,11 @@ async function runMatchInner(
       case 'upgrade': {
         const t = towerMgr.towers.find(t => t.col === d.col && t.row === d.row);
         if (!t || !t.canUpgrade()) return false;
-        const cost = d.branch
-          ? (TOWER_TYPES[t.typeDef.upgrades[0]?.branches?.find(b => b.id === d.branch)?.transformsTo ?? '']?.cost ?? 9999)
-          : t.getUpgradeCost();
-        if (!economy.spend(cost)) return false;
+        // Use the same authoritative option list as the live Tower /
+        // BotAI path. The old first-upgrade lookup silently broke once a
+        // branched tower's ladder changed, and could charge the wrong fee.
+        const option = t.getUpgradeOptions().find(o => o.branchId === (d.branch ?? null));
+        if (!option || !economy.spend(option.cost)) return false;
         t.upgrade(d.branch ?? null);
         return true;
       }

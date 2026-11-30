@@ -27,9 +27,10 @@ import { TowerType, getTowerType } from '../../data/TowerTypes';
 import { FactionId, FACTIONS } from '../../data/Factions';
 import { Grid } from '../Grid';
 import { PathPoint } from '../Pathfinding';
+import { WaveDefinition } from '../../data/WaveDefinitions';
 import { EconomyManager } from '../EconomyManager';
 import { EventBus } from '../EventBus';
-import { BotBrain, BotContext, Cell, PlacedTower, createBrain } from './BotBrain';
+import { BotBrain, BotContext, Cell, PlacedTower, OwnedFrontierBuilding, VersusPublicState, createBrain } from './BotBrain';
 // Side-effect imports: register available brains in BRAIN_REGISTRY.
 // New brains need to be imported here (or elsewhere pulled in at
 // module-load time) to surface in lookups.
@@ -62,6 +63,9 @@ interface BotState {
    *  sends / frontier. Paid out at each `creditWaveClear` on top of
    *  the standard EconomyManager wave-clear bonus. */
   incomeBonus: number;
+  /** Send-only slice of incomeBonus, exposed to structured Versus
+   *  policies so they can learn send ROI without conflating frontier. */
+  sendIncome: number;
   /**
    * Each bot gets its own full EconomyManager + EventBus, identical
    * to what the human player uses. Same class, same subscriptions,
@@ -153,6 +157,9 @@ export class BotAI {
   private frontierActionCallback: BotFrontierActionCallback | null = null;
   private sendOptionsSupplier: SendOptionsSupplier | null = null;
   private frontierOptionsSupplier: FrontierOptionsSupplier | null = null;
+  private frontierOwnedSupplier: (() => OwnedFrontierBuilding[]) | null = null;
+  private upcomingWavesSupplier: (() => WaveDefinition[]) | null = null;
+  private versusStateSupplier: (() => VersusPublicState | null) | null = null;
   private betweenWavesSupplier: (() => boolean) | null = null;
   /** Suppliers for state that mutates between bot ticks — kept as
    *  closures so the driver doesn't hoard a whole-GameScene reference
@@ -191,6 +198,9 @@ export class BotAI {
     frontierActionCb?: BotFrontierActionCallback | null;
     sendOpts?: SendOptionsSupplier | null;
     frontierOpts?: FrontierOptionsSupplier | null;
+    frontierOwned?: (() => OwnedFrontierBuilding[]) | null;
+    upcomingWaves?: (() => WaveDefinition[]) | null;
+    versusState?: (() => VersusPublicState | null) | null;
     betweenWaves?: (() => boolean) | null;
   }): void {
     if (opts.sendCb !== undefined) this.sendCallback = opts.sendCb;
@@ -198,6 +208,9 @@ export class BotAI {
     if (opts.frontierActionCb !== undefined) this.frontierActionCallback = opts.frontierActionCb;
     if (opts.sendOpts !== undefined) this.sendOptionsSupplier = opts.sendOpts;
     if (opts.frontierOpts !== undefined) this.frontierOptionsSupplier = opts.frontierOpts;
+    if (opts.frontierOwned !== undefined) this.frontierOwnedSupplier = opts.frontierOwned;
+    if (opts.upcomingWaves !== undefined) this.upcomingWavesSupplier = opts.upcomingWaves;
+    if (opts.versusState !== undefined) this.versusStateSupplier = opts.versusState;
     if (opts.betweenWaves !== undefined) this.betweenWavesSupplier = opts.betweenWaves;
   }
 
@@ -239,6 +252,15 @@ export class BotAI {
     if (bot) bot.incomeBonus += amount;
   }
 
+  /** Send-only income tracking for structured Versus policies. The
+   *  generic incomeBonus remains unchanged for legacy brains. */
+  addSendIncome(playerIndex: number, amount: number): void {
+    const bot = this.bots.find(b => b.playerIndex === playerIndex);
+    if (!bot) return;
+    bot.incomeBonus += amount;
+    bot.sendIncome += amount;
+  }
+
   /** Deposit gold directly into a bot's economy. Used for per-hit
    *  gold bonuses (`gold_on_hit`, `jackpot`) that `TowerManager`
    *  collects off bot-owned towers — these don't go through the
@@ -257,6 +279,13 @@ export class BotAI {
     const m = new Map<number, number>();
     for (const b of this.bots) m.set(b.playerIndex, b.economy.gold);
     return m;
+  }
+
+  /** Permanent gold/wave income this bot has bought through sends.
+   *  Frontier income is owned by FrontierManager and reported separately
+   *  by the scene supplier. */
+  getSendIncome(playerIndex: number): number {
+    return this.bots.find(b => b.playerIndex === playerIndex)?.sendIncome ?? 0;
   }
 
   /** Read-only view of this bot's currently-placed towers. Used by
@@ -318,6 +347,7 @@ export class BotAI {
       cooldown: Math.random() * BASE_COOLDOWN_MS,
       placed: [],
       incomeBonus: 0,
+      sendIncome: 0,
       events,
       economy,
     };
@@ -409,6 +439,9 @@ export class BotAI {
         placedTowers: b.placed.slice(),
         sendOptions,
         frontierOptions,
+        frontierOwned: this.frontierOwnedSupplier?.() ?? [],
+        upcomingWaves: this.upcomingWavesSupplier?.() ?? [],
+        versus: this.versusStateSupplier?.() ?? undefined,
         betweenWaves,
       };
 

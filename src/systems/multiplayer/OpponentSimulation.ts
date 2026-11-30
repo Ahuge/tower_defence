@@ -91,6 +91,10 @@ export class OpponentSimulation {
   private mapDef: MapDefinition;
   creeps: SimCreep[] = [];
   private spawnQueue: { typeId: string; hp: number; speed: number }[] = [];
+  /** Sends bought between waves. They are merged into the next wave in
+   *  startWave(); enqueueing directly into spawnQueue was wrong because
+   *  startWave clears that queue and silently discarded every send. */
+  private pendingSends: SendCreepOption[] = [];
   private spawnTimer: number = 0;
   private spawnInterval: number = 500;
   paths: (PathPoint[] | null)[] = [];
@@ -292,6 +296,26 @@ export class OpponentSimulation {
         });
       }
     }
+
+    // Merge sends purchased during the preceding between-wave window.
+    // They are real pressure on the CPU, not cosmetic queue entries.
+    const waveTemplate = this.spawnQueue[0];
+    for (const opt of this.pendingSends) {
+      const ct = CREEP_TYPES[opt.creepType];
+      if (!ct) continue;
+      const resolved = ct.applyDifficulty(this.difficulty);
+      const count = opt.count * (ct.count || 1) * resolved.countMult;
+      const hp = waveTemplate
+        ? waveTemplate.hp
+        : Math.round(20 * ct.hpMultiplier * resolved.hpMult * this.difficulty.toughness * difficultyWaveBoost);
+      const speed = waveTemplate
+        ? waveTemplate.speed
+        : 80 * ct.speedMultiplier * resolved.speedMult;
+      for (let i = 0; i < count; i++) {
+        this.spawnQueue.push({ typeId: opt.creepType, hp, speed });
+      }
+    }
+    this.pendingSends = [];
 
     this.spawnInterval = waveDef.spawnInterval || 500;
     this.spawnTimer = 0;
@@ -522,13 +546,6 @@ export class OpponentSimulation {
   enqueueSend(opt: SendCreepOption): void {
     const ct = CREEP_TYPES[opt.creepType];
     if (!ct) return;
-    const count = opt.count * (ct.count || 1);
-    const tmpl = this.spawnQueue[0];
-    const hp = tmpl ? tmpl.hp : Math.round(20 * ct.hpMultiplier);
-    const speed = tmpl ? tmpl.speed : 80 * ct.speedMultiplier;
-    for (let i = 0; i < count; i++) {
-      this.spawnQueue.push({ typeId: opt.creepType, hp, speed });
-    }
-    this.waveActive = true;
+    this.pendingSends.push(opt);
   }
 }

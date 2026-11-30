@@ -105,6 +105,35 @@ ACTION_DIM_V1 = 9
 ACTION_SAVE_V1 = 7
 ACTION_UPGRADE_V1 = 8
 
+# Policy file schemas. Missing metadata in old JSON means LEGACY.
+POLICY_SCHEMA_LEGACY = 1
+POLICY_SCHEMA_STRUCTURED_V2 = 2
+
+# Structured-v2 factorized action contract. Keep in sync with
+# src/systems/bots/learning/RLActionContract.ts.
+ACTION_KINDS = (
+    'build', 'upgrade', 'sell', 'send', 'frontierBuy', 'frontierManage', 'wait',
+)
+MAX_BUILD_SLOTS = 8
+MAX_TOWER_TARGETS = 32
+MAX_BRANCH_CHOICES = 4
+SEND_SLOTS = 8
+FRONTIER_BUY_SLOTS = 2
+MAX_OWNED_FRONTIER = 8
+MANAGE_ACTIONS = ('overcharge', 'dig', 'harvest')
+STRUCTURED_MASK_NAMES = (
+    'kind', 'buildTower', 'buildZone', 'upgradeTarget', 'branch',
+    'sellTarget', 'send', 'frontierBuy', 'manageTarget', 'manageAction',
+)
+STRUCTURED_HEAD_DIM = (
+    len(ACTION_KINDS)
+    + MAX_BUILD_SLOTS + ZONE_DIM
+    + MAX_TOWER_TARGETS + MAX_BRANCH_CHOICES
+    + MAX_TOWER_TARGETS
+    + SEND_SLOTS + FRONTIER_BUY_SLOTS
+    + MAX_OWNED_FRONTIER + len(MANAGE_ACTIONS)
+)
+
 # Buildable towers per faction, in action order (cost order). The RL
 # policy is faction-agnostic: for tower i, actions
 # i*ZONE_DIM .. i*ZONE_DIM+ZONE_DIM-1 build FACTION_TOWERS[f][i] in

@@ -62,6 +62,10 @@ import {
   extractZoneSynergyFeatures, ZONE_SYNERGY_FEATURE_COUNT,
   computeArmyExposure,
 } from '../../learning/BoardEncoder';
+import {
+  RL_POLICY_SCHEMA_LEGACY, RL_POLICY_SCHEMA_STRUCTURED_V2,
+  RL_STRUCTURED_HEAD_DIM, RLPolicySchema,
+} from '../learning/RLActionContract';
 
 /** Arcane tower ids in action order (actions 0-6). Costs from
  *  TowerTypes: bolt 25, frost 35, storm 55, focus 90, drain 120,
@@ -529,6 +533,13 @@ export interface RLBrainOptions {
  *  Supports both legacy shared-trunk (`shared` or omitted) and
  *  decoupled actor-critic with residual blocks (`decoupled_res`). */
 export interface PolicyWeights {
+  /** Missing = legacy schema 1. Schema 2 uses factorized action heads;
+   *  it is never silently interpreted as a legacy flat policy. */
+  policySchema?: RLPolicySchema;
+  actionContract?: 'legacy-zone' | 'factorized-v2';
+  /** Schema 2 metadata. Legacy files continue to derive these from dims. */
+  build_slots?: number;
+  base_state_version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   arch?: 'shared' | 'decoupled_res';
   state_dim: number;
   hidden: number[];
@@ -642,6 +653,8 @@ export class RLBrain implements BotBrain {
   private policy: PolicyWeights | null = null;
   /** 1 = legacy 9-action policy, 2 = zone placement (86 actions). */
   private policyVersion: 1 | 2 = 2;
+  /** Policy file contract. Missing metadata is legacy schema 1. */
+  private policySchema: RLPolicySchema = RL_POLICY_SCHEMA_LEGACY;
   /** State feature version: 1/2 are the 17-dim state, 3 adds the
    *  spatial aggregates (22 dims), 4 adds per-zone spatial features
    *  (46 dims), 5 adds per-zone mazing potential (58 dims), 6 adds
@@ -726,10 +739,17 @@ export class RLBrain implements BotBrain {
     const policy = this.policy;
     if (!policy) return;
     const shape = derivePolicyShape(policy);
+    this.policySchema = shape.policySchema;
     this.policyVersion = shape.policyVersion;
     this.buildSlots = shape.buildSlots;
     this.stateVersion = shape.stateVersion;
     this.actionDim = shape.actionDim;
+    if (this.policySchema === RL_POLICY_SCHEMA_STRUCTURED_V2) {
+      throw new Error(
+        'RLBrain: structured-v2 policy recognised, but the factorized executor is not implemented yet. ' +
+        'Use a legacy policy or finish the schema-2 brain implementation.',
+      );
+    }
   }
 
   decide(ctx: BotContext): BotDecision {
@@ -1400,6 +1420,31 @@ export class RLBrain implements BotBrain {
  *  v4 46-dim per-zone state, as well as both `shared` and
  *  `decoupled_res` network architectures. */
 export function validatePolicyWeights(raw: PolicyWeights, source: string): PolicyWeights {
+  const policySchema = raw.policySchema ?? RL_POLICY_SCHEMA_LEGACY;
+  if (policySchema === RL_POLICY_SCHEMA_STRUCTURED_V2) {
+    if (raw.actionContract !== 'factorized-v2') {
+      throw new Error(`RLBrain: schema-2 policy ${source} must declare actionContract 'factorized-v2'`);
+    }
+    if (raw.action_dim !== RL_STRUCTURED_HEAD_DIM) {
+      throw new Error(
+        `RLBrain: schema-2 policy ${source} has action_dim ${raw.action_dim}, ` +
+        `expected structured head total ${RL_STRUCTURED_HEAD_DIM}`,
+      );
+    }
+    if (raw.build_slots !== 7 && raw.build_slots !== 8) {
+      throw new Error(`RLBrain: schema-2 policy ${source} must declare build_slots 7 or 8`);
+    }
+    if (!raw.base_state_version || raw.base_state_version < 2 || raw.base_state_version > 8) {
+      throw new Error(`RLBrain: schema-2 policy ${source} must declare base_state_version 2..8`);
+    }
+    if (!raw.layers) throw new Error(`RLBrain: policy ${source} missing layers`);
+    // Head-shape validation lands with the schema-2 executor. Metadata is
+    // validated here so bad files fail before any match starts.
+    return raw;
+  }
+  if (policySchema !== RL_POLICY_SCHEMA_LEGACY) {
+    throw new Error(`RLBrain: policy ${source} has unknown policySchema ${String(policySchema)}`);
+  }
   const isV1 = raw.action_dim === RL_ACTION_DIM_V1;
   const isValidZoneActionDim =
     raw.action_dim === RL_ACTION_DIM ||
@@ -1470,11 +1515,22 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
  *  version, and a 17-dim one keeps 17. Shared by RLBrain and the
  *  in-game PlacementAdvisor (which runs the same policy). */
 export function derivePolicyShape(policy: PolicyWeights): {
+  policySchema: RLPolicySchema;
   policyVersion: 1 | 2;
   buildSlots: number;
   stateVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   actionDim: number;
 } {
+  const policySchema = policy.policySchema ?? RL_POLICY_SCHEMA_LEGACY;
+  if (policySchema === RL_POLICY_SCHEMA_STRUCTURED_V2) {
+    return {
+      policySchema,
+      policyVersion: 2,
+      buildSlots: policy.build_slots ?? RL_MAX_BUILD_ACTIONS,
+      stateVersion: policy.base_state_version ?? 8,
+      actionDim: policy.action_dim,
+    };
+  }
   const policyVersion: 1 | 2 = policy.action_dim === RL_ACTION_DIM_V1 ? 1 : 2;
   const buildSlots = policyVersion === 2
     ? Math.floor((policy.action_dim - 2) / RL_ZONE_DIM)
@@ -1494,7 +1550,7 @@ export function derivePolicyShape(policy: PolicyWeights): {
           : baseStateDim === RL_STATE_DIM_V3
             ? 3
             : policyVersion === 1 ? 1 : 2;
-  return { policyVersion, buildSlots, stateVersion, actionDim: policy.action_dim };
+  return { policySchema, policyVersion, buildSlots, stateVersion, actionDim: policy.action_dim };
 }
 
 /** Action mask for a policy-driven decision, same rules as
@@ -1509,7 +1565,11 @@ export function computePolicyMask(
   populatedZones: ReadonlySet<number>,
   hasUpgradable: boolean,
 ): number[] {
-  const { policyVersion, buildSlots, actionDim } = derivePolicyShape(policy);
+  const shape = derivePolicyShape(policy);
+  if (shape.policySchema === RL_POLICY_SCHEMA_STRUCTURED_V2) {
+    throw new Error('computePolicyMask: schema-2 masks use computeStructuredActionMasks');
+  }
+  const { policyVersion, buildSlots, actionDim } = shape;
   const mask = new Array<number>(actionDim).fill(0);
   if (policyVersion === 1) {
     for (let i = 0; i < RL_MAX_BUILD_ACTIONS; i++) {
@@ -1549,6 +1609,9 @@ export function forwardPolicy(
   p: PolicyWeights,
   state: number[],
 ): { logits: number[]; value: number } {
+  if ((p.policySchema ?? RL_POLICY_SCHEMA_LEGACY) === RL_POLICY_SCHEMA_STRUCTURED_V2) {
+    throw new Error('forwardPolicy: schema-2 requires the factorized forward pass');
+  }
   const L = p.layers;
   if (p.arch === 'decoupled_res') {
     const a0 = matvecTanh(L.actor_in_w!, L.actor_in_b!, state);
@@ -1882,7 +1945,11 @@ export function rankPolicyActions(
   state: number[],
   mask: number[],
 ): PolicyRanking {
-  const { buildSlots, stateVersion } = derivePolicyShape(policy);
+  const shape = derivePolicyShape(policy);
+  if (shape.policySchema === RL_POLICY_SCHEMA_STRUCTURED_V2) {
+    throw new Error('rankPolicyActions: schema-2 ranking requires the factorized executor');
+  }
+  const { buildSlots, stateVersion } = shape;
   const { logits } = forwardPolicy(policy, state);
   const masked = logits.map((l, i) => (mask[i] === 1 ? l : -1e9));
   const probs = softmax(masked);

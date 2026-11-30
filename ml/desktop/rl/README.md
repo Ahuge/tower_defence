@@ -127,6 +127,47 @@ step.
 use the old 9-action mask/execute path and the old state feature 15
 (betweenWaves), so previously trained policies remain evaluable.
 
+## Policy schemas and the structured-v2 contract
+
+Policy JSON now carries explicit contract metadata:
+
+```json
+{
+  "policySchema": 1,
+  "actionContract": "legacy-zone"
+}
+```
+
+Missing metadata is treated as schema 1, so every existing policy keeps
+its old state, mask and execution path. New exports declare the schema
+explicitly. Schema 2 is recognised and validated separately; it fails
+fast until the factorized executor is implemented rather than silently
+running as a legacy flat policy.
+
+Schema 2 uses the pure contract in
+`src/systems/bots/learning/RLActionContract.ts`:
+
+| Kind | Arguments | Phase |
+|---|---|---|
+| build | tower slot + zone | between waves / mid-wave |
+| upgrade | target tower + default/branch | between waves / mid-wave |
+| sell | target tower | between waves / mid-wave |
+| send | send option slot | between waves, Versus |
+| frontierBuy | available building slot | between waves |
+| frontierManage | owned building + overcharge/dig/harvest | between waves |
+| wait | none | both |
+
+The contract fixes target ordering, head sizes and mask rules. Python
+mirrors the constants in `env.py` (`ACTION_KINDS`, `STRUCTURED_MASK_NAMES`,
+`STRUCTURED_HEAD_DIM`). Exact-cell selection remains the environment's
+job; the policy chooses tower + zone and the existing placement scorer
+picks the cell.
+
+`BotContext` now optionally exposes `frontierOwned` and `versus` public
+state. `BotAI` passes `upcomingWaves`, owned frontier and public Versus
+state through suppliers. Legacy state extractors ignore these fields,
+which is pinned by tests so old policies remain unchanged.
+
 **Send is excluded.** Standard mode has no send target
 (`HeadlessMatch` returns false for sends), so including it would teach
 the agent a no-op action.

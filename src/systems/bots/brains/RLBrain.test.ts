@@ -8,6 +8,7 @@ import { Grid } from '../../Grid';
 import {
   extractState, forwardPolicy, computeMazeDelta, computePlacementImpact,
   buildDynamicSerpentineScaffold, PolicyWeights, rankPolicyActions,
+  derivePolicyShape, validatePolicyWeights, RLBrain,
   RL_STATE_DIM, RL_STATE_DIM_V3, RL_STATE_DIM_V4, RL_STATE_DIM_V5, RL_STATE_DIM_V6, RL_STATE_DIM_V7, RL_STATE_DIM_V8, RL_ACTION_DIM,
   ARCANE_TOWER_IDS, RL_FACTION_TOWERS, buildSlotsForTowers,
 } from './RLBrain';
@@ -18,6 +19,7 @@ import {
   AURA_FEATURE_COUNT, ZONE_SYNERGY_FEATURE_COUNT,
 } from '../../learning/BoardEncoder';
 import { findPath } from '../../Pathfinding';
+import { RL_STRUCTURED_HEAD_DIM } from '../learning/RLActionContract';
 
 function ctx(): BotContext {
   const grid = new Grid(undefined, 8, 12);
@@ -304,6 +306,98 @@ describe('buildDynamicSerpentineScaffold', () => {
       }
       expect(totalCells).toBeGreaterThan(30);
     }
+  });
+});
+
+describe('policy schema negotiation', () => {
+  function legacyPolicy(): PolicyWeights {
+    const d = 4;
+    const sDim = RL_STATE_DIM_V7;
+    const aDim = RL_ACTION_DIM;
+    const zeros = (rows: number, cols: number) =>
+      Array.from({ length: rows }, () => new Array(cols).fill(0));
+    return {
+      arch: 'decoupled_res',
+      state_dim: sDim,
+      hidden: [d, d],
+      action_dim: aDim,
+      layers: {
+        actor_in_w: zeros(d, sDim), actor_in_b: new Array(d).fill(0),
+        actor_res1_w: zeros(d, d), actor_res1_b: new Array(d).fill(0),
+        actor_res2_w: zeros(d, d), actor_res2_b: new Array(d).fill(0),
+        critic_in_w: zeros(d, sDim), critic_in_b: new Array(d).fill(0),
+        critic_res1_w: zeros(d, d), critic_res1_b: new Array(d).fill(0),
+        critic_res2_w: zeros(d, d), critic_res2_b: new Array(d).fill(0),
+        policy_w: zeros(aDim, d), policy_b: new Array(aDim).fill(0),
+        value_w: zeros(1, d), value_b: [0],
+      },
+    };
+  }
+
+  it('treats missing schema metadata as the unchanged legacy contract', () => {
+    const policy = legacyPolicy();
+    expect(validatePolicyWeights(policy, 'legacy')).toBe(policy);
+    expect(derivePolicyShape(policy)).toEqual({
+      policySchema: 1,
+      policyVersion: 2,
+      buildSlots: 7,
+      stateVersion: 7,
+      actionDim: RL_ACTION_DIM,
+    });
+  });
+
+  it('does not change legacy state features when new optional context fields are present', () => {
+    const base = ctx();
+    const enriched: BotContext = {
+      ...base,
+      frontierOwned: [{
+        id: 'leyline_nexus_1', cost: 55, income: 5, mechanic: 'overcharge',
+        growthStacks: 2, digLevel: 0, dormantWaves: 1,
+      }],
+      versus: {
+        opponentLives: 11,
+        opponentWave: 9,
+        incomingSends: [{ id: 'send_armored', count: 2 }],
+        sendIncome: 7,
+      },
+    };
+    expect(extractState(enriched, ARCANE_TOWER_IDS, 8))
+      .toEqual(extractState(base, ARCANE_TOWER_IDS, 8));
+  });
+
+  it('recognises schema-2 metadata and fails fast instead of running it as legacy', () => {
+    const structured: PolicyWeights = {
+      policySchema: 2,
+      actionContract: 'factorized-v2',
+      build_slots: 7,
+      base_state_version: 8,
+      state_dim: RL_STATE_DIM_V8,
+      hidden: [4, 4],
+      action_dim: RL_STRUCTURED_HEAD_DIM,
+      layers: {} as PolicyWeights['layers'],
+    };
+    expect(validatePolicyWeights(structured, 'structured')).toBe(structured);
+    expect(derivePolicyShape(structured)).toEqual({
+      policySchema: 2,
+      policyVersion: 2,
+      buildSlots: 7,
+      stateVersion: 8,
+      actionDim: RL_STRUCTURED_HEAD_DIM,
+    });
+    expect(() => new RLBrain({ policyJSON: structured, useLearnedScorer: false }))
+      .toThrow(/structured-v2.*not implemented yet/i);
+  });
+
+  it('rejects schema-2 files without an explicit action contract', () => {
+    const structured = {
+      ...legacyPolicy(),
+      policySchema: 2 as const,
+      action_dim: RL_STRUCTURED_HEAD_DIM,
+      build_slots: 7,
+      base_state_version: 8 as const,
+    };
+    expect(() => validatePolicyWeights(structured, 'bad-structured'))
+      .toThrow(/factorized-v2/);
   });
 });
 

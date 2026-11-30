@@ -26,6 +26,7 @@ import { generateRandomMap, getDailySeed } from '../data/MapGenerator';
 import { DifficultyLevel, DIFFICULTIES, DifficultyHints } from '../data/Difficulty';
 import { DraftModifier } from '../data/DraftModifiers';
 import { IncomeManager } from '../systems/IncomeManager';
+import { FrontierManager } from '../systems/FrontierManager';
 import { SendManager } from '../systems/SendManager';
 import { GameMode, GameModeContext } from '../systems/GameMode';
 import { StandardMode } from '../systems/modes/StandardMode';
@@ -239,6 +240,13 @@ export class GameScene extends Phaser.Scene {
   // (needs playerFactions + zone data).
   circleBotAI: BotAI | null = null;
   cpuOpponentAI: BotAI | null = null;
+  /** CPU-side frontier uses the real FrontierManager, not the old flat
+   *  income approximation, so trained manage actions have live state. */
+  private _cpuFrontierMgr: FrontierManager | null = null;
+  private _cpuFrontierIncome: IncomeManager | null = null;
+  /** Sends the human has bought for the CPU's current wave. Public to
+   *  the CPU policy; cleared when the shadow sim starts the wave. */
+  private _cpuIncomingSendIds: string[] = [];
   /** Wave number the CPU opponent's shadow sim has most recently
    *  completed. Guards against re-firing `wave_cleared` every frame
    *  while the countdown is ticking between waves. */
@@ -906,6 +914,11 @@ export class GameScene extends Phaser.Scene {
     GameUIStore.setOpponentMinimapVisible(false);
     this.opponentSim = null;
     this.viewingOpponent = false;
+    this.cpuOpponentAI = null;
+    this._cpuFrontierMgr = null;
+    this._cpuFrontierIncome = null;
+    this._cpuIncomingSendIds = [];
+    this._cpuLastClearedWave = 0;
     this._attackerCpuBotAI = null;
     this._attackerInstantWinFired = false;
     // Only keep registry entries for the current mode
@@ -1389,6 +1402,9 @@ export class GameScene extends Phaser.Scene {
       // (no walls, never panic, never feel "covered enough", never save
       // for ultimate). See AttackerDefenderBrain.ts.
       this._attackerCpuBotAI.addBot(0, defenderFaction, candidateCells, 'attacker_defender');
+      this._attackerCpuBotAI.setMetaCallbacks({
+        upcomingWaves: () => this.waves.slice(this.currentWave, this.currentWave + 3),
+      });
       // Seed gold: enough for ~10-15 cheap towers wave 1 so the
       // defender starts with real teeth instead of placing 1 bolt
       // before the player rushes Send. Combined with hard-difficulty
@@ -1523,6 +1539,9 @@ export class GameScene extends Phaser.Scene {
       onWaveStart: (wave, waveNum, totalWaves) => {
         this.towerMgr.spawnBroodMotherSwarmlings();
         this.opponentSim?.startWave(wave);
+        // The CPU policy could see human sends while planning this wave;
+        // once the shadow sim consumes them, they are no longer pending.
+        this._cpuIncomingSendIds = [];
         const creepTypes = [...new Set(wave.groups.map(g => g.creepType))];
         this.eventLog.waveStarted(waveNum, totalWaves, creepTypes);
         this.upcomingWaves.update(waveNum, this.waves);
@@ -1939,6 +1958,9 @@ export class GameScene extends Phaser.Scene {
           const zone = circleMapDef.zones?.[botIndex];
           if (fac && zone) this.circleBotAI.addBot(botIndex, fac, zone, 'balanced');
         }
+        this.circleBotAI.setMetaCallbacks({
+          upcomingWaves: () => this.waves.slice(this.currentWave, this.currentWave + 3),
+        });
         // Campaign coop_with_bot missions (M9 etc.): give the bot ally
         // a real helping-hand economy. Without this the bot starts
         // with the same lean budget a human player has and barely
@@ -2861,7 +2883,15 @@ export class GameScene extends Phaser.Scene {
   private setupCpuOpponent(): void {
     if (!this.versus || !this.opponentSim) return;
     const CPU_INDEX = 1; // arbitrary non-0 index — the human is 0
+    const cpuFaction = this.versus.cpuFaction as FactionId;
     const cpuGrid = new Grid(this.getMapDef());
+    // Real frontier state for the CPU: purchase, growth/dig/gamble and
+    // overcharge all use the same manager as the human. Only the payout
+    // is routed into the bot's private economy.
+    const cpuFrontierEvents = new EventBus();
+    this._cpuFrontierIncome = new IncomeManager(cpuFrontierEvents);
+    this._cpuFrontierIncome.baseIncome = 0;
+    this._cpuFrontierMgr = new FrontierManager(cpuFrontierEvents, this._cpuFrontierIncome, cpuFaction);
     // Full-grid candidate set — unlike Circle Co-op, no zone
     // restriction. Every placeable cell is fair game for the bot.
     const candidates: { col: number; row: number }[] = [];
@@ -2989,10 +3019,6 @@ export class GameScene extends Phaser.Scene {
     // sends land on the CPU's shadow sim (so send is no longer
     // cosmetic in CPU matches), and the bot can purchase its own
     // sends / frontier to build income and pressure the human.
-    const cpuFaction = this.versus.cpuFaction as FactionId;
-    const frontierPool = cpuFaction === 'chaos'
-      ? getAllFactionFrontierBuildings()
-      : (FRONTIER_BUILDINGS[cpuFaction] ?? GENERIC_OUTPOSTS);
     this.cpuOpponentAI.setMetaCallbacks({
       // Human sends land on CPU shadow sim.
       // (Wired on versus below — this block only sets up the bot's
@@ -3006,18 +3032,30 @@ export class GameScene extends Phaser.Scene {
         this.sendMgr.queueSend(opt);
         this.eventLog.gameMessage(`CPU sent ${opt.name}!`);
         this.versus!.sendsReceived++;
-        this.cpuOpponentAI?.addIncomeBonus(1, income);
+        this.cpuOpponentAI?.addSendIncome(1, income);
         return true;
       },
       frontierCb: (_idx, buildingId) => {
-        const b = frontierPool.find(b => b.id === buildingId);
-        if (!b) return false;
-        // We don't simulate the faction-specific mechanic (dig /
-        // overcharge / grow / gamble) for the CPU — a flat income
-        // bump matches baseIncome closely enough and avoids a
-        // headless FrontierManager per bot.
-        this.cpuOpponentAI?.addIncomeBonus(1, b.baseIncome);
+        const b = this._cpuFrontierMgr?.availableBuildings.find(b => b.id === buildingId);
+        if (!b || !this._cpuFrontierMgr) return false;
+        this._cpuFrontierMgr.purchaseBuilding(b);
         this.eventLog.gameMessage(`CPU built ${b.name} (+${b.baseIncome}g/wave).`);
+        return true;
+      },
+      frontierActionCb: (_idx, action, target) => {
+        const mgr = this._cpuFrontierMgr;
+        if (!mgr) return false;
+        let gold = 0;
+        if (target.defId) {
+          if (action === 'overcharge') gold = mgr.overchargeAllOfType(target.defId);
+          else if (action === 'dig') mgr.digAllOfType(target.defId);
+          else gold = mgr.harvestAllOfType(target.defId);
+        } else if (target.idx !== undefined) {
+          if (action === 'overcharge') gold = mgr.overchargeBuilding(target.idx);
+          else if (action === 'dig') mgr.digDeeper(target.idx);
+          else gold = mgr.harvestGrowth(target.idx);
+        }
+        if (gold > 0) this.cpuOpponentAI?.creditGold(1, gold);
         return true;
       },
       sendOpts: () => {
@@ -3029,7 +3067,28 @@ export class GameScene extends Phaser.Scene {
           unlocked: wave >= opt.unlockWave,
         }));
       },
-      frontierOpts: () => frontierPool.map(b => ({ id: b.id, cost: b.cost, income: b.baseIncome })),
+      frontierOpts: () => (this._cpuFrontierMgr?.availableBuildings ?? [])
+        .map(b => ({ id: b.id, cost: b.cost, income: b.baseIncome })),
+      frontierOwned: () => (this._cpuFrontierMgr?.getActiveBuildings() ?? []).map(b => ({
+        id: b.def.id,
+        cost: b.def.cost,
+        income: b.def.baseIncome,
+        mechanic: b.def.mechanic,
+        growthStacks: b.growthStacks,
+        digLevel: b.digLevel,
+        dormantWaves: b.dormantWaves,
+      })),
+      upcomingWaves: () => this.waves.slice(this.currentWave, this.currentWave + 3),
+      versusState: () => {
+        const counts = new Map<string, number>();
+        for (const id of this._cpuIncomingSendIds) counts.set(id, (counts.get(id) ?? 0) + 1);
+        return {
+          opponentLives: this.lives,
+          opponentWave: this.currentWave,
+          incomingSends: [...counts].map(([id, count]) => ({ id, count })),
+          sendIncome: this.cpuOpponentAI?.getSendIncome(1) ?? 0,
+        };
+      },
       betweenWaves: () => this.betweenWaves,
     });
 
@@ -3037,7 +3096,10 @@ export class GameScene extends Phaser.Scene {
     // `send_purchased` actually lands on the CPU's shadow sim.
     this.versus.cpuSendReceiver = (sendOptionId) => {
       const opt = SEND_OPTIONS.find(o => o.id === sendOptionId);
-      if (opt) this.opponentSim?.enqueueSend(opt);
+      if (opt) {
+        this._cpuIncomingSendIds.push(sendOptionId);
+        this.opponentSim?.enqueueSend(opt);
+      }
     };
 
     this.eventLog.gameMessage(`CPU opponent: ${this.versus.cpuFaction} (${this.versus.cpuBrainId})`);
@@ -5958,6 +6020,14 @@ export class GameScene extends Phaser.Scene {
     this.circleBotAI?.creditWaveClear(waveNum);
     this.cpuOpponentAI?.creditWaveClear(waveNum);
     this._attackerCpuBotAI?.creditWaveClear(waveNum);
+    // CPU frontier uses the real manager: pay steady income plus this
+    // wave's dig/grow/gamble bonus into the bot's private economy.
+    if (this._cpuFrontierMgr && this._cpuFrontierIncome) {
+      const frontierBonus = this._cpuFrontierMgr.onWaveEnd(waveNum);
+      this._cpuFrontierMgr.rotateRandomFrontier();
+      const frontierIncome = this._cpuFrontierIncome.frontierIncome + frontierBonus;
+      if (frontierIncome > 0) this.cpuOpponentAI?.creditGold(1, frontierIncome);
+    }
     this.eventLog.waveCleared(waveNum, this.incomeMgr.getWaveIncome());
     this.statsTracker.recordWaveCompleted();
 

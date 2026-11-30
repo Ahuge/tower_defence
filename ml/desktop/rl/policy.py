@@ -145,6 +145,8 @@ class ActorCritic(nn.Module):
                 'value_b': sd['value_head.bias'].tolist(),
             }
         out = {
+            'policySchema': 1,
+            'actionContract': 'legacy-zone',
             'arch': self.arch,
             'state_dim': self.state_dim,
             'hidden': self.hidden,

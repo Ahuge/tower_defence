@@ -1,5 +1,43 @@
 # Changelog
 
+## 2026-11-29
+
+### RL v2 Foundation: Schema Negotiation, Context Parity and Structured Actions
+
+Started the RL v2 work without changing any existing policy's behavior:
+
+- **Explicit policy schemas.** Policy JSON can now declare
+  `policySchema` + `actionContract`. Missing metadata remains legacy
+  schema 1; schema 2 is recognised and fails fast until its factorized
+  executor lands instead of silently running as a flat legacy policy.
+- **Structured action contract.** New pure
+  `RLActionContract.ts` defines factorized build / targeted upgrade /
+  branch / sell / send / frontier purchase / frontier manage / wait
+  actions, stable target ordering, phase-aware masks and resolution into
+  the existing `BotDecision` union. Python mirrors the constants in
+  `env.py`; 12 contract tests cover masks, branches, frontier state,
+  stale actions and zone validation.
+- **Train/live context parity.** `BotAI` now passes upcoming waves,
+  owned frontier state and public Versus state. Legacy state extractors
+  ignore the new optional fields, pinned by golden tests.
+- **Real CPU frontier.** Versus CPU purchases and
+  overcharge/dig/harvest actions now use `FrontierManager` instead of a
+  flat income approximation, with wave-end income routed into the bot's
+  private economy.
+- **Authoritative branch costs.** `HeadlessMatch` now uses
+  `Tower.getUpgradeOptions()` for upgrade fees, matching the live game
+  and `BotAI` instead of a brittle first-upgrade lookup.
+- **Send income tracking.** `BotAI` tracks send-only income separately
+  so structured Versus policies can learn send ROI without conflating
+  frontier income.
+- **CPU sends are no longer discarded.** `OpponentSimulation` now keeps
+  between-wave sends in a pending queue and merges them into the next
+  wave; `startWave()` used to clear the spawn queue and silently drop
+  every human send.
+
+Validation: `tsc --noEmit`, full vitest suite, Python `test_rl.py`, and
+headless integration tests for frontier context + branch-cost parity.
+
 ## 2026-11-22
 
 ### Phone: Waves / Economy Panels No Longer Cover the Versus Minimap
