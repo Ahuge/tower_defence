@@ -204,6 +204,8 @@ interface EpisodeSummary {
   waveReached: number;
   won: boolean;
   steps: number;
+  /** Schema-2 only: sampled actions the env could not execute. */
+  downgradedActions?: number;
 }
 
 async function main(): Promise<void> {
@@ -294,6 +296,7 @@ async function main(): Promise<void> {
           reward: round6(s.reward),
           mask: s.mask,
           done: s.done,
+          ...(s.structuredHeads ? { heads: s.structuredHeads } : {}),
         }) + '\n',
       );
     }
@@ -307,6 +310,9 @@ async function main(): Promise<void> {
       waveReached: result.waveReached,
       won,
       steps: steps.length,
+      ...(brain.getTrajectory()[0]?.structuredHeads
+        ? { downgradedActions: brain.getStructuredStats().downgraded }
+        : {}),
     });
     console.log(
       `  ep ${ep} [${mapId}] seed=${seed}: ${won ? 'WON' : result.outcome} ` +

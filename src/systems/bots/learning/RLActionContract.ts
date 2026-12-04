@@ -38,6 +38,89 @@ export const RL_ACTION_MASK_NAMES = [
   'sellTarget', 'send', 'frontierBuy', 'manageTarget', 'manageAction',
 ] as const;
 
+/** Factorized head names, in canonical order. Masks, recorded head
+ *  indices and flat concatenated masks all use this order. Mirrors
+ *  STRUCTURED_HEAD_NAMES in ml/desktop/rl/env.py. */
+export const RL_HEAD_NAMES = [
+  'kind', 'buildTower', 'buildZone', 'upgradeTarget', 'branch',
+  'sellTarget', 'send', 'frontierBuy', 'manageTarget', 'manageAction',
+] as const;
+export type RLHeadName = typeof RL_HEAD_NAMES[number];
+
+export const RL_HEAD_SIZES: Record<RLHeadName, number> = {
+  kind: RL_ACTION_KINDS.length,
+  buildTower: RL_MAX_BUILD_SLOTS,
+  buildZone: RL_ZONE_DIM,
+  upgradeTarget: RL_MAX_TOWER_TARGETS,
+  branch: RL_MAX_BRANCH_CHOICES,
+  sellTarget: RL_MAX_TOWER_TARGETS,
+  send: RL_SEND_SLOTS,
+  frontierBuy: RL_FRONTIER_BUY_SLOTS,
+  manageTarget: RL_MAX_OWNED_FRONTIER,
+  manageAction: RL_MANAGE_ACTIONS.length,
+};
+
+/** Autoregressive conditioning: a child head also sees a one-hot of its
+ *  parent head's chosen index (zone given tower, branch given target,
+ *  manage action given building). */
+export const RL_HEAD_PARENTS: Partial<Record<RLHeadName, RLHeadName>> = {
+  buildZone: 'buildTower',
+  branch: 'upgradeTarget',
+  manageAction: 'manageTarget',
+};
+
+/** Which argument heads each kind samples, in sampling order. The joint
+ *  log-probability of an action is log p(kind) plus the masked
+ *  log-probability of each listed head. Mirrors KIND_HEADS in env.py. */
+export const RL_KIND_HEADS: Record<RLActionKind, readonly RLHeadName[]> = {
+  build: ['buildTower', 'buildZone'],
+  upgrade: ['upgradeTarget', 'branch'],
+  sell: ['sellTarget'],
+  send: ['send'],
+  frontierBuy: ['frontierBuy'],
+  frontierManage: ['manageTarget', 'manageAction'],
+  wait: [],
+};
+
+/** Encode an action as one index per head (-1 = head unused). */
+export function encodeStructuredAction(action: StructuredRLAction): number[] {
+  const out = new Array<number>(RL_HEAD_NAMES.length).fill(-1);
+  const set = (h: RLHeadName, v: number) => { out[RL_HEAD_NAMES.indexOf(h)] = v; };
+  set('kind', RL_ACTION_KINDS.indexOf(action.kind));
+  switch (action.kind) {
+    case 'build': set('buildTower', action.towerSlot); set('buildZone', action.zone); break;
+    case 'upgrade': set('upgradeTarget', action.targetSlot); set('branch', action.branchSlot); break;
+    case 'sell': set('sellTarget', action.targetSlot); break;
+    case 'send': set('send', action.sendSlot); break;
+    case 'frontierBuy': set('frontierBuy', action.frontierSlot); break;
+    case 'frontierManage': set('manageTarget', action.targetSlot); set('manageAction', action.actionSlot); break;
+    case 'wait': break;
+  }
+  return out;
+}
+
+/** Inverse of encodeStructuredAction. */
+export function decodeStructuredAction(heads: readonly number[]): StructuredRLAction {
+  const get = (h: RLHeadName) => heads[RL_HEAD_NAMES.indexOf(h)];
+  const kind = RL_ACTION_KINDS[get('kind')];
+  switch (kind) {
+    case 'build': return { kind, towerSlot: get('buildTower'), zone: get('buildZone') };
+    case 'upgrade': return { kind, targetSlot: get('upgradeTarget'), branchSlot: get('branch') };
+    case 'sell': return { kind, targetSlot: get('sellTarget') };
+    case 'send': return { kind, sendSlot: get('send') };
+    case 'frontierBuy': return { kind, frontierSlot: get('frontierBuy') };
+    case 'frontierManage': return { kind, targetSlot: get('manageTarget'), actionSlot: get('manageAction') };
+    default: return { kind: 'wait' };
+  }
+}
+
+/** Concatenate masks in RL_HEAD_NAMES order (length RL_STRUCTURED_HEAD_DIM). */
+export function flattenStructuredMasks(masks: RLActionMasks): number[] {
+  const out: number[] = [];
+  for (const h of RL_HEAD_NAMES) out.push(...masks[h]);
+  return out;
+}
+
 /** Total scalar outputs across all factorized heads. Useful for policy
  *  metadata / shape validation; it is not a flat action dimension. */
 export const RL_STRUCTURED_HEAD_DIM =
@@ -237,9 +320,13 @@ export function resolveStructuredAction(
       if (!tower || ctx.budget < tower.cost || action.zone < 0 || action.zone >= RL_ZONE_DIM) return null;
       const cell = opts.pickBuildCell(ctx, tower, action.zone);
       if (!cell) return null;
-      const inZone = zoneOfCell(cell.col, cell.row, ctx.grid?.cols ?? 36, ctx.grid?.rows ?? 26) === action.zone;
+      // The env's picker may use the 2-row seam strip of the zone's column
+      // sector (RLBrain.pickCellInZone does, so switchbacks can seal across
+      // the mid-row seam), so accept any cell in the same column sector.
+      const cellZone = zoneOfCell(cell.col, cell.row, ctx.grid?.cols ?? 36, ctx.grid?.rows ?? 26);
+      const inSector = cellZone % RL_ZONE_COLS === action.zone % RL_ZONE_COLS;
       const inCandidates = ctx.candidateCells.some(c => c.col === cell.col && c.row === cell.row);
-      return inZone && inCandidates
+      return inSector && inCandidates
         ? { kind: 'place', col: cell.col, row: cell.row, type: tower }
         : null;
     }

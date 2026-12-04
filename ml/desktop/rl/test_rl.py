@@ -37,6 +37,11 @@ def test_structured_contract_constants():
         'sellTarget', 'send', 'frontierBuy', 'manageTarget', 'manageAction',
     )
     assert env.STRUCTURED_HEAD_DIM == 116
+    assert env.STRUCTURED_STATE_DIM == 441
+    assert env.STRUCTURED_ACTION_HEADS['kind'] == 7
+    assert tuple(env.STRUCTURED_ACTION_HEADS) == env.STRUCTURED_HEAD_NAMES
+    assert sum(env.STRUCTURED_ACTION_HEADS.values()) == env.STRUCTURED_HEAD_DIM
+    assert tuple(env.STRUCTURED_KIND_HEADS) == env.ACTION_KINDS
     print('Structured-v2 contract constants: OK')
 
 
@@ -280,6 +285,60 @@ def test_per_faction_action_and_state_dims():
     print('per-faction action/state dims: OK')
 
 
+def test_structured_policy():
+    try:
+        import torch
+    except ImportError:
+        print('structured policy: SKIPPED (no torch)')
+        return
+    from policy import StructuredActorCritic, HEAD_OFFSETS, load_any_policy
+    from train_ppo import ppo_update
+    torch.manual_seed(0)
+    m = StructuredActorCritic(hidden=16)
+    B = 12
+    states = torch.rand(B, env.STRUCTURED_STATE_DIM)
+    masks = torch.zeros(B, env.STRUCTURED_HEAD_DIM)
+    heads = torch.full((B, len(env.STRUCTURED_HEAD_NAMES)), -1, dtype=torch.long)
+    for b in range(B):
+        kind = env.ACTION_KINDS[b % len(env.ACTION_KINDS)]
+        heads[b, 0] = env.ACTION_KINDS.index(kind)
+        masks[b, HEAD_OFFSETS['kind'][0] + heads[b, 0]] = 1
+        for h in env.STRUCTURED_KIND_HEADS[kind]:
+            lo, hi = HEAD_OFFSETS[h]
+            masks[b, lo:hi] = 1  # unused heads keep all-zero masks
+            heads[b, env.STRUCTURED_HEAD_NAMES.index(h)] = (hi - lo) - 1
+    lp, ent, v = m.evaluate(states, heads, masks)
+    assert lp.shape == (B,) and ent.shape == (B,) and v.shape == (B,)
+    assert torch.isfinite(lp).all() and torch.isfinite(ent).all()
+    assert (lp <= 0).all()
+    # wait rows: only the kind head contributes; kind mask has one valid entry
+    wait_rows = heads[:, 0] == env.ACTION_KINDS.index('wait')
+    assert torch.allclose(lp[wait_rows], torch.zeros_like(lp[wait_rows]), atol=1e-6)
+
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / 's2.json'
+        m.export_json(path)
+        data = json.loads(path.read_text())
+        assert data['policySchema'] == 2 and data['actionContract'] == 'factorized-v2'
+        assert data['state_dim'] == env.STRUCTURED_STATE_DIM
+        m2 = load_any_policy(path)
+        lp2, _, v2 = m2.evaluate(states, heads, masks)
+        assert torch.allclose(lp, lp2, atol=1e-6) and torch.allclose(v, v2, atol=1e-6)
+
+    batch = {
+        'states': states.numpy(), 'heads': heads.numpy(),
+        'actions': np.zeros(B, dtype=np.int64),
+        'old_logprobs': lp.detach().numpy(), 'old_values': v.detach().numpy(),
+        'masks': masks.numpy(),
+        'advantages': np.linspace(-1, 1, B).astype(np.float32),
+        'returns': np.ones(B, dtype=np.float32),
+    }
+    opt = torch.optim.Adam(m.parameters(), lr=1e-3)
+    stats = ppo_update(m, opt, batch, torch.device('cpu'), 0.2, 2, 4, 0.01, 0.5)
+    assert all(np.isfinite(v) for v in stats.values())
+    print('structured policy evaluate / export-load / PPO step: OK')
+
+
 if __name__ == '__main__':
     test_structured_contract_constants()
     test_gae_hand_computed()
@@ -291,4 +350,5 @@ if __name__ == '__main__':
     test_init_from_scorer_shape_mismatch()
     test_split_work_map_distribution()
     test_per_faction_action_and_state_dims()
+    test_structured_policy()
     print('ALL TESTS DONE')

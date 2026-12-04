@@ -134,6 +134,58 @@ STRUCTURED_HEAD_DIM = (
     + MAX_OWNED_FRONTIER + len(MANAGE_ACTIONS)
 )
 
+# Schema-2 factorized heads, in canonical order (RL_HEAD_NAMES in
+# RLActionContract.ts). Recorded trajectories carry one index per head
+# ("heads", -1 = unused) and the per-head masks concatenated in this order
+# ("mask"; branch/manageAction are conditioned on the chosen target).
+STRUCTURED_HEAD_NAMES = STRUCTURED_MASK_NAMES
+STRUCTURED_ACTION_HEADS = {
+    'kind': len(ACTION_KINDS),
+    'buildTower': MAX_BUILD_SLOTS,
+    'buildZone': ZONE_DIM,
+    'upgradeTarget': MAX_TOWER_TARGETS,
+    'branch': MAX_BRANCH_CHOICES,
+    'sellTarget': MAX_TOWER_TARGETS,
+    'send': SEND_SLOTS,
+    'frontierBuy': FRONTIER_BUY_SLOTS,
+    'manageTarget': MAX_OWNED_FRONTIER,
+    'manageAction': len(MANAGE_ACTIONS),
+}
+# Child heads see a one-hot of the parent's chosen index (RL_HEAD_PARENTS).
+STRUCTURED_HEAD_PARENTS = {
+    'buildZone': 'buildTower',
+    'branch': 'upgradeTarget',
+    'manageAction': 'manageTarget',
+}
+# Argument heads sampled for each kind, in order (RL_KIND_HEADS).
+STRUCTURED_KIND_HEADS = {
+    'build': ('buildTower', 'buildZone'),
+    'upgrade': ('upgradeTarget', 'branch'),
+    'sell': ('sellTarget',),
+    'send': ('send',),
+    'frontierBuy': ('frontierBuy',),
+    'frontierManage': ('manageTarget', 'manageAction'),
+    'wait': (),
+}
+
+# Schema-2 state (RL_STRUCTURED_STATE_DIM in RLBrain.ts): the v8 state at
+# 8 build slots, then 8 build-slot, 32 tower-slot, 8 frontier-slot blocks
+# and 6 Versus features. Python treats it as an opaque vector; only the
+# dimension must match.
+STRUCTURED_BUILD_SLOTS = MAX_BUILD_SLOTS
+STRUCTURED_BUILD_SLOT_DIM = 3
+STRUCTURED_TOWER_SLOT_DIM = 7
+FRONTIER_MECHANICS = ('steady', 'overcharge', 'dig', 'grow', 'gamble')
+STRUCTURED_FRONTIER_SLOT_DIM = 1 + len(FRONTIER_MECHANICS) + 2
+STRUCTURED_VERSUS_DIM = 6
+STRUCTURED_STATE_DIM = (
+    STATE_DIM_V8 + (STRUCTURED_BUILD_SLOTS - MAX_BUILD_ACTIONS)
+    + STRUCTURED_BUILD_SLOTS * STRUCTURED_BUILD_SLOT_DIM
+    + MAX_TOWER_TARGETS * STRUCTURED_TOWER_SLOT_DIM
+    + MAX_OWNED_FRONTIER * STRUCTURED_FRONTIER_SLOT_DIM
+    + STRUCTURED_VERSUS_DIM
+)  # 441
+
 # Buildable towers per faction, in action order (cost order). The RL
 # policy is faction-agnostic: for tower i, actions
 # i*ZONE_DIM .. i*ZONE_DIM+ZONE_DIM-1 build FACTION_TOWERS[f][i] in

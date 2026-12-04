@@ -35,7 +35,8 @@ from env import (ACTION_DIM, ACTION_SAVE, ACTION_UPGRADE, MAX_BUILD_ACTIONS,
                  action_save, action_upgrade, build_slots, build_towers,
                  collect_trajectories, compute_gae, episode_stats,
                  load_trajectories, state_dim, summary_stats, zone_of_cell)
-from policy import ActorCritic
+from policy import ActorCritic, StructuredActorCritic
+from env import ACTION_KINDS, STRUCTURED_HEAD_DIM
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s %(levelname)s %(message)s')
@@ -212,16 +213,25 @@ def flatten(episodes, action_dim_value=ACTION_DIM):
     states, actions, old_logprobs, old_values, masks, advs, rets = (
         [], [], [], [], [], [], []
     )
+    heads = []
     for ep in episodes:
         for s in ep:
             states.append(s['state'])
             actions.append(s['action'])
+            if 'heads' in s:
+                heads.append(s['heads'])
             old_logprobs.append(s['logprob'])
             old_values.append(s.get('value', 0.0))
             masks.append(s.get('mask', [1] * action_dim_value))
             advs.append(s['advantage'])
             rets.append(s['return'])
+    out_heads = {}
+    if heads:
+        if len(heads) != len(states):
+            raise ValueError('flatten: mixed schema-1 and schema-2 steps in one batch')
+        out_heads = {'heads': np.array(heads, dtype=np.int64)}
     return {
+        **out_heads,
         'states': np.array(states, dtype=np.float32),
         'actions': np.array(actions, dtype=np.int64),
         'old_logprobs': np.array(old_logprobs, dtype=np.float32),
@@ -249,6 +259,9 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
     masks = torch.tensor(batch['masks'], device=device)
     advantages = torch.tensor(batch['advantages'], device=device)
     returns = torch.tensor(batch['returns'], device=device)
+    structured = isinstance(policy, StructuredActorCritic)
+    if structured:
+        heads = torch.tensor(batch['heads'], device=device)
     n = len(states)
 
     stats = {'policy_loss': 0.0, 'value_loss': 0.0, 'entropy': 0.0,
@@ -260,12 +273,17 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
         epoch_steps = 0
         for i in range(0, n, minibatch):
             idx = perm[i:i + minibatch]
-            logits, value = policy(states[idx], masks[idx])
-            v_pred = value.squeeze(-1)
-            log_probs = torch.log_softmax(logits, dim=-1)
-            new_logprobs = log_probs.gather(1, actions[idx].unsqueeze(1)).squeeze(1)
-            probs = log_probs.exp()
-            entropy = -(probs * log_probs).sum(-1).mean()
+            if structured:
+                new_logprobs, ent, v_pred = policy.evaluate(
+                    states[idx], heads[idx], masks[idx])
+                entropy = ent.mean()
+            else:
+                logits, value = policy(states[idx], masks[idx])
+                v_pred = value.squeeze(-1)
+                log_probs = torch.log_softmax(logits, dim=-1)
+                new_logprobs = log_probs.gather(1, actions[idx].unsqueeze(1)).squeeze(1)
+                probs = log_probs.exp()
+                entropy = -(probs * log_probs).sum(-1).mean()
 
             logratio = new_logprobs - old_logprobs[idx]
             ratio = torch.exp(logratio)
@@ -362,6 +380,10 @@ def main():
     p.add_argument('--arch', default='decoupled_res',
                    choices=['shared', 'decoupled_res'],
                    help='network architecture (default: decoupled_res)')
+    p.add_argument('--structured', action='store_true',
+                   help='train a schema-2 factorized policy (StructuredActorCritic, '
+                        '441-dim state, kind + argument heads). Ignores --arch and '
+                        '--state-version; --pretrain/--init-from-scorer unsupported.')
     p.add_argument('--hidden-dim', type=int, default=128,
                    help='hidden dimension for decoupled_res trunk')
     p.add_argument('--lr', type=float, default=3e-4)
@@ -432,12 +454,19 @@ def main():
     random.seed(0)
     np.random.seed(0)
 
-    state_dim_value = state_dim(args.faction, args.state_version)
-    n_actions = action_dim(args.faction)
-    hidden = ([args.hidden_dim, args.hidden_dim]
-              if args.arch == 'decoupled_res' else [128, 64])
-    policy = ActorCritic(state_dim=state_dim_value, hidden=hidden,
-                         action_dim=n_actions, arch=args.arch).to(device)
+    if args.structured:
+        if args.pretrain or args.init_from_scorer:
+            p.error('--structured does not support --pretrain/--init-from-scorer yet')
+        args.state_version = 8
+        n_actions = STRUCTURED_HEAD_DIM
+        policy = StructuredActorCritic(hidden=args.hidden_dim).to(device)
+    else:
+        state_dim_value = state_dim(args.faction, args.state_version)
+        n_actions = action_dim(args.faction)
+        hidden = ([args.hidden_dim, args.hidden_dim]
+                  if args.arch == 'decoupled_res' else [128, 64])
+        policy = ActorCritic(state_dim=state_dim_value, hidden=hidden,
+                             action_dim=n_actions, arch=args.arch).to(device)
     opt = torch.optim.AdamW(policy.parameters(), lr=args.lr, weight_decay=1e-4)
     start_iter = 0
     history = []
@@ -516,13 +545,21 @@ def main():
                          ent_coef, args.value_coef,
                          target_kl=target_kl, clip_value=True)
 
-        act_counts = np.bincount(batch['actions'], minlength=n_actions)
-        n_act = max(int(act_counts.sum()), 1)
-        a_save = action_save(args.faction)
-        a_upgrade = action_upgrade(args.faction)
-        build_frac = float(act_counts[:a_save].sum()) / n_act
-        save_frac = float(act_counts[a_save]) / n_act
-        upg_frac = float(act_counts[a_upgrade]) / n_act
+        if args.structured:
+            # Kind mix: build / wait("save") / upgrade, plus the full counts.
+            act_counts = np.bincount(batch['heads'][:, 0], minlength=len(ACTION_KINDS))
+            n_act = max(int(act_counts.sum()), 1)
+            build_frac = float(act_counts[ACTION_KINDS.index('build')]) / n_act
+            save_frac = float(act_counts[ACTION_KINDS.index('wait')]) / n_act
+            upg_frac = float(act_counts[ACTION_KINDS.index('upgrade')]) / n_act
+        else:
+            act_counts = np.bincount(batch['actions'], minlength=n_actions)
+            n_act = max(int(act_counts.sum()), 1)
+            a_save = action_save(args.faction)
+            a_upgrade = action_upgrade(args.faction)
+            build_frac = float(act_counts[:a_save].sum()) / n_act
+            save_frac = float(act_counts[a_save]) / n_act
+            upg_frac = float(act_counts[a_upgrade]) / n_act
         top_action = int(act_counts.argmax())
 
         stats = summary_stats(summary, episode_stats(episodes))

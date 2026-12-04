@@ -65,6 +65,15 @@ import {
 import {
   RL_POLICY_SCHEMA_LEGACY, RL_POLICY_SCHEMA_STRUCTURED_V2,
   RL_STRUCTURED_HEAD_DIM, RLPolicySchema,
+  RL_ACTION_KINDS, RL_MAX_BUILD_SLOTS, RL_ZONE_DIM as RL_CONTRACT_ZONE_DIM,
+  RL_MAX_TOWER_TARGETS, RL_MAX_BRANCH_CHOICES, RL_SEND_SLOTS, RL_FRONTIER_BUY_SLOTS,
+  RL_MAX_OWNED_FRONTIER, RL_MANAGE_ACTIONS,
+  computeStructuredActionMasks, computeBranchMask, computeManageActionMask,
+  orderedPlacedTowers, orderedOwnedFrontier, resolveStructuredAction,
+  StructuredRLAction, RLActionMasks, RLFrontierManageAction,
+  upgradeChoices, frontierManageActions,
+  RL_HEAD_NAMES, RL_HEAD_SIZES, RL_HEAD_PARENTS, RL_KIND_HEADS, RLHeadName,
+  decodeStructuredAction,
 } from '../learning/RLActionContract';
 
 /** Arcane tower ids in action order (actions 0-6). Costs from
@@ -211,6 +220,31 @@ export const RL_STATE_DIM_V7 = RL_STATE_DIM_V6 + ZONE_TOPOLOGY_FEATURE_COUNT; //
  *  aura-stacking factions (Harmonic) and corner flamethrower play. */
 export const RL_STATE_DIM_V8 = RL_STATE_DIM_V7 + AURA_FEATURE_COUNT +
   ZONE_SYNERGY_FEATURE_COUNT; // 122
+/** Schema-2 (factorized-v2) fixed state. Keep in sync with
+ *  STRUCTURED_* in ml/desktop/rl/env.py. Layout:
+ *   base       v8 state at 8 build slots (RL_STATE_DIM_V8 + 1 = 123) — a
+ *              strict superset of what the legacy v8 policies see
+ *   buildSlots 8 x (available, affordable, cost/1000)
+ *   towers     32 x (present, roster slot, level, upgrade affordable,
+ *              cheapest upgrade cost, sell value, zone), canonical order
+ *   frontier   8 x (present, mechanic one-hot x5, actionable, income)
+ *   versus     (present, opp lives, opp wave, send income, incoming
+ *              creeps, wave lead)
+ */
+export const RL_STRUCTURED_BUILD_SLOTS = RL_MAX_BUILD_SLOTS;
+export const RL_STRUCTURED_BASE_DIM =
+  RL_STATE_DIM_V8 + (RL_STRUCTURED_BUILD_SLOTS - RL_MAX_BUILD_ACTIONS);
+export const RL_STRUCTURED_BUILD_SLOT_DIM = 3;
+export const RL_STRUCTURED_TOWER_SLOT_DIM = 7;
+export const RL_FRONTIER_MECHANICS = ['steady', 'overcharge', 'dig', 'grow', 'gamble'] as const;
+export const RL_STRUCTURED_FRONTIER_SLOT_DIM = 1 + RL_FRONTIER_MECHANICS.length + 2;
+export const RL_STRUCTURED_VERSUS_DIM = 6;
+export const RL_STRUCTURED_STATE_DIM =
+  RL_STRUCTURED_BASE_DIM +
+  RL_STRUCTURED_BUILD_SLOTS * RL_STRUCTURED_BUILD_SLOT_DIM +
+  RL_MAX_TOWER_TARGETS * RL_STRUCTURED_TOWER_SLOT_DIM +
+  RL_MAX_OWNED_FRONTIER * RL_STRUCTURED_FRONTIER_SLOT_DIM +
+  RL_STRUCTURED_VERSUS_DIM; // 441
 /** Legacy 9-action space: actions 0-6 build, 7 save, 8 upgrade. */
 export const RL_ACTION_DIM_V1 = 9;
 export const RL_ACTION_SAVE_V1 = 7;
@@ -452,29 +486,38 @@ export function zoneOfCell(
 export interface TrajectoryStep {
   /** Index within the episode, 0-based. */
   step: number;
-  /** 17-dim state, canonical order (see extractState). */
+  /** State vector. Legacy 17+; schema-2 uses RL_STRUCTURED_STATE_DIM. */
   state: number[];
-  /** Action taken. v2: 0-85 (build = tower*12+zone, 84 save,
-   *  85 upgrade). v1: 0-8. */
+  /** Legacy flat action id. Schema-2 records 0 and uses structuredHeads. */
   action: number;
-  /** log P(action) under the masked softmax. */
+  /** log P(action) under the masked policy. */
   logprob: number;
   /** Value-head estimate for the state. 0 under the random policy. */
   value: number;
-  /** Shaped reward, patched in lazily at the next decide() call.
-   *  0 until settled; the runner adds the terminal bonus. */
+  /** Shaped reward, patched in lazily at the next decide() call. */
   reward: number;
-  /** Action mask at decision time (1 = valid); same length as the
-   *  policy's action_dim (86 for v2, 9 for v1). */
+  /** Action mask at decision time (1 = valid). Legacy: flat, length
+   *  action_dim. Schema-2: per-head masks concatenated in RL_HEAD_NAMES
+   *  order (length RL_STRUCTURED_HEAD_DIM); the branch / manageAction
+   *  segments are the masks conditioned on the target actually chosen. */
   mask: number[];
   /** True only on the last step of the episode (set by finalize). */
   done: boolean;
+  /** Schema-2: chosen index per head in RL_HEAD_NAMES order, -1 when the
+   *  sampled kind does not use that head. */
+  structuredHeads?: number[];
+  /** Schema-2: decoded action (debug only; structuredHeads is canonical). */
+  structuredAction?: StructuredRLAction;
 }
 
 export interface RLBrainOptions {
   /** Faction to play (default 'arcane'). Must have an entry in
    *  RL_FACTION_TOWERS. */
   faction?: string;
+  /** Run the schema-2 structured contract with no weights (uniform over
+   *  each masked head). Ignored when a policy is supplied — the policy's
+   *  own policySchema wins. */
+  policySchema?: RLPolicySchema;
   /** Path to a policy weights JSON (see PolicyWeights below). Omit
    *  for uniform-random actions. */
   policyPath?: string;
@@ -540,7 +583,7 @@ export interface PolicyWeights {
   /** Schema 2 metadata. Legacy files continue to derive these from dims. */
   build_slots?: number;
   base_state_version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-  arch?: 'shared' | 'decoupled_res';
+  arch?: 'shared' | 'decoupled_res' | 'decoupled_res_factorized';
   state_dim: number;
   hidden: number[];
   action_dim: number;
@@ -563,9 +606,20 @@ export interface PolicyWeights {
     critic_res1_b?: number[];
     critic_res2_w?: number[][];
     critic_res2_b?: number[];
-    // Heads
-    policy_w: number[][];
-    policy_b: number[];
+    // Legacy flat head
+    policy_w?: number[][];
+    policy_b?: number[];
+    // Schema-2 factorized heads (state-conditioned; target-conditioned masks applied at sample time)
+    head_kind_w?: number[][]; head_kind_b?: number[];
+    head_build_tower_w?: number[][]; head_build_tower_b?: number[];
+    head_build_zone_w?: number[][]; head_build_zone_b?: number[];
+    head_upgrade_target_w?: number[][]; head_upgrade_target_b?: number[];
+    head_branch_w?: number[][]; head_branch_b?: number[];
+    head_sell_target_w?: number[][]; head_sell_target_b?: number[];
+    head_send_w?: number[][]; head_send_b?: number[];
+    head_frontier_buy_w?: number[][]; head_frontier_buy_b?: number[];
+    head_manage_target_w?: number[][]; head_manage_target_b?: number[];
+    head_manage_action_w?: number[][]; head_manage_action_b?: number[];
     value_w: number[][];
     value_b: number[];
   };
@@ -684,6 +738,7 @@ export class RLBrain implements BotBrain {
   private rewardCoverageCoef: number;
 
   private trajectory: TrajectoryStep[] = [];
+  private structuredStats = { decisions: 0, downgraded: 0 };
   /** Decisions since the last observed wave boundary (see PendingStep). */
   private window: PendingStep[] = [];
   private windowStartWave = 0;
@@ -715,6 +770,7 @@ export class RLBrain implements BotBrain {
     this.rewardAuraCoef = options.rewardAuraCoef ?? 0;
     this.rewardCoverageCoef = options.rewardCoverageCoef ?? 0;
     this.stateVersion = options.stateVersion ?? 2;
+    if (options.policySchema !== undefined) this.policySchema = options.policySchema;
     if (options.policyJSON) {
       this.policy = validatePolicyWeights(options.policyJSON, 'policyJSON');
       this.applyPolicyShape();
@@ -744,12 +800,6 @@ export class RLBrain implements BotBrain {
     this.buildSlots = shape.buildSlots;
     this.stateVersion = shape.stateVersion;
     this.actionDim = shape.actionDim;
-    if (this.policySchema === RL_POLICY_SCHEMA_STRUCTURED_V2) {
-      throw new Error(
-        'RLBrain: structured-v2 policy recognised, but the factorized executor is not implemented yet. ' +
-        'Use a legacy policy or finish the schema-2 brain implementation.',
-      );
-    }
   }
 
   decide(ctx: BotContext): BotDecision {
@@ -765,6 +815,10 @@ export class RLBrain implements BotBrain {
       this.windowStartWave = ctx.wave ?? 0;
       this.windowStartGold = ctx.budget ?? 0;
       this.windowStartLives = ctx.lives ?? 0;
+    }
+
+    if (this.policySchema === RL_POLICY_SCHEMA_STRUCTURED_V2) {
+      return this.decideStructured(ctx);
     }
 
     const state = extractState(
@@ -886,6 +940,88 @@ export class RLBrain implements BotBrain {
       ? RL_ACTION_UPGRADE_V1
       : this.buildSlots * RL_ZONE_DIM + 1;
   }
+
+  // ===== Schema-2 (structured, factorized) path =====
+
+  private decideStructured(ctx: BotContext): BotDecision {
+    const state = extractStructuredState(ctx, this.towerIds);
+    const masks = computeStructuredActionMasks(ctx, this.towerIds);
+    if (!ctx.versus) masks.send.fill(0);
+    masks.kind[RL_ACTION_KINDS.indexOf('send')] = masks.send.some(v => v === 1) ? 1 : 0;
+
+    const policy = this.policy as PolicyWeights | null;
+    const sample = sampleStructuredPolicy(
+      policy, state, masks,
+      (head, parentIdx) => {
+        if (head === 'branch') return computeBranchMask(ctx, parentIdx);
+        if (head === 'manageAction') return computeManageActionMask(ctx, parentIdx);
+        return masks[head];
+      },
+      this.deterministic,
+    );
+    const action = decodeStructuredAction(sample.heads);
+    const resolved = resolveStructuredAction(ctx, action, {
+      towerIds: this.towerIds,
+      pickBuildCell: (c, tower, zone) => this.pickCellInZone(c, tower, zone),
+    });
+    this.structuredStats.decisions++;
+    if (!resolved) this.structuredStats.downgraded++;
+    const decision: BotDecision = resolved ?? { kind: 'skip' };
+
+    let spent = 0;
+    let mazeDelta = 0;
+    let exposureDelta = 0;
+    let auraDelta = 0;
+    let dpsCoverage = 0;
+    if (decision.kind === 'place') {
+      spent = decision.type.cost;
+      const impact = computePlacementImpact(ctx, decision.col, decision.row, decision.type);
+      mazeDelta = impact.mazeDelta;
+      exposureDelta = impact.exposureDelta;
+      if (this.rewardAuraCoef !== 0) auraDelta = computeAuraSynergyDelta(ctx, decision.col, decision.row, decision.type);
+      if (this.rewardCoverageCoef !== 0) dpsCoverage = computeDpsCoverage(ctx, decision.col, decision.row, decision.type);
+    } else if (decision.kind === 'upgrade') {
+      const target = ctx.placedTowers.find(t => t.col === decision.col && t.row === decision.row);
+      spent = target
+        ? (decision.branch ? (target.branchUpgradeCosts[decision.branch] ?? target.upgradeCost) : target.upgradeCost)
+        : 0;
+    } else if (decision.kind === 'send') {
+      spent = ctx.sendOptions.find(o => o.id === decision.sendOptionId)?.cost ?? 0;
+    } else if (decision.kind === 'frontier') {
+      spent = ctx.frontierOptions.find(o => o.id === decision.buildingId)?.cost ?? 0;
+    }
+
+    if (this.recordTrajectory) {
+      const step: TrajectoryStep = {
+        step: this.trajectory.length,
+        state,
+        action: 0,
+        logprob: sample.logprob,
+        value: sample.value,
+        reward:
+          this.rewardBuildCoef * spent +
+          this.rewardMazeCoef * mazeDelta +
+          this.rewardExposureCoef * exposureDelta +
+          (this.rewardAuraCoef !== 0 ? this.rewardAuraCoef * auraDelta : 0) +
+          (this.rewardCoverageCoef !== 0 ? this.rewardCoverageCoef * Math.min(1, dpsCoverage / 200) : 0),
+        mask: sample.flatMask,
+        done: false,
+        structuredHeads: sample.heads,
+        structuredAction: action,
+      };
+      this.trajectory.push(step);
+      this.window.push({ step, spent });
+    }
+    return decision;
+  }
+
+  /** Schema-2 decision counters: `downgraded` counts sampled actions the
+   *  environment could not execute (e.g. no legal cell in the zone) and
+   *  replaced with a skip. Read by the episode runner for eval reports. */
+  getStructuredStats(): { decisions: number; downgraded: number } {
+    return { ...this.structuredStats };
+  }
+
 
   /**
    * 17-dim state, canonical order (shared with the Python trainer):
@@ -1431,15 +1567,41 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
         `expected structured head total ${RL_STRUCTURED_HEAD_DIM}`,
       );
     }
-    if (raw.build_slots !== 7 && raw.build_slots !== 8) {
-      throw new Error(`RLBrain: schema-2 policy ${source} must declare build_slots 7 or 8`);
+    if (raw.build_slots !== RL_STRUCTURED_BUILD_SLOTS) {
+      throw new Error(`RLBrain: schema-2 policy ${source} must declare build_slots ${RL_STRUCTURED_BUILD_SLOTS}`);
     }
-    if (!raw.base_state_version || raw.base_state_version < 2 || raw.base_state_version > 8) {
-      throw new Error(`RLBrain: schema-2 policy ${source} must declare base_state_version 2..8`);
+    if (raw.base_state_version !== 8) {
+      throw new Error(`RLBrain: schema-2 policy ${source} must declare base_state_version 8`);
+    }
+    if (raw.state_dim !== RL_STRUCTURED_STATE_DIM) {
+      throw new Error(
+        `RLBrain: schema-2 policy ${source} has state_dim ${raw.state_dim}, ` +
+        `expected ${RL_STRUCTURED_STATE_DIM}`,
+      );
+    }
+    if (raw.arch !== 'decoupled_res_factorized') {
+      throw new Error(`RLBrain: schema-2 policy ${source} must use arch 'decoupled_res_factorized'`);
     }
     if (!raw.layers) throw new Error(`RLBrain: policy ${source} missing layers`);
-    // Head-shape validation lands with the schema-2 executor. Metadata is
-    // validated here so bad files fail before any match starts.
+    const L = raw.layers as unknown as Record<string, number[][] | number[] | undefined>;
+    const H = raw.hidden?.[0];
+    if (!H || H < 1) throw new Error(`RLBrain: schema-2 policy ${source} missing hidden size`);
+    const check = (name: string, out: number, inp: number) => {
+      const w = L[`${name}_w`] as number[][] | undefined;
+      const b = L[`${name}_b`] as number[] | undefined;
+      if (!w || !b || w.length !== out || b.length !== out || w.some(r => r.length !== inp)) {
+        throw new Error(`RLBrain: schema-2 policy ${source} has invalid ${name} (want ${out}x${inp})`);
+      }
+    };
+    for (const trunk of ['actor', 'critic']) {
+      check(`${trunk}_in`, H, RL_STRUCTURED_STATE_DIM);
+      check(`${trunk}_res1`, H, H);
+      check(`${trunk}_res2`, H, H);
+    }
+    check('value', 1, H);
+    for (const head of RL_HEAD_NAMES) {
+      check(structuredHeadLayer(head), RL_HEAD_SIZES[head], structuredHeadInputDim(head, H));
+    }
     return raw;
   }
   if (policySchema !== RL_POLICY_SCHEMA_LEGACY) {
@@ -1486,7 +1648,7 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       !L.critic_in_w || L.critic_in_w.length !== d || L.critic_in_b?.length !== d ||
       !L.critic_res1_w || L.critic_res1_w.length !== d ||
       !L.critic_res2_w || L.critic_res2_w.length !== d ||
-      L.policy_w.length !== raw.action_dim || L.policy_b.length !== raw.action_dim ||
+      (L.policy_w?.length ?? 0) !== raw.action_dim || (L.policy_b?.length ?? 0) !== raw.action_dim ||
       L.value_w.length !== 1 || L.value_b.length !== 1
     ) {
       throw new Error(`RLBrain: decoupled_res policy ${source} has wrong layer shapes`);
@@ -1502,7 +1664,7 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
     !L.trunk1_w || !L.trunk1_b || !L.trunk2_w || !L.trunk2_b ||
     L.trunk1_w.length !== 128 || L.trunk1_b.length !== 128 ||
     L.trunk2_w.length !== 64 || L.trunk2_b.length !== 64 ||
-    L.policy_w.length !== raw.action_dim || L.policy_b.length !== raw.action_dim ||
+    (L.policy_w?.length ?? 0) !== raw.action_dim || (L.policy_b?.length ?? 0) !== raw.action_dim ||
     L.value_w.length !== 1 || L.value_b.length !== 1
   ) {
     throw new Error(`RLBrain: policy ${source} has wrong layer shapes`);
@@ -1526,8 +1688,8 @@ export function derivePolicyShape(policy: PolicyWeights): {
     return {
       policySchema,
       policyVersion: 2,
-      buildSlots: policy.build_slots ?? RL_MAX_BUILD_ACTIONS,
-      stateVersion: policy.base_state_version ?? 8,
+      buildSlots: RL_STRUCTURED_BUILD_SLOTS,
+      stateVersion: 8,
       actionDim: policy.action_dim,
     };
   }
@@ -1617,7 +1779,7 @@ export function forwardPolicy(
     const a0 = matvecTanh(L.actor_in_w!, L.actor_in_b!, state);
     const a1 = vecAdd(a0, matvecTanh(L.actor_res1_w!, L.actor_res1_b!, a0));
     const a2 = vecAdd(a1, matvecTanh(L.actor_res2_w!, L.actor_res2_b!, a1));
-    const logits = matvec(L.policy_w, L.policy_b, a2);
+    const logits = matvec(L.policy_w!, L.policy_b!, a2);
 
     const c0 = matvecTanh(L.critic_in_w!, L.critic_in_b!, state);
     const c1 = vecAdd(c0, matvecTanh(L.critic_res1_w!, L.critic_res1_b!, c0));
@@ -1627,7 +1789,7 @@ export function forwardPolicy(
   }
   const h1 = matvecRelu(L.trunk1_w!, L.trunk1_b!, state);
   const h2 = matvecRelu(L.trunk2_w!, L.trunk2_b!, h1);
-  const logits = matvec(L.policy_w, L.policy_b, h2);
+  const logits = matvec(L.policy_w!, L.policy_b!, h2);
   const value = matvec(L.value_w, L.value_b, h2)[0];
   return { logits, value };
 }
@@ -1809,6 +1971,192 @@ export function computeDpsCoverage(
   return dps * cells;
 }
 
+/** Schema-2 state (RL_STRUCTURED_STATE_DIM). See the layout comment on
+ *  RL_STRUCTURED_STATE_DIM. Mirrored only by dimension in Python — the
+ *  trainer consumes it as an opaque vector. */
+export function extractStructuredState(
+  ctx: BotContext,
+  towerIds: readonly string[] = ARCANE_TOWER_IDS,
+): number[] {
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  const gridCols = ctx.grid?.cols ?? RL_GRID_COLS;
+  const gridRows = ctx.grid?.rows ?? RL_GRID_ROWS;
+  const state = extractState(ctx, towerIds, 8, RL_STRUCTURED_BUILD_SLOTS);
+
+  // Build slots: which roster entry each build-head index means.
+  for (let i = 0; i < RL_STRUCTURED_BUILD_SLOTS; i++) {
+    const def = towerIds[i] ? TOWER_TYPES[towerIds[i]] : undefined;
+    if (!def) { state.push(0, 0, 0); continue; }
+    state.push(1, ctx.budget >= def.cost ? 1 : 0, clamp01(def.cost / 1000));
+  }
+
+  // Tower slots, canonical order shared with the target heads.
+  const towers = orderedPlacedTowers(ctx);
+  for (let i = 0; i < RL_MAX_TOWER_TARGETS; i++) {
+    const t = towers[i];
+    if (!t) { state.push(0, 0, 0, 0, 0, 0, 0); continue; }
+    const rosterIdx = towerIds.indexOf(t.towerId);
+    const choices = upgradeChoices(t);
+    const cheapest = choices.length > 0 ? Math.min(...choices.map(c => c.cost)) : 0;
+    state.push(
+      1,
+      (rosterIdx + 1) / RL_STRUCTURED_BUILD_SLOTS,
+      clamp01(t.level / 5),
+      choices.some(c => c.cost <= ctx.budget) ? 1 : 0,
+      clamp01(cheapest / 1000),
+      clamp01(t.sellValue / 1000),
+      zoneOfCell(t.col, t.row, gridCols, gridRows) / (RL_ZONE_DIM - 1),
+    );
+  }
+
+  // Owned frontier buildings, in the manage-target order.
+  const owned = orderedOwnedFrontier(ctx);
+  for (let i = 0; i < RL_MAX_OWNED_FRONTIER; i++) {
+    const b = owned[i];
+    if (!b) { state.push(...new Array<number>(RL_STRUCTURED_FRONTIER_SLOT_DIM).fill(0)); continue; }
+    const mech = RL_FRONTIER_MECHANICS.indexOf(b.mechanic);
+    if (mech < 0) throw new Error(`extractStructuredState: unknown frontier mechanic ${b.mechanic}`);
+    state.push(
+      1,
+      ...RL_FRONTIER_MECHANICS.map((_, j) => (j === mech ? 1 : 0)),
+      frontierManageActions(b).length > 0 ? 1 : 0,
+      clamp01(b.income / 100),
+    );
+  }
+
+  // Public Versus state (all zeros in PvE).
+  const v = ctx.versus;
+  if (!v) {
+    state.push(0, 0, 0, 0, 0, 0);
+  } else {
+    const incoming = v.incomingSends.reduce((s, x) => s + x.count, 0);
+    state.push(
+      1,
+      clamp01(v.opponentLives / 100),
+      clamp01(v.opponentWave / 20),
+      clamp01(v.sendIncome / 100),
+      clamp01(incoming / 50),
+      clamp01(((ctx.wave ?? 0) - v.opponentWave + 20) / 40),
+    );
+  }
+  return state;
+}
+
+/** JSON layer name prefix for a factorized head (camelCase → snake). */
+export function structuredHeadLayer(head: RLHeadName): string {
+  return 'head_' + head.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
+}
+
+/** Input width of a head: the actor trunk output, plus a one-hot of the
+ *  parent head's choice for conditioned heads. */
+export function structuredHeadInputDim(head: RLHeadName, hidden: number): number {
+  const parent = RL_HEAD_PARENTS[head];
+  return hidden + (parent ? RL_HEAD_SIZES[parent] : 0);
+}
+
+/** Actor trunk features and critic value for a schema-2 policy. */
+export function forwardStructuredTrunk(
+  p: PolicyWeights,
+  state: number[],
+): { features: number[]; value: number } {
+  const L = p.layers;
+  const a0 = matvecTanh(L.actor_in_w!, L.actor_in_b!, state);
+  const a1 = vecAdd(a0, matvecTanh(L.actor_res1_w!, L.actor_res1_b!, a0));
+  const a2 = vecAdd(a1, matvecTanh(L.actor_res2_w!, L.actor_res2_b!, a1));
+  const c0 = matvecTanh(L.critic_in_w!, L.critic_in_b!, state);
+  const c1 = vecAdd(c0, matvecTanh(L.critic_res1_w!, L.critic_res1_b!, c0));
+  const c2 = vecAdd(c1, matvecTanh(L.critic_res2_w!, L.critic_res2_b!, c1));
+  return { features: a2, value: matvec(L.value_w, L.value_b, c2)[0] };
+}
+
+/** Raw (unmasked) logits of one head. `parentIdx` is the parent head's
+ *  chosen index for conditioned heads (ignored otherwise). */
+export function structuredHeadLogits(
+  p: PolicyWeights,
+  head: RLHeadName,
+  features: number[],
+  parentIdx = -1,
+): number[] {
+  const L = p.layers as unknown as Record<string, number[][] | number[]>;
+  const name = structuredHeadLayer(head);
+  const parent = RL_HEAD_PARENTS[head];
+  let input = features;
+  if (parent) {
+    const oneHot = new Array<number>(RL_HEAD_SIZES[parent]).fill(0);
+    if (parentIdx >= 0) oneHot[parentIdx] = 1;
+    input = [...features, ...oneHot];
+  }
+  return matvec(L[`${name}_w`] as number[][], L[`${name}_b`] as number[], input);
+}
+
+function maskedLogSoftmax(logits: number[], mask: readonly number[]): number[] {
+  let max = -Infinity;
+  for (let i = 0; i < logits.length; i++) if (mask[i] === 1 && logits[i] > max) max = logits[i];
+  let sum = 0;
+  for (let i = 0; i < logits.length; i++) if (mask[i] === 1) sum += Math.exp(logits[i] - max);
+  const lse = max + Math.log(sum);
+  return logits.map((l, i) => (mask[i] === 1 ? l - lse : -Infinity));
+}
+
+/** Sample (or argmax) one structured action autoregressively: kind first,
+ *  then each argument head listed in RL_KIND_HEADS for that kind, each
+ *  under its own mask. `maskFor(head, parentIdx)` supplies the mask for
+ *  a head given its parent's choice, so branch / manage-action masks are
+ *  exact for the chosen target. A null policy samples uniformly over each
+ *  masked head (random-policy smoke runs).
+ *
+ *  Returns per-head indices, the exact joint log-probability, the critic
+ *  value, and the masks actually used (flattened in RL_HEAD_NAMES order). */
+export function sampleStructuredPolicy(
+  policy: PolicyWeights | null,
+  state: number[],
+  masks: RLActionMasks,
+  maskFor: (head: RLHeadName, parentIdx: number) => number[],
+  deterministic: boolean,
+): { heads: number[]; logprob: number; value: number; flatMask: number[] } {
+  const trunk = policy ? forwardStructuredTrunk(policy, state) : null;
+  const heads = new Array<number>(RL_HEAD_NAMES.length).fill(-1);
+  const used: Record<RLHeadName, number[]> = { ...masks };
+  let logprob = 0;
+
+  const pick = (head: RLHeadName, mask: number[], parentIdx: number): number => {
+    if (!mask.some(m => m === 1)) {
+      throw new Error(`sampleStructuredPolicy: head ${head} has an empty mask`);
+    }
+    const logits = trunk
+      ? structuredHeadLogits(policy!, head, trunk.features, parentIdx)
+      : new Array<number>(RL_HEAD_SIZES[head]).fill(0);
+    const logp = maskedLogSoftmax(logits, mask);
+    let idx = -1;
+    if (deterministic) {
+      for (let i = 0; i < logp.length; i++) if (mask[i] === 1 && (idx < 0 || logp[i] > logp[idx])) idx = i;
+    } else {
+      let r = rng();
+      for (let i = 0; i < logp.length; i++) {
+        if (mask[i] !== 1) continue;
+        idx = i;
+        r -= Math.exp(logp[i]);
+        if (r <= 0) break;
+      }
+    }
+    logprob += logp[idx];
+    heads[RL_HEAD_NAMES.indexOf(head)] = idx;
+    used[head] = mask;
+    return idx;
+  };
+
+  const kindIdx = pick('kind', masks.kind, -1);
+  for (const head of RL_KIND_HEADS[RL_ACTION_KINDS[kindIdx]]) {
+    const parent = RL_HEAD_PARENTS[head];
+    const parentIdx = parent ? heads[RL_HEAD_NAMES.indexOf(parent)] : -1;
+    pick(head, maskFor(head, parentIdx), parentIdx);
+  }
+
+  const flatMask: number[] = [];
+  for (const head of RL_HEAD_NAMES) flatMask.push(...used[head]);
+  return { heads, logprob, value: trunk ? trunk.value : 0, flatMask };
+}
+
 function extractStateBase(
   ctx: BotContext,
   towerIds: readonly string[],
@@ -1971,4 +2319,34 @@ export function rankPolicyActions(
     buildSlots,
     stateVersion,
   };
+}
+
+/** Joint log-probability of a recorded structured action under a schema-2
+ *  policy: log p(kind) plus the masked log-prob of each argument head the
+ *  kind uses. `flatMask` is the per-head masks in RL_HEAD_NAMES order (as
+ *  recorded in trajectories). Mirrors StructuredActorCritic.evaluate in
+ *  ml/desktop/rl/policy.py; pinned by the parity fixture test. */
+export function structuredLogProb(
+  policy: PolicyWeights,
+  state: number[],
+  flatMask: readonly number[],
+  heads: readonly number[],
+): { logprob: number; value: number } {
+  const { features, value } = forwardStructuredTrunk(policy, state);
+  let offset = 0;
+  let logprob = 0;
+  const kind = RL_ACTION_KINDS[heads[0]];
+  const used = new Set<RLHeadName>(['kind', ...RL_KIND_HEADS[kind]]);
+  for (let j = 0; j < RL_HEAD_NAMES.length; j++) {
+    const head = RL_HEAD_NAMES[j];
+    const size = RL_HEAD_SIZES[head];
+    if (used.has(head)) {
+      const parent = RL_HEAD_PARENTS[head];
+      const parentIdx = parent ? heads[RL_HEAD_NAMES.indexOf(parent)] : -1;
+      const logits = structuredHeadLogits(policy, head, features, parentIdx);
+      logprob += maskedLogSoftmax(logits, flatMask.slice(offset, offset + size))[heads[j]];
+    }
+    offset += size;
+  }
+  return { logprob, value };
 }

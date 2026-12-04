@@ -140,9 +140,8 @@ Policy JSON now carries explicit contract metadata:
 
 Missing metadata is treated as schema 1, so every existing policy keeps
 its old state, mask and execution path. New exports declare the schema
-explicitly. Schema 2 is recognised and validated separately; it fails
-fast until the factorized executor is implemented rather than silently
-running as a legacy flat policy.
+explicitly. Schema 2 is validated separately (exact layer shapes) and
+runs through its own executor; it is never interpreted as a flat policy.
 
 Schema 2 uses the pure contract in
 `src/systems/bots/learning/RLActionContract.ts`:
@@ -163,14 +162,52 @@ mirrors the constants in `env.py` (`ACTION_KINDS`, `STRUCTURED_MASK_NAMES`,
 job; the policy chooses tower + zone and the existing placement scorer
 picks the cell.
 
+### Schema-2 executor and trainer
+
+**State (441 dims, `RL_STRUCTURED_STATE_DIM`).** The full v8 state at 8
+build slots (123 dims, so a schema-2 policy sees everything a v8 policy
+sees), then fixed blocks: 8 build slots x (available, affordable, cost),
+32 tower slots x (present, roster slot, level, upgrade affordable,
+cheapest upgrade cost, sell value, zone) in the same canonical order the
+target heads use, 8 owned-frontier slots x (present, mechanic one-hot,
+actionable, income), and 6 public Versus features (zero in PvE).
+
+**Network (`arch: decoupled_res_factorized`).** Same decoupled residual
+actor/critic trunks as v4+, with one linear head per argument. Heads are
+autoregressive: zone | tower, branch | upgrade target and manage action |
+building see a one-hot of the parent's choice. The joint log-prob is
+`log p(kind) + sum(log p(arg))` over the heads that kind uses
+(`RL_KIND_HEADS` / `STRUCTURED_KIND_HEADS`). Branch and manage-action
+masks are computed for the target actually chosen, so the sampled action
+is the executed action. The kind head starts with a build-favouring bias
+(`KIND_PRIOR_LOGITS`), because "wait" ends the build phase and a uniform
+kind head loses by wave 3.
+
+**Trajectories.** Schema-2 steps carry `heads` (one index per head in
+`RL_HEAD_NAMES` order, -1 = unused) and `mask` (per-head masks
+concatenated, 116 values). `train_ppo.py --structured` trains
+`StructuredActorCritic` on them; the episode summary reports
+`downgradedActions` (sampled actions the environment could not execute).
+
+**Parity.** `make_structured_fixture.py` exports a random policy plus
+cases covering every kind with Python's joint log-prob and value; the
+vitest "schema-2 structured policy" suite replays them in TypeScript.
+Regenerate it after any change to heads or network layout.
+
+```bash
+python3 ml/desktop/rl/train_ppo.py --structured --faction arcane \
+  --difficulty hard --map all --hidden-dim 128 --iters 200 \
+  --runner ml/desktop/rl/run_episode.bundle.mjs
+```
+
 `BotContext` now optionally exposes `frontierOwned` and `versus` public
 state. `BotAI` passes `upcomingWaves`, owned frontier and public Versus
 state through suppliers. Legacy state extractors ignore these fields,
 which is pinned by tests so old policies remain unchanged.
 
-**Send is excluded.** Standard mode has no send target
-(`HeadlessMatch` returns false for sends), so including it would teach
-the agent a no-op action.
+**Send is excluded in PvE.** Standard mode has no send target
+(`HeadlessMatch` returns false for sends), so the legacy space omits it
+and schema-2 masks the send kind whenever there is no Versus state.
 
 ## Policy network
 

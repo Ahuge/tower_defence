@@ -11,6 +11,8 @@ import {
   derivePolicyShape, validatePolicyWeights, RLBrain,
   RL_STATE_DIM, RL_STATE_DIM_V3, RL_STATE_DIM_V4, RL_STATE_DIM_V5, RL_STATE_DIM_V6, RL_STATE_DIM_V7, RL_STATE_DIM_V8, RL_ACTION_DIM,
   ARCANE_TOWER_IDS, RL_FACTION_TOWERS, buildSlotsForTowers,
+  extractStructuredState, structuredLogProb, sampleStructuredPolicy,
+  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM,
 } from './RLBrain';
 import { MAPS, MapId } from '../../../data/Maps';
 import {
@@ -19,7 +21,18 @@ import {
   AURA_FEATURE_COUNT, ZONE_SYNERGY_FEATURE_COUNT,
 } from '../../learning/BoardEncoder';
 import { findPath } from '../../Pathfinding';
-import { RL_STRUCTURED_HEAD_DIM } from '../learning/RLActionContract';
+import {
+  RL_STRUCTURED_HEAD_DIM, RL_HEAD_NAMES, RL_HEAD_SIZES, RL_KIND_HEADS, RL_ACTION_KINDS,
+  computeStructuredActionMasks, encodeStructuredAction,
+  decodeStructuredAction, RL_POLICY_SCHEMA_STRUCTURED_V2,
+} from '../learning/RLActionContract';
+import parityFixture from './__fixtures__/structured-parity.json';
+
+const parity = parityFixture as unknown as {
+  headNames: string[]; headSizes: number[]; kindHeads: Record<string, string[]>;
+  stateDim: number; policy: unknown;
+  cases: { state: number[]; mask: number[]; heads: number[]; logprob: number; value: number }[];
+};
 
 function ctx(): BotContext {
   const grid = new Grid(undefined, 8, 12);
@@ -365,27 +378,20 @@ describe('policy schema negotiation', () => {
       .toEqual(extractState(base, ARCANE_TOWER_IDS, 8));
   });
 
-  it('recognises schema-2 metadata and fails fast instead of running it as legacy', () => {
-    const structured: PolicyWeights = {
-      policySchema: 2,
-      actionContract: 'factorized-v2',
-      build_slots: 7,
-      base_state_version: 8,
-      state_dim: RL_STATE_DIM_V8,
-      hidden: [4, 4],
-      action_dim: RL_STRUCTURED_HEAD_DIM,
-      layers: {} as PolicyWeights['layers'],
-    };
+  it('recognises schema-2 metadata and validates structured shape', () => {
+    const structured = parity.policy as PolicyWeights;
     expect(validatePolicyWeights(structured, 'structured')).toBe(structured);
     expect(derivePolicyShape(structured)).toEqual({
       policySchema: 2,
       policyVersion: 2,
-      buildSlots: 7,
+      buildSlots: 8,
       stateVersion: 8,
       actionDim: RL_STRUCTURED_HEAD_DIM,
     });
-    expect(() => new RLBrain({ policyJSON: structured, useLearnedScorer: false }))
-      .toThrow(/structured-v2.*not implemented yet/i);
+    const broken = JSON.parse(JSON.stringify(structured)) as PolicyWeights;
+    (broken.layers as unknown as Record<string, number[][]>).head_build_zone_w =
+      structured.layers.head_build_tower_w!;
+    expect(() => validatePolicyWeights(broken, 'broken')).toThrow(/head_build_zone/);
   });
 
   it('rejects schema-2 files without an explicit action contract', () => {
@@ -430,5 +436,107 @@ describe('faction action/state contracts', () => {
         RL_STATE_DIM_V7 + (slots - 7),
       );
     }
+  });
+});
+
+
+describe('schema-2 structured policy', () => {
+  const policy = parity.policy as PolicyWeights;
+
+  it('shares the head contract with the Python trainer', () => {
+    expect(parity.headNames).toEqual([...RL_HEAD_NAMES]);
+    expect(parity.headSizes).toEqual(RL_HEAD_NAMES.map(h => RL_HEAD_SIZES[h]));
+    expect(parity.kindHeads).toEqual(
+      Object.fromEntries(RL_ACTION_KINDS.map(k => [k, [...RL_KIND_HEADS[k]]])),
+    );
+    expect(parity.stateDim).toBe(RL_STRUCTURED_STATE_DIM);
+  });
+
+  it('matches Python joint log-prob and value on every kind (parity fixture)', () => {
+    expect(parity.cases.length).toBeGreaterThanOrEqual(RL_ACTION_KINDS.length);
+    for (const c of parity.cases) {
+      const got = structuredLogProb(policy, c.state, c.mask, c.heads);
+      expect(got.logprob).toBeCloseTo(c.logprob, 4);
+      expect(got.value).toBeCloseTo(c.value, 4);
+    }
+  });
+
+  it('records the exact log-prob of the action it samples', () => {
+    for (const deterministic of [true, false]) {
+      for (const c of parity.cases) {
+        const masks = Object.fromEntries(RL_HEAD_NAMES.map((h, j) => {
+          const lo = RL_HEAD_NAMES.slice(0, j).reduce((s, x) => s + RL_HEAD_SIZES[x], 0);
+          return [h, c.mask.slice(lo, lo + RL_HEAD_SIZES[h])];
+        })) as unknown as Parameters<typeof sampleStructuredPolicy>[2];
+        const sample = sampleStructuredPolicy(policy, c.state, masks, h => masks[h], deterministic);
+        const replay = structuredLogProb(policy, c.state, sample.flatMask, sample.heads);
+        expect(sample.logprob).toBeCloseTo(replay.logprob, 9);
+        expect(encodeStructuredAction(decodeStructuredAction(sample.heads))).toEqual(sample.heads);
+      }
+    }
+  });
+
+  it('state is the v8 state followed by fixed slot blocks', () => {
+    const c = ctx();
+    const s = extractStructuredState(c, ARCANE_TOWER_IDS);
+    expect(s).toHaveLength(RL_STRUCTURED_STATE_DIM);
+    expect(s.slice(0, RL_STRUCTURED_BASE_DIM)).toEqual(extractState(c, ARCANE_TOWER_IDS, 8, 8));
+    for (const v of s) expect(Number.isFinite(v)).toBe(true);
+    expect(() => extractStructuredState({
+      ...c,
+      frontierOwned: [{
+        id: 'x', cost: 1, income: 1, mechanic: 'bogus' as never,
+        growthStacks: 0, digLevel: 0, dormantWaves: 0,
+      }],
+    }, ARCANE_TOWER_IDS)).toThrow(/unknown frontier mechanic/);
+  });
+
+  it('runs end-to-end and records head indices, conditional masks and log-prob', () => {
+    const brain = new RLBrain({
+      policyJSON: policy, useLearnedScorer: false, recordTrajectory: true,
+    });
+    for (let i = 0; i < 20; i++) brain.decide(ctx());
+    const steps = brain.getTrajectory();
+    expect(steps).toHaveLength(20);
+    for (const step of steps) {
+      expect(step.state).toHaveLength(RL_STRUCTURED_STATE_DIM);
+      expect(step.mask).toHaveLength(RL_STRUCTURED_HEAD_DIM);
+      expect(step.structuredHeads).toHaveLength(RL_HEAD_NAMES.length);
+      const replay = structuredLogProb(policy, step.state, step.mask, step.structuredHeads!);
+      expect(step.logprob).toBeCloseTo(replay.logprob, 9);
+      expect(step.value).toBeCloseTo(replay.value, 9);
+    }
+    const stats = brain.getStructuredStats();
+    expect(stats.decisions).toBe(20);
+  });
+
+  it('masks sends outside Versus and conditions branch masks on the target', () => {
+    const c: BotContext = {
+      ...ctx(),
+      sendOptions: [{ id: 's', name: 's', cost: 10, unlocked: true } as unknown as BotContext['sendOptions'][number]],
+      placedTowers: [{
+        col: 2, row: 4, towerId: 'arcane_bolt', level: 2,
+        upgradeCost: 30, upgradeBranches: ['a', 'b'], branchUpgradeCosts: { a: 40, b: 9999 }, sellValue: 10,
+      }],
+    };
+    expect(computeStructuredActionMasks(c, ARCANE_TOWER_IDS).send[0]).toBe(1);
+    const brain = new RLBrain({
+      policySchema: RL_POLICY_SCHEMA_STRUCTURED_V2, useLearnedScorer: false, recordTrajectory: true,
+    });
+    for (let i = 0; i < 200; i++) brain.decide(c);
+    const offsets = (h: string) =>
+      RL_HEAD_NAMES.slice(0, RL_HEAD_NAMES.indexOf(h as never)).reduce((s, x) => s + RL_HEAD_SIZES[x], 0);
+    let upgrades = 0;
+    for (const step of brain.getTrajectory()) {
+      const heads = step.structuredHeads!;
+      expect(RL_ACTION_KINDS[heads[0]]).not.toBe('send');
+      if (RL_ACTION_KINDS[heads[0]] === 'upgrade') {
+        upgrades++;
+        const branch = step.mask.slice(offsets('branch'), offsets('branch') + 4);
+        expect(branch).toEqual([1, 1, 0, 0]); // default + branch a affordable, b not
+        expect(heads[RL_HEAD_NAMES.indexOf('branch')]).toBeLessThan(2);
+      }
+    }
+    expect(upgrades).toBeGreaterThan(0);
   });
 });

@@ -238,3 +238,201 @@ class ActorCritic(nn.Module):
         logger.info('init_from_scorer: policy head (64->86) has no scorer '
                     'counterpart — randomly initialized')
         return transferred
+
+
+# ---------------------------------------------------------------------------
+# Schema-2: factorized structured policy
+# ---------------------------------------------------------------------------
+
+from env import (  # noqa: E402
+    ACTION_KINDS, MAX_BUILD_SLOTS, STRUCTURED_ACTION_HEADS, STRUCTURED_HEAD_DIM,
+    STRUCTURED_HEAD_NAMES, STRUCTURED_HEAD_PARENTS, STRUCTURED_KIND_HEADS,
+    STRUCTURED_STATE_DIM,
+)
+
+
+def head_layer_name(head):
+    """'buildZone' -> 'head_build_zone' (matches structuredHeadLayer in TS)."""
+    return 'head_' + ''.join('_' + c.lower() if c.isupper() else c for c in head)
+
+
+def _head_offsets():
+    offs, o = {}, 0
+    for h in STRUCTURED_HEAD_NAMES:
+        offs[h] = (o, o + STRUCTURED_ACTION_HEADS[h])
+        o += STRUCTURED_ACTION_HEADS[h]
+    return offs
+
+
+HEAD_OFFSETS = _head_offsets()
+
+# Initial kind-head bias. In the headless runner "wait" ends the build
+# phase and starts the next wave, so a uniform kind head waits ~1/6 of
+# the time, builds almost nothing and loses by wave 3 — no learning signal.
+# The legacy flat head started with ~84/86 of its mass on builds; this
+# prior gives the factorized head a similar start (~80% build when every
+# kind is legal) while leaving every kind reachable.
+KIND_PRIOR_LOGITS = {
+    'build': 2.5, 'upgrade': 0.0, 'sell': -3.0, 'send': -3.0,
+    'frontierBuy': -1.0, 'frontierManage': -1.0, 'wait': 0.0,
+}
+# kind index -> boolean usage per head, [n_kinds, n_heads]
+_KIND_USES = torch.tensor([
+    [h == 'kind' or h in STRUCTURED_KIND_HEADS[k] for h in STRUCTURED_HEAD_NAMES]
+    for k in ACTION_KINDS
+], dtype=torch.bool)
+
+
+class StructuredActorCritic(nn.Module):
+    """Decoupled residual actor/critic with factorized action heads.
+
+    The actor trunk feeds one linear head per action argument. Child heads
+    (zone | tower, branch | upgrade target, manage action | building) also
+    see a one-hot of the parent's chosen index, so the joint distribution is
+    autoregressive: log p(a) = log p(kind) + sum over the kind's argument
+    heads of the masked log-prob. Mirrors sampleStructuredPolicy in
+    RLBrain.ts exactly (validated by the parity fixture test).
+    """
+
+    arch = 'decoupled_res_factorized'
+
+    def __init__(self, state_dim=STRUCTURED_STATE_DIM, hidden=128):
+        super().__init__()
+        if isinstance(hidden, (list, tuple)):
+            hidden = hidden[0]
+        self.state_dim = state_dim
+        self.hidden = [hidden, hidden]
+        self.action_dim = STRUCTURED_HEAD_DIM
+        d = hidden
+        self.actor_in = _ortho_linear(state_dim, d)
+        self.actor_res1 = _ortho_linear(d, d)
+        self.actor_res2 = _ortho_linear(d, d)
+        self.critic_in = _ortho_linear(state_dim, d)
+        self.critic_res1 = _ortho_linear(d, d)
+        self.critic_res2 = _ortho_linear(d, d)
+        self.value_head = _ortho_linear(d, 1, gain=1.0)
+        heads = {}
+        for h in STRUCTURED_HEAD_NAMES:
+            parent = STRUCTURED_HEAD_PARENTS.get(h)
+            in_dim = d + (STRUCTURED_ACTION_HEADS[parent] if parent else 0)
+            heads[h] = _ortho_linear(in_dim, STRUCTURED_ACTION_HEADS[h], gain=0.01)
+        self.heads = nn.ModuleDict(heads)
+        with torch.no_grad():
+            self.heads['kind'].bias.copy_(torch.tensor(
+                [KIND_PRIOR_LOGITS[k] for k in ACTION_KINDS]))
+
+    def trunk(self, state):
+        a0 = torch.tanh(self.actor_in(state))
+        a1 = a0 + torch.tanh(self.actor_res1(a0))
+        a2 = a1 + torch.tanh(self.actor_res2(a1))
+        c0 = torch.tanh(self.critic_in(state))
+        c1 = c0 + torch.tanh(self.critic_res1(c0))
+        c2 = c1 + torch.tanh(self.critic_res2(c1))
+        return a2, self.value_head(c2).squeeze(-1)
+
+    def head_logits(self, head, features, parent_idx=None):
+        parent = STRUCTURED_HEAD_PARENTS.get(head)
+        x = features
+        if parent:
+            n = STRUCTURED_ACTION_HEADS[parent]
+            idx = parent_idx.clamp(min=0)
+            one_hot = nn.functional.one_hot(idx, n).to(features.dtype)
+            one_hot = one_hot * (parent_idx >= 0).unsqueeze(-1).to(features.dtype)
+            x = torch.cat([features, one_hot], dim=-1)
+        return self.heads[head](x)
+
+    def evaluate(self, state, heads_idx, masks):
+        """Joint log-prob, entropy and value for recorded actions.
+
+        state [B, S]; heads_idx [B, n_heads] long (-1 = unused);
+        masks [B, STRUCTURED_HEAD_DIM] flat per-head masks.
+        Returns (logprob [B], entropy [B], value [B]). Entropy is the kind
+        entropy plus the entropies of the argument heads the sampled kind
+        used (an unbiased single-sample estimate of the joint entropy).
+        """
+        features, value = self.trunk(state)
+        kind_idx = heads_idx[:, 0]
+        uses = _KIND_USES.to(state.device)[kind_idx]  # [B, n_heads]
+        logprob = torch.zeros(state.shape[0], device=state.device)
+        entropy = torch.zeros(state.shape[0], device=state.device)
+        for j, h in enumerate(STRUCTURED_HEAD_NAMES):
+            used = uses[:, j]
+            if not bool(used.any()):
+                continue
+            lo, hi = HEAD_OFFSETS[h]
+            m = masks[:, lo:hi]
+            # Unused rows may carry all-zero masks; give them a dummy valid
+            # mask so log_softmax stays finite, then zero their terms.
+            m = torch.where(used.unsqueeze(-1), m, torch.ones_like(m))
+            parent = STRUCTURED_HEAD_PARENTS.get(h)
+            parent_idx = (heads_idx[:, STRUCTURED_HEAD_NAMES.index(parent)]
+                          if parent else None)
+            logits = self.head_logits(h, features, parent_idx)
+            logits = logits.masked_fill(m == 0, -1e9)
+            lsm = torch.log_softmax(logits, dim=-1)
+            idx = heads_idx[:, j].clamp(min=0)
+            lp = lsm.gather(1, idx.unsqueeze(1)).squeeze(1)
+            ent = -(lsm.exp() * lsm).sum(-1)
+            usedf = used.to(lsm.dtype)
+            logprob = logprob + lp * usedf
+            entropy = entropy + ent * usedf
+        return logprob, entropy, value
+
+    def export_json(self, path):
+        sd = self.state_dict()
+        layers = {}
+        for name in ('actor_in', 'actor_res1', 'actor_res2',
+                     'critic_in', 'critic_res1', 'critic_res2'):
+            layers[f'{name}_w'] = sd[f'{name}.weight'].tolist()
+            layers[f'{name}_b'] = sd[f'{name}.bias'].tolist()
+        layers['value_w'] = sd['value_head.weight'].tolist()
+        layers['value_b'] = sd['value_head.bias'].tolist()
+        for h in STRUCTURED_HEAD_NAMES:
+            layers[f'{head_layer_name(h)}_w'] = sd[f'heads.{h}.weight'].tolist()
+            layers[f'{head_layer_name(h)}_b'] = sd[f'heads.{h}.bias'].tolist()
+        out = {
+            'policySchema': 2,
+            'actionContract': 'factorized-v2',
+            'arch': self.arch,
+            'build_slots': MAX_BUILD_SLOTS,
+            'base_state_version': 8,
+            'state_dim': self.state_dim,
+            'hidden': self.hidden,
+            'action_dim': self.action_dim,
+            'layers': layers,
+        }
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, 'w') as f:
+            json.dump(out, f)
+        return path
+
+    @classmethod
+    def load_json(cls, path):
+        with open(path) as f:
+            data = json.load(f)
+        if data.get('policySchema') != 2:
+            raise ValueError(f'{path}: not a schema-2 policy')
+        model = cls(state_dim=data['state_dim'], hidden=data['hidden'])
+        L = data['layers']
+        sd = {}
+        for name in ('actor_in', 'actor_res1', 'actor_res2',
+                     'critic_in', 'critic_res1', 'critic_res2'):
+            sd[f'{name}.weight'] = torch.tensor(L[f'{name}_w'])
+            sd[f'{name}.bias'] = torch.tensor(L[f'{name}_b'])
+        sd['value_head.weight'] = torch.tensor(L['value_w'])
+        sd['value_head.bias'] = torch.tensor(L['value_b'])
+        for h in STRUCTURED_HEAD_NAMES:
+            sd[f'heads.{h}.weight'] = torch.tensor(L[f'{head_layer_name(h)}_w'])
+            sd[f'heads.{h}.bias'] = torch.tensor(L[f'{head_layer_name(h)}_b'])
+        model.load_state_dict(sd)
+        return model
+
+
+def load_any_policy(path):
+    """Load a policy JSON of either schema."""
+    with open(path) as f:
+        schema = json.load(f).get('policySchema', 1)
+    if schema == 2:
+        return StructuredActorCritic.load_json(path)
+    return ActorCritic.load_json(path)
