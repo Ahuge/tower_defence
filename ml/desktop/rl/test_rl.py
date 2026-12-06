@@ -336,7 +336,28 @@ def test_structured_policy():
     opt = torch.optim.Adam(m.parameters(), lr=1e-3)
     stats = ppo_update(m, opt, batch, torch.device('cpu'), 0.2, 2, 4, 0.01, 0.5)
     assert all(np.isfinite(v) for v in stats.values())
-    print('structured policy evaluate / export-load / PPO step: OK')
+
+    # Critic warmup leaves the actor (trunk + heads) untouched.
+    actor_before = {k: t.clone() for k, t in m.state_dict().items()
+                    if k.startswith(('actor_', 'heads.'))}
+    critic_before = m.value_head.weight.clone()
+    ppo_update(m, torch.optim.Adam(m.parameters(), lr=1e-3), batch,
+               torch.device('cpu'), 0.2, 2, 4, 0.01, 0.5, critic_only=True)
+    for k, t in m.state_dict().items():
+        if k in actor_before:
+            assert torch.equal(t, actor_before[k]), f'critic warmup moved {k}'
+    assert not torch.equal(m.value_head.weight, critic_before)
+
+    # Teacher anchor raises the teacher labels' log-prob even with zero advantages.
+    anchor = (states, heads, masks)
+    zero_adv = dict(batch, advantages=np.zeros(B, dtype=np.float32))
+    lp_before = m.evaluate(states, heads, masks)[0].sum().item()
+    for _ in range(5):
+        ppo_update(m, torch.optim.Adam(m.parameters(), lr=1e-3), zero_adv,
+                   torch.device('cpu'), 0.2, 2, 4, 0.0, 0.0,
+                   anchor=anchor, anchor_coef=1.0)
+    assert m.evaluate(states, heads, masks)[0].sum().item() > lp_before
+    print('structured policy evaluate / export-load / PPO step / warmup / anchor: OK')
 
 
 if __name__ == '__main__':

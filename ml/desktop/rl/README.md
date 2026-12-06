@@ -200,6 +200,69 @@ python3 ml/desktop/rl/train_ppo.py --structured --faction arcane \
   --runner ml/desktop/rl/run_episode.bundle.mjs
 ```
 
+### Schema-2 warm start: distil a legacy policy, then fine-tune
+
+Training schema-2 from random weights does not reach the legacy
+policies, which each sit on a chain of warm starts. The schema-2
+pipeline therefore starts the same way:
+
+1. **Record the teacher.** `generate_structured_bc.mts` plays a legacy
+   policy and, at every decision, writes the 441-dim structured state,
+   the per-head masks (sell off, send off outside Versus) and the
+   teacher's **argmax** action mapped onto the heads: build to
+   (tower, zone), save to wait, upgrade to (cheapest upgradable tower,
+   linear branch). `--stochastic` samples the executed action for wider
+   state coverage, but the label is always the argmax. `gen_sbc.sh` runs
+   14 workers on seeds 30000+ (deterministic) and 40000+ (stochastic).
+   These never overlap the 100..2500 eval seeds.
+2. **Distil.** `distill_structured.py` maximises the joint log-prob of
+   the teacher labels and fits the critic to the teacher's Monte-Carlo
+   returns. It reports held-out greedy agreement.
+3. **Check parity.** `eval_protocol.py` reproduces the
+   `baseline-<faction>-schema1.json` protocol exactly: episode i plays
+   map i % 8 (alphabetical) on seed 100 * (i % 25 + 1), deterministic,
+   one process per episode. `--seed-start N` gives a fresh seed set.
+4. **Fine-tune.** `train_ppo.py --structured --init-policy <distilled>`
+   adds the following options:
+   - `--critic-warmup N`: value-only updates for the first N iterations.
+   - `--eval-protocol`: mid-run evals use the step-3 protocol. The
+     starting policy is evaluated first, so "restore best" can never
+     return something worse.
+   - `--anchor-data <glob> --anchor-coef c --anchor-final c'`: adds a
+     teacher log-likelihood term to every PPO minibatch (DAPG-style).
+
+`RL_DISABLED_KINDS=sell` (an `RLBrain` `disabledKinds` option) masks
+kinds off for like-for-like comparisons against legacy policies. Selling
+a tower now claws back the shaping reward its placement and upgrades
+earned, so a sell-then-rebuild loop nets zero shaping. That loop was the
+reward hack in the from-scratch run.
+
+Results so far (hard, deterministic, baseline protocol):
+
+| | Legacy | Distilled schema-2 | + plain PPO (iter 20) | + anchored PPO |
+|---|---|---|---|---|
+| Arcane (80) | 60/80, wave 18.40 | 60/80, wave 18.40, same per map | 40/80 | 60/80 at every eval (80 iters) |
+| Mechanical (40) | 8/40, wave 15.08 | 8/40, wave 15.05 | 5/40 | 8/40 at every eval (80 iters) |
+| Mechanical, fresh seeds (80) | 15/80, wave 15.19 | 15/80, wave 15.19 | n/a | 15/80, wave 15.21 |
+
+Arcane outcomes depend on the map, not the seed: the legacy policy wins
+10/10 on six maps and 0/10 on Fortress and Gauntlet. Neither teacher
+ever chooses its upgrade action, so the distilled policies start with
+almost no upgrade probability.
+
+```bash
+./ml/desktop/rl/gen_sbc.sh arcane ml/desktop/rl/policy-v7-arcane-multimap.json ml/desktop/rl/sbc/arcane 14
+python3 ml/desktop/rl/distill_structured.py --data 'ml/desktop/rl/sbc/arcane/*.jsonl' \
+  --out ml/desktop/rl/policy-s2-arcane-distilled.json --epochs 40
+RL_DISABLED_KINDS=sell python3 ml/desktop/rl/eval_protocol.py \
+  --policy ml/desktop/rl/policy-s2-arcane-distilled.json --faction arcane --episodes 80
+RL_DISABLED_KINDS=sell python3 ml/desktop/rl/train_ppo.py --structured --faction arcane \
+  --init-policy ml/desktop/rl/policy-s2-arcane-distilled.json --map all --iters 80 \
+  --lr 1e-4 --lr-final 3e-5 --entropy-coef 0.003 --entropy-final 0.001 --target-kl 0.01 \
+  --critic-warmup 5 --eval-every 10 --eval-protocol --eval-episodes 80 \
+  --anchor-data 'ml/desktop/rl/sbc/arcane/*.jsonl' --anchor-coef 1.0 --anchor-final 0.1
+```
+
 `BotContext` now optionally exposes `frontierOwned` and `versus` public
 state. `BotAI` passes `upcomingWaves`, owned frontier and public Versus
 state through suppliers. Legacy state extractors ignore these fields,

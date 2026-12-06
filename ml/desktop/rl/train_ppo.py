@@ -36,6 +36,7 @@ from env import (ACTION_DIM, ACTION_SAVE, ACTION_UPGRADE, MAX_BUILD_ACTIONS,
                  collect_trajectories, compute_gae, episode_stats,
                  load_trajectories, state_dim, summary_stats, zone_of_cell)
 from policy import ActorCritic, StructuredActorCritic
+import eval_protocol
 from env import ACTION_KINDS, STRUCTURED_HEAD_DIM
 
 logging.basicConfig(level=logging.INFO,
@@ -243,7 +244,8 @@ def flatten(episodes, action_dim_value=ACTION_DIM):
 
 
 def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
-               entropy_coef, value_coef, target_kl=None, clip_value=True):
+               entropy_coef, value_coef, target_kl=None, clip_value=True,
+               critic_only=False, anchor=None, anchor_coef=0.0):
     """Run ppo_epochs of minibatch PPO updates on one iteration's data.
 
     Includes:
@@ -300,7 +302,24 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
             else:
                 value_loss = nn.functional.mse_loss(v_pred, returns[idx])
 
-            loss = policy_loss + value_coef * value_loss - entropy_coef * entropy
+            if anchor is not None and anchor_coef > 0 and not critic_only:
+                # Teacher anchor (DAPG-style): keep the joint log-prob of the
+                # distillation labels high so PPO improves on the cloned
+                # policy instead of drifting away from it.
+                a_s, a_h, a_m = anchor
+                aidx = torch.randint(0, len(a_s), (minibatch,), device=device)
+                a_logp, _, _ = policy.evaluate(a_s[aidx], a_h[aidx], a_m[aidx])
+                anchor_nll = -a_logp.mean()
+            else:
+                anchor_nll = None
+            if critic_only:
+                # Critic warmup: fit the value head to this policy's returns
+                # without moving the (pretrained) actor.
+                loss = value_coef * value_loss
+            else:
+                loss = policy_loss + value_coef * value_loss - entropy_coef * entropy
+                if anchor_nll is not None:
+                    loss = loss + anchor_coef * anchor_nll
 
             opt.zero_grad()
             loss.backward()
@@ -320,7 +339,7 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
             epoch_kl += approx_kl
             epoch_steps += 1
 
-        if target_kl is not None and epoch_steps > 0:
+        if not critic_only and target_kl is not None and epoch_steps > 0:
             if (epoch_kl / epoch_steps) > 1.5 * target_kl:
                 break
 
@@ -384,6 +403,23 @@ def main():
                    help='train a schema-2 factorized policy (StructuredActorCritic, '
                         '441-dim state, kind + argument heads). Ignores --arch and '
                         '--state-version; --pretrain/--init-from-scorer unsupported.')
+    p.add_argument('--init-policy', default=None,
+                   help='schema-2 policy JSON to start from (e.g. the output of '
+                        'distill_structured.py); requires --structured')
+    p.add_argument('--eval-protocol', action='store_true',
+                   help='mid-run evals use eval_protocol.py (the exact '
+                        'baseline-<faction>-schema1.json pairing of map and '
+                        'seed) with --eval-episodes episodes')
+    p.add_argument('--anchor-data', default=None,
+                   help='glob of generate_structured_bc JSONL: adds a teacher '
+                        'log-likelihood term to every PPO minibatch (requires --structured)')
+    p.add_argument('--anchor-coef', type=float, default=0.0,
+                   help='weight of the teacher anchor term (annealed with --anchor-final)')
+    p.add_argument('--anchor-final', type=float, default=None)
+    p.add_argument('--critic-warmup', type=int, default=0,
+                   help='first N iterations update only the critic (use with '
+                        '--init-policy so a fresh/teacher-fit critic cannot '
+                        'push the cloned actor around)')
     p.add_argument('--hidden-dim', type=int, default=128,
                    help='hidden dimension for decoupled_res trunk')
     p.add_argument('--lr', type=float, default=3e-4)
@@ -459,8 +495,15 @@ def main():
             p.error('--structured does not support --pretrain/--init-from-scorer yet')
         args.state_version = 8
         n_actions = STRUCTURED_HEAD_DIM
-        policy = StructuredActorCritic(hidden=args.hidden_dim).to(device)
+        if args.init_policy:
+            policy = StructuredActorCritic.load_json(args.init_policy).to(device)
+            logger.info('Initialised schema-2 policy from %s (hidden=%s)',
+                        args.init_policy, policy.hidden)
+        else:
+            policy = StructuredActorCritic(hidden=args.hidden_dim).to(device)
     else:
+        if args.init_policy:
+            p.error('--init-policy requires --structured')
         state_dim_value = state_dim(args.faction, args.state_version)
         n_actions = action_dim(args.faction)
         hidden = ([args.hidden_dim, args.hidden_dim]
@@ -491,6 +534,15 @@ def main():
                        faction=args.faction,
                        state_version=args.state_version)
 
+    anchor = None
+    if args.anchor_data:
+        if not args.structured:
+            p.error('--anchor-data requires --structured')
+        from distill_structured import load_episodes, to_tensors
+        a_s, a_h, a_m, _ = to_tensors(load_episodes(args.anchor_data), args.gamma)
+        anchor = (a_s.to(device), a_h.to(device), a_m.to(device))
+        logger.info('Teacher anchor: %d steps from %s', len(a_s), args.anchor_data)
+
     policy_out = Path(args.policy_out)
     best_policy_out = (Path(args.best_policy_out)
                        if args.best_policy_out
@@ -499,6 +551,20 @@ def main():
     traj_dir.mkdir(parents=True, exist_ok=True)
 
     best_eval_key = (-1, -1.0, float('-inf'))  # (wins, avg_wave, mean_reward)
+    if args.init_policy and args.eval_protocol and args.eval_every > 0:
+        # The starting policy is the bar to beat: evaluate it first so the
+        # end-of-run "restore best" can never hand back something worse.
+        policy.export_json(policy_out)
+        full = eval_protocol.evaluate(policy_out, args.faction, args.eval_episodes,
+                                      args.difficulty, args.workers or 14)
+        best_eval_key = (full['wins'], round(full['avg_wave'], 2),
+                         round(full['mean_reward'], 3))
+        shutil.copyfile(policy_out, best_policy_out)
+        history.append({'iteration': start_iter, 'eval': {
+            k: full[k] for k in ('wins', 'episodes', 'win_rate', 'avg_wave',
+                                 'mean_reward', 'per_map')}})
+        logger.info('  [EVAL start] det wins=%d/%d avg_wave=%.2f %s',
+                    full['wins'], full['episodes'], full['avg_wave'], full['per_map'])
     target_kl = args.target_kl if (args.target_kl and args.target_kl > 0) else None
 
     for it in range(start_iter + 1, start_iter + args.iters + 1):
@@ -535,6 +601,9 @@ def main():
             ent_coef = (args.entropy_coef
                         + (args.entropy_final - args.entropy_coef) * progress)
 
+        anchor_coef = args.anchor_coef
+        if args.anchor_final is not None:
+            anchor_coef = args.anchor_coef + (args.anchor_final - args.anchor_coef) * progress
         if args.lr_final is not None:
             cur_lr = args.lr + (args.lr_final - args.lr) * progress
             for pg in opt.param_groups:
@@ -543,7 +612,9 @@ def main():
         upd = ppo_update(policy, opt, batch, device, args.clip,
                          args.ppo_epochs, args.minibatch,
                          ent_coef, args.value_coef,
-                         target_kl=target_kl, clip_value=True)
+                         target_kl=target_kl, clip_value=True,
+                         critic_only=(it - start_iter) <= args.critic_warmup,
+                         anchor=anchor, anchor_coef=anchor_coef)
 
         if args.structured:
             # Kind mix: build / wait("save") / upgrade, plus the full counts.
@@ -574,9 +645,16 @@ def main():
         # Periodic deterministic evaluation & best-checkpoint tracking
         if args.eval_every > 0 and (it % args.eval_every == 0 or it == start_iter + args.iters):
             try:
-                ev = run_mid_eval(policy_out, args.faction, args.difficulty,
-                                  args.eval_episodes, args.runner, traj_dir,
-                                  args.workers, map_arg=args.map)
+                if args.eval_protocol:
+                    full = eval_protocol.evaluate(
+                        policy_out, args.faction, args.eval_episodes,
+                        args.difficulty, args.workers or 14)
+                    ev = {k: full[k] for k in ('wins', 'episodes', 'win_rate',
+                                               'avg_wave', 'mean_reward', 'per_map')}
+                else:
+                    ev = run_mid_eval(policy_out, args.faction, args.difficulty,
+                                      args.eval_episodes, args.runner, traj_dir,
+                                      args.workers, map_arg=args.map)
                 rec['eval'] = ev
                 key = (ev['wins'], round(ev['avg_wave'], 2),
                        round(ev.get('mean_reward', 0.0), 3))
@@ -586,9 +664,9 @@ def main():
                     shutil.copyfile(policy_out, best_policy_out)
                 logger.info(
                     '  [EVAL iter %d] det wins=%d/%d (%.1f%%) avg_wave=%.1f '
-                    'mean_reward=%.3f %s',
+                    'mean_reward=%.3f %s %s',
                     it, ev['wins'], ev['episodes'], 100.0 * ev['win_rate'],
-                    ev['avg_wave'], ev.get('mean_reward', 0.0),
+                    ev['avg_wave'], ev.get('mean_reward', 0.0), ev.get('per_map', ''),
                     '*** NEW BEST ***' if is_best else '')
             except Exception as e:
                 logger.warning('  [EVAL iter %d] failed: %s', it, e)

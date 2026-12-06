@@ -1,5 +1,41 @@
 # Changelog
 
+## 2026-12-05
+
+### RL v2: Distilled Warm Start Reaches Parity
+
+The first schema-2 run was not a fair test. It trained from random
+weights, refused the warm starts every strong legacy policy was built on,
+and offered a sell action with no reward cost, which the policy farmed
+by selling and rebuilding. This redo starts schema-2 the way the legacy
+policies started:
+
+- **Distillation.** `generate_structured_bc.mts` records a legacy policy's
+  argmax decisions in the schema-2 action format, and
+  `distill_structured.py` trains a schema-2 policy on them (actor
+  log-likelihood plus critic on the teacher's returns). Held-out
+  agreement with the teacher is 96.5% for Arcane and 97.9% for
+  Mechanical.
+- **Parity, on the same games as the baseline.** `eval_protocol.py`
+  reproduces the baseline protocol exactly; re-running the legacy
+  policies with it gives the same 60/80 and 8/40. The distilled
+  policies score Arcane 60/80 (wave 18.40, the same result on every map)
+  and Mechanical 8/40 (wave 15.05). On a fresh 80-game seed set, legacy
+  and distilled Mechanical both score 15/80.
+- **Fine-tuning.** Plain PPO from the distilled policy degraded it
+  (Arcane 60/80 to 40/80, Mechanical 8/40 to 5/40, both by iteration 20).
+  PPO with a teacher anchor (`--anchor-data`), a critic warmup and the
+  starting policy as the bar held parity for 80 iterations: Arcane
+  60/80 and Mechanical 8/40 at every eval, and 15/80 on fresh seeds. It
+  made no gains, with or without the placement shaping rewards.
+- **Sell fixes.** Selling now claws back the shaping reward the tower
+  earned, and `RL_DISABLED_KINDS` / `disabledKinds` can mask a kind off.
+- **Findings.** Arcane results depend on the map, not the seed: 6 maps
+  are won 10/10 and Fortress and Gauntlet are lost 10/10. Neither teacher
+  ever chooses its upgrade action. Both teachers win more when they
+  sample than when they take their top move: Arcane about 83% vs 75%,
+  Mechanical about 37% vs 22%.
+
 ## 2026-12-04
 
 ### RL v2: Schema-2 Structured Policy Executor and Trainer

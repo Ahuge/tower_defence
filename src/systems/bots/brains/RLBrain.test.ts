@@ -539,4 +539,56 @@ describe('schema-2 structured policy', () => {
     }
     expect(upgrades).toBeGreaterThan(0);
   });
+
+  it('disabledKinds masks a kind off entirely and rejects unknown kinds', () => {
+    const brain = new RLBrain({
+      policySchema: RL_POLICY_SCHEMA_STRUCTURED_V2, useLearnedScorer: false,
+      recordTrajectory: true, disabledKinds: ['sell'],
+    });
+    for (let i = 0; i < 200; i++) brain.decide(ctx());
+    const sellIdx = RL_ACTION_KINDS.indexOf('sell');
+    for (const step of brain.getTrajectory()) {
+      expect(step.structuredHeads![0]).not.toBe(sellIdx);
+      expect(step.mask[sellIdx]).toBe(0);
+    }
+    expect(() => new RLBrain({ disabledKinds: ['bogus' as never] })).toThrow(/unknown disabled kind/);
+    expect(() => new RLBrain({ disabledKinds: ['wait'] })).toThrow(/cannot be disabled/);
+  });
+
+  it('selling a tower claws back the shaping reward its placement earned', () => {
+    const brain = new RLBrain({
+      policySchema: RL_POLICY_SCHEMA_STRUCTURED_V2, useLearnedScorer: false,
+      recordTrajectory: true, rewardBuildCoef: 0.01,
+    });
+    const empty: BotContext = { ...ctx(), placedTowers: [] };
+    const kinds = (s: { structuredHeads?: number[] }) => RL_ACTION_KINDS[s.structuredHeads![0]];
+    // Phase 1: decide until the random policy places a tower.
+    let placed: { col: number; row: number; towerId: string } | null = null;
+    let placeReward = 0;
+    for (let i = 0; i < 500 && !placed; i++) {
+      const d = brain.decide(empty);
+      if (d.kind === 'place') {
+        placed = { col: d.col, row: d.row, towerId: d.type.id };
+        placeReward = brain.getTrajectory()[brain.getTrajectory().length - 1].reward;
+      }
+    }
+    expect(placed).not.toBeNull();
+    expect(placeReward).toBeGreaterThan(0);
+    // Phase 2: that tower now stands; decide until it is sold.
+    const built: BotContext = {
+      ...ctx(),
+      placedTowers: [{
+        col: placed!.col, row: placed!.row, towerId: placed!.towerId, level: 1,
+        upgradeCost: 0, upgradeBranches: [], branchUpgradeCosts: {}, sellValue: 10,
+      }],
+      budget: 0, candidateCells: [],
+    };
+    let sellReward: number | null = null;
+    for (let i = 0; i < 500 && sellReward === null; i++) {
+      const d = brain.decide(built);
+      if (d.kind === 'sell') sellReward = brain.getTrajectory()[brain.getTrajectory().length - 1].reward;
+    }
+    expect(sellReward).toBeCloseTo(-placeReward, 9);
+    expect(brain.getTrajectory().some(s => kinds(s) === 'sell')).toBe(true);
+  });
 });

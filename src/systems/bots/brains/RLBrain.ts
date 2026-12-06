@@ -73,7 +73,7 @@ import {
   StructuredRLAction, RLActionMasks, RLFrontierManageAction,
   upgradeChoices, frontierManageActions,
   RL_HEAD_NAMES, RL_HEAD_SIZES, RL_HEAD_PARENTS, RL_KIND_HEADS, RLHeadName,
-  decodeStructuredAction,
+  decodeStructuredAction, RLActionKind,
 } from '../learning/RLActionContract';
 
 /** Arcane tower ids in action order (actions 0-6). Costs from
@@ -518,6 +518,9 @@ export interface RLBrainOptions {
    *  each masked head). Ignored when a policy is supplied — the policy's
    *  own policySchema wins. */
   policySchema?: RLPolicySchema;
+  /** Schema-2 only: action kinds masked off entirely (e.g. ['sell'] to
+   *  compare against legacy policies, which cannot sell). */
+  disabledKinds?: readonly RLActionKind[];
   /** Path to a policy weights JSON (see PolicyWeights below). Omit
    *  for uniform-random actions. */
   policyPath?: string;
@@ -739,6 +742,12 @@ export class RLBrain implements BotBrain {
 
   private trajectory: TrajectoryStep[] = [];
   private structuredStats = { decisions: 0, downgraded: 0 };
+  private disabledKinds: readonly RLActionKind[] = [];
+  /** Schema-2: immediate shaping reward credited to each standing tower
+   *  (placement + upgrades), keyed by "col,row". Selling a tower claws it
+   *  back, so a sell→rebuild loop nets zero shaping instead of farming
+   *  the per-placement bonus. */
+  private shapingByCell = new Map<string, number>();
   /** Decisions since the last observed wave boundary (see PendingStep). */
   private window: PendingStep[] = [];
   private windowStartWave = 0;
@@ -771,6 +780,13 @@ export class RLBrain implements BotBrain {
     this.rewardCoverageCoef = options.rewardCoverageCoef ?? 0;
     this.stateVersion = options.stateVersion ?? 2;
     if (options.policySchema !== undefined) this.policySchema = options.policySchema;
+    this.disabledKinds = options.disabledKinds ?? [];
+    for (const k of this.disabledKinds) {
+      if (!RL_ACTION_KINDS.includes(k)) {
+        throw new Error(`RLBrain: unknown disabled kind ${k} (known: ${RL_ACTION_KINDS.join(', ')})`);
+      }
+      if (k === 'wait') throw new Error('RLBrain: wait cannot be disabled (it ends the build phase)');
+    }
     if (options.policyJSON) {
       this.policy = validatePolicyWeights(options.policyJSON, 'policyJSON');
       this.applyPolicyShape();
@@ -904,6 +920,7 @@ export class RLBrain implements BotBrain {
 
   resetTrajectory(): void {
     this.trajectory = [];
+    this.shapingByCell.clear();
     this.window = [];
     this.windowStartWave = 0;
     this.windowStartGold = 0;
@@ -948,6 +965,11 @@ export class RLBrain implements BotBrain {
     const masks = computeStructuredActionMasks(ctx, this.towerIds);
     if (!ctx.versus) masks.send.fill(0);
     masks.kind[RL_ACTION_KINDS.indexOf('send')] = masks.send.some(v => v === 1) ? 1 : 0;
+    for (const k of this.disabledKinds) {
+      masks.kind[RL_ACTION_KINDS.indexOf(k)] = 0;
+      if (k === 'sell') masks.sellTarget.fill(0);
+      if (k === 'send') masks.send.fill(0);
+    }
 
     const policy = this.policy as PolicyWeights | null;
     const sample = sampleStructuredPolicy(
@@ -991,6 +1013,21 @@ export class RLBrain implements BotBrain {
       spent = ctx.frontierOptions.find(o => o.id === decision.buildingId)?.cost ?? 0;
     }
 
+    let shaping =
+      this.rewardBuildCoef * spent +
+      this.rewardMazeCoef * mazeDelta +
+      this.rewardExposureCoef * exposureDelta +
+      (this.rewardAuraCoef !== 0 ? this.rewardAuraCoef * auraDelta : 0) +
+      (this.rewardCoverageCoef !== 0 ? this.rewardCoverageCoef * Math.min(1, dpsCoverage / 200) : 0);
+    if (decision.kind === 'place' || decision.kind === 'upgrade') {
+      const key = `${decision.col},${decision.row}`;
+      this.shapingByCell.set(key, (this.shapingByCell.get(key) ?? 0) + shaping);
+    } else if (decision.kind === 'sell') {
+      const key = `${decision.col},${decision.row}`;
+      shaping = -(this.shapingByCell.get(key) ?? 0);
+      this.shapingByCell.delete(key);
+    }
+
     if (this.recordTrajectory) {
       const step: TrajectoryStep = {
         step: this.trajectory.length,
@@ -998,12 +1035,7 @@ export class RLBrain implements BotBrain {
         action: 0,
         logprob: sample.logprob,
         value: sample.value,
-        reward:
-          this.rewardBuildCoef * spent +
-          this.rewardMazeCoef * mazeDelta +
-          this.rewardExposureCoef * exposureDelta +
-          (this.rewardAuraCoef !== 0 ? this.rewardAuraCoef * auraDelta : 0) +
-          (this.rewardCoverageCoef !== 0 ? this.rewardCoverageCoef * Math.min(1, dpsCoverage / 200) : 0),
+        reward: shaping,
         mask: sample.flatMask,
         done: false,
         structuredHeads: sample.heads,

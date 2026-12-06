@@ -79,6 +79,9 @@ const REWARD_MAZE_COEF = parseFloat(process.env.RL_REWARD_MAZE_COEF ?? '0.04');
 const REWARD_EXPOSURE_COEF = parseFloat(process.env.RL_REWARD_EXPOSURE_COEF ?? '0.005');
 const REWARD_AURA_COEF = parseFloat(process.env.RL_REWARD_AURA_COEF ?? '0');
 const REWARD_COVERAGE_COEF = parseFloat(process.env.RL_REWARD_COVERAGE_COEF ?? '0');
+// Schema-2: comma-separated action kinds to mask off (e.g. "sell").
+const DISABLED_KINDS = (process.env.RL_DISABLED_KINDS ?? '')
+  .split(',').map(k => k.trim()).filter(Boolean) as any[];
 
 if (!(FACTION in RL_FACTION_TOWERS)) {
   console.error(`--faction must be one of ${Object.keys(RL_FACTION_TOWERS).join(', ')}, got ${FACTION}`);
@@ -254,6 +257,7 @@ async function main(): Promise<void> {
       rewardExposureCoef: REWARD_EXPOSURE_COEF,
       rewardAuraCoef: REWARD_AURA_COEF,
       rewardCoverageCoef: REWARD_COVERAGE_COEF,
+      disabledKinds: DISABLED_KINDS,
     });
     if (PLACEMENTS) wrapBrainForPlacements(brain, ep, PLACEMENTS);
     const result = await runMatch(
