@@ -13,6 +13,14 @@ and the teacher's shaped rewards) and trains a StructuredActorCritic:
 Reports held-out greedy-decode agreement with the teacher (kind, and the
 full action), which is what deterministic evaluation actually plays.
 
+--soft trains on the teacher's full action distribution (the `soft` field)
+instead of its argmax: the expected joint NLL under the teacher,
+    CE(kind) + q(build) CE(tower) + sum_t q(build,t) CE(zone|t)
+    + q(upgrade) NLL(target, branch|target).
+Hard labels collapse the student to p(argmax) ~ 0.9999, which throws away
+the teacher's sampled-play advantage; soft targets keep it. The best
+checkpoint is then chosen by held-out soft loss.
+
 Usage:
     python ml/desktop/rl/distill_structured.py \\
         --data 'ml/desktop/rl/sbc/arcane/*.jsonl' \\
@@ -66,6 +74,55 @@ def load_episodes(pattern):
         if len(ep[0]['state']) != STRUCTURED_STATE_DIM:
             raise ValueError(f'state dim {len(ep[0]["state"])} != {STRUCTURED_STATE_DIM}')
     return episodes
+
+
+def soft_tensors(episodes):
+    rows = [r['soft'] for ep in episodes for r in ep]
+    if any(s is None for s in rows):
+        raise ValueError('--soft needs data generated with soft targets')
+    return {
+        'kind': torch.tensor([s['kind'] for s in rows], dtype=torch.float32),
+        'tower': torch.tensor([s['tower'] for s in rows], dtype=torch.float32),
+        'zone': torch.tensor([s['zone'] for s in rows], dtype=torch.float32),
+        'up': torch.tensor([s['upgradeSlot'] for s in rows], dtype=torch.long),
+        'branch': torch.tensor([s['branchSlot'] for s in rows], dtype=torch.long),
+    }
+
+
+def masked_lsm(logits, mask):
+    return torch.log_softmax(logits.masked_fill(mask == 0, -1e9), dim=-1)
+
+
+def soft_loss(policy, features, masks, q):
+    """Per-row expected joint NLL of the student under the teacher distribution."""
+    seg = lambda h: masks[:, HEAD_OFFSETS[h][0]:HEAD_OFFSETS[h][1]]
+    b, u = ACTION_KINDS.index('build'), ACTION_KINDS.index('upgrade')
+    loss = -(q['kind'] * masked_lsm(policy.head_logits('kind', features), seg('kind'))).sum(-1)
+    q_build = q['kind'][:, b]
+    zmask = seg('buildZone')
+    if bool((q_build > 0).any()):
+        lsm_t = masked_lsm(policy.head_logits('buildTower', features), seg('buildTower'))
+        loss = loss - q_build * (q['tower'] * lsm_t).sum(-1)
+        for t in range(q['tower'].shape[1]):
+            w = q_build * q['tower'][:, t]
+            if not bool((w > 0).any()):
+                continue
+            tidx = torch.full((features.shape[0],), t, dtype=torch.long)
+            lsm_z = masked_lsm(policy.head_logits('buildZone', features, tidx), zmask)
+            loss = loss - w * (q['zone'][:, t] * lsm_z).sum(-1)
+    has_up = q['up'] >= 0
+    if bool(has_up.any()):
+        w = q['kind'][:, u] * has_up.float()
+        up = q['up'].clamp(min=0)
+        tmask = torch.where(has_up.unsqueeze(-1), seg('upgradeTarget'),
+                            torch.ones_like(seg('upgradeTarget')))
+        lp_t = masked_lsm(policy.head_logits('upgradeTarget', features), tmask) \
+            .gather(1, up.unsqueeze(1)).squeeze(1)
+        bmask = torch.where(has_up.unsqueeze(-1), seg('branch'), torch.ones_like(seg('branch')))
+        lp_b = masked_lsm(policy.head_logits('branch', features, q['up']), bmask) \
+            .gather(1, q['branch'].clamp(min=0).unsqueeze(1)).squeeze(1)
+        loss = loss - w * (lp_t + lp_b)
+    return loss
 
 
 def to_tensors(episodes, gamma):
@@ -138,6 +195,8 @@ def main():
     p.add_argument('--value-coef', type=float, default=0.5)
     p.add_argument('--holdout', type=float, default=0.1)
     p.add_argument('--seed', type=int, default=0)
+    p.add_argument('--soft', action='store_true',
+                   help='distil the teacher distribution (soft field) instead of its argmax')
     args = p.parse_args()
 
     torch.manual_seed(args.seed)
@@ -148,6 +207,8 @@ def main():
     val_eps, train_eps = episodes[:n_val], episodes[n_val:]
     S, Hd, M, R = to_tensors(train_eps, args.gamma)
     vS, vH, vM, vR = to_tensors(val_eps, args.gamma)
+    if args.soft:
+        Q, vQ = soft_tensors(train_eps), soft_tensors(val_eps)
     kinds = np.bincount(Hd[:, 0].numpy(), minlength=len(ACTION_KINDS))
     logger.info('train %d steps / %d episodes, val %d steps / %d episodes; '
                 'teacher kind mix %s', len(S), len(train_eps), len(vS), len(val_eps),
@@ -157,15 +218,19 @@ def main():
     opt = torch.optim.AdamW(policy.parameters(), lr=args.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
     n = len(S)
-    best = (-1.0, None)
+    best = (float('inf'), None)  # minimise: -agreement (hard) or val soft loss
     for epoch in range(1, args.epochs + 1):
         policy.train()
         perm = torch.randperm(n)
         tot_nll = tot_v = 0.0
         for i in range(0, n, args.batch):
             idx = perm[i:i + args.batch]
-            logp, _, v = policy.evaluate(S[idx], Hd[idx], M[idx])
-            nll = -logp.mean()
+            if args.soft:
+                feats, v = policy.trunk(S[idx])
+                nll = soft_loss(policy, feats, M[idx], {k: t[idx] for k, t in Q.items()}).mean()
+            else:
+                logp, _, v = policy.evaluate(S[idx], Hd[idx], M[idx])
+                nll = -logp.mean()
             v_loss = nn.functional.mse_loss(v, R[idx])
             loss = nll + args.value_coef * v_loss
             opt.zero_grad()
@@ -177,12 +242,17 @@ def main():
         sched.step()
         policy.eval()
         with torch.no_grad():
-            vlogp, _, vv = policy.evaluate(vS, vH, vM)
-            v_nll = -vlogp.mean().item()
+            if args.soft:
+                vf, vv = policy.trunk(vS)
+                v_nll = soft_loss(policy, vf, vM, vQ).mean().item()
+            else:
+                vlogp, _, vv = policy.evaluate(vS, vH, vM)
+                v_nll = -vlogp.mean().item()
             v_vl = nn.functional.mse_loss(vv, vR).item()
         k_acc, f_acc, per_kind, pred = greedy_agreement(policy, vS, vH, vM)
-        if f_acc > best[0]:
-            best = (f_acc, {k: t.clone() for k, t in policy.state_dict().items()})
+        score = v_nll if args.soft else -f_acc
+        if score < best[0]:
+            best = (score, {k: t.clone() for k, t in policy.state_dict().items()})
         if epoch == 1 or epoch % 5 == 0 or epoch == args.epochs:
             logger.info('epoch %d: train nll=%.4f v=%.4f | val nll=%.4f v=%.4f '
                         'greedy kind-acc=%.4f full-acc=%.4f per-kind=%s pred-kinds=%s',
@@ -191,7 +261,9 @@ def main():
 
     policy.load_state_dict(best[1])
     policy.export_json(args.out)
-    logger.info('best held-out greedy full-action agreement %.4f -> %s', best[0], args.out)
+    logger.info('best held-out %s %.4f -> %s',
+                'soft loss' if args.soft else 'greedy full-action agreement',
+                best[0] if args.soft else -best[0], args.out)
 
 
 if __name__ == '__main__':

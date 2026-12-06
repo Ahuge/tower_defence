@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-06
+
+### RL v2: Sampled Play Beats the Baselines
+
+The legacy RL policies were always scored by their top move. Letting
+them sample their moves instead wins clearly more games on the same
+80-game hard protocol, measured over 800 games each:
+
+- **Arcane: 75% to 83%.** Fortress goes from lost every time to won about
+  95% of the time. Gauntlet is still 0.
+- **Mechanical: 21% to 32-35%.**
+
+A live game can use this as is: the bot just samples each move, with no
+replays or hindsight. The first schema-2 copy could not, because training
+on the teacher's single best move made it 99.99% certain of every move,
+so sampling it changed nothing. The schema-2 policies are now distilled
+on the teacher's full move probabilities (`distill_structured.py --soft`)
+and keep the gain: Arcane 83.0% and Mechanical 31.5%, confirmed on fresh
+seeds at 83.3% and 31.9%.
+
+`RLBrain` gained `temperature` and `policySeed` options
+(`RL_TEMPERATURE` / `RL_POLICY_SEED` in the runner). The policy seed
+gives sampling its own RNG, so it no longer consumes the match's seeded
+randomness. `eval_protocol.py` gained `--stochastic`, `--temperature`
+and `--repeats`. In-game bots still play the top move; switching them
+to sampling is a one-line change in `BotAI`.
+
 ## 2026-12-05
 
 ### RL v2: Distilled Warm Start Reaches Parity

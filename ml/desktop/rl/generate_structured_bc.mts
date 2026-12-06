@@ -12,6 +12,12 @@
  *     stochastic episodes widen state coverage while the label is always
  *     what the deterministic teacher would play
  *   - the teacher's shaped reward and done flag (for critic pretraining)
+ *   - `soft`: the teacher's FULL action distribution on the structured
+ *     heads (kind probs, tower marginal given build, zone conditional
+ *     per tower, plus the upgrade target/branch), for soft-target
+ *     distillation. Hard argmax labels collapse the student to a
+ *     near-deterministic policy and lose the teacher's sampled-play
+ *     advantage (Arcane 75% argmax vs 83% sampled).
  *
  * The legacy action space maps 1:1 onto the schema-2 build/upgrade/wait
  * heads, and both executors share pickCellInZone, so a student that
@@ -34,7 +40,7 @@ const {
   RLBrain, RL_FACTION_TOWERS, extractStructuredState,
 } = await import('../../../src/systems/bots/brains/RLBrain.ts');
 const {
-  RL_ACTION_KINDS, RL_HEAD_NAMES, computeStructuredActionMasks, computeBranchMask,
+  RL_ACTION_KINDS, RL_HEAD_NAMES, RL_HEAD_SIZES, computeStructuredActionMasks, computeBranchMask,
   encodeStructuredAction, flattenStructuredMasks, orderedPlacedTowers, upgradeChoices,
 } = await import('../../../src/systems/bots/learning/RLActionContract.ts');
 import type { MapId } from '../../../src/data/Maps.ts';
@@ -93,6 +99,16 @@ interface Rec {
   episode: number; mapId: string; seed: number; wave: number;
   state: number[]; heads: number[]; mask: number[];
   reward: number; done: boolean; won?: boolean;
+  soft: SoftTarget;
+}
+
+interface SoftTarget {
+  kind: number[];
+  tower: number[];
+  /** zone[t] = q(zone | tower t); all-zero rows for towers with no mass. */
+  zone: number[][];
+  upgradeSlot: number;
+  branchSlot: number;
 }
 
 writeFileSync(OUT, '');
@@ -132,6 +148,48 @@ for (let ep = 0; ep < SEEDS.length; ep++) {
 
     // Teacher argmax over its flat action space (builds, save, upgrade).
     const rank = brain.rankActions(ctx);
+    // Full teacher distribution on the structured heads.
+    const nT = RL_HEAD_SIZES.buildTower, nZ = RL_HEAD_SIZES.buildZone;
+    const kindP = new Array<number>(RL_ACTION_KINDS.length).fill(0);
+    const towerP = new Array<number>(nT).fill(0);
+    const zoneP = Array.from({ length: nT }, () => new Array<number>(nZ).fill(0));
+    for (const b of rank.builds) {
+      const t = towerIds.indexOf(b.towerId);
+      if (t < 0 || b.prob <= 0) continue;
+      if (masks.buildTower[t] !== 1 || masks.buildZone[b.zone] !== 1) {
+        if (b.prob > 1e-4) throw new Error(`teacher build ${b.towerId}/${b.zone} p=${b.prob} illegal for student`);
+        continue;
+      }
+      towerP[t] += b.prob;
+      zoneP[t][b.zone] += b.prob;
+    }
+    const buildMass = towerP.reduce((a, v) => a + v, 0);
+    kindP[KIND('build')] = buildMass;
+    kindP[KIND('wait')] = rank.saveProb;
+    const upTarget = rank.upgradeProb > 0 ? cheapestUpgradable(ctx) : null;
+    let upgradeSlot = -1, branchSlot = -1;
+    if (upTarget) {
+      upgradeSlot = orderedPlacedTowers(ctx).indexOf(upTarget);
+      branchSlot = upgradeChoices(upTarget).findIndex((c: any) => c.branchId === null);
+      if (upgradeSlot >= 0 && branchSlot >= 0 && masks.kind[KIND('upgrade')] === 1) {
+        kindP[KIND('upgrade')] = rank.upgradeProb;
+        masks.branch = computeBranchMask(ctx, upgradeSlot);
+      } else {
+        upgradeSlot = branchSlot = -1;
+      }
+    }
+    const kindMass = kindP.reduce((a, v) => a + v, 0);
+    if (!(kindMass > 0)) throw new Error('teacher distribution has no legal mass');
+    for (let k = 0; k < kindP.length; k++) kindP[k] /= kindMass;
+    for (let t = 0; t < nT; t++) {
+      if (towerP[t] > 0) for (let z = 0; z < nZ; z++) zoneP[t][z] /= towerP[t];
+      towerP[t] = buildMass > 0 ? towerP[t] / buildMass : 0;
+    }
+    const soft: SoftTarget = {
+      kind: kindP.map(round6), tower: towerP.map(round6),
+      zone: zoneP.map(r => r.map(round6)), upgradeSlot, branchSlot,
+    };
+
     let label: any = { kind: 'wait' };
     let best = rank.saveProb;
     const top = rank.builds[0];
@@ -164,7 +222,7 @@ for (let ep = 0; ep < SEEDS.length; ep++) {
     const decision = origDecide(ctx);
     recs.push({
       episode: ep, mapId, seed, wave: ctx.wave ?? 0,
-      state: state.map(round6), heads, mask: flat, reward: 0, done: false,
+      state: state.map(round6), heads, mask: flat, reward: 0, done: false, soft,
     });
     return decision;
   };

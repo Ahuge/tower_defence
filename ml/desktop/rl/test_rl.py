@@ -285,6 +285,49 @@ def test_per_faction_action_and_state_dims():
     print('per-faction action/state dims: OK')
 
 
+def test_soft_distillation_loss():
+    """One-hot soft targets must reproduce the hard joint NLL from evaluate()."""
+    try:
+        import torch
+    except ImportError:
+        print('soft distillation loss: SKIPPED (no torch)')
+        return
+    from policy import StructuredActorCritic, HEAD_OFFSETS
+    from distill_structured import soft_loss
+    torch.manual_seed(1)
+    m = StructuredActorCritic(hidden=16)
+    names = env.STRUCTURED_HEAD_NAMES
+    nT = env.STRUCTURED_ACTION_HEADS['buildTower']
+    nZ = env.STRUCTURED_ACTION_HEADS['buildZone']
+    B = 6
+    states = torch.rand(B, env.STRUCTURED_STATE_DIM)
+    masks = torch.ones(B, env.STRUCTURED_HEAD_DIM)
+    heads = torch.full((B, len(names)), -1, dtype=torch.long)
+    q = {'kind': torch.zeros(B, len(env.ACTION_KINDS)), 'tower': torch.zeros(B, nT),
+         'zone': torch.zeros(B, nT, nZ), 'up': torch.full((B,), -1, dtype=torch.long),
+         'branch': torch.full((B,), -1, dtype=torch.long)}
+    for b in range(B):
+        kind = ['build', 'wait', 'upgrade'][b % 3]
+        k = env.ACTION_KINDS.index(kind)
+        heads[b, 0] = k
+        q['kind'][b, k] = 1
+        if kind == 'build':
+            t, z = b % nT, (2 * b) % nZ
+            heads[b, names.index('buildTower')] = t
+            heads[b, names.index('buildZone')] = z
+            q['tower'][b, t] = 1
+            q['zone'][b, t, z] = 1
+        elif kind == 'upgrade':
+            heads[b, names.index('upgradeTarget')] = 1
+            heads[b, names.index('branch')] = 0
+            q['up'][b], q['branch'][b] = 1, 0
+    lp, _, _ = m.evaluate(states, heads, masks)
+    feats, _ = m.trunk(states)
+    sl = soft_loss(m, feats, masks, q)
+    assert torch.allclose(sl, -lp, atol=1e-5), (sl, -lp)
+    print('soft distillation loss: OK')
+
+
 def test_structured_policy():
     try:
         import torch
@@ -361,6 +404,7 @@ def test_structured_policy():
 
 
 if __name__ == '__main__':
+    test_soft_distillation_loss()
     test_structured_contract_constants()
     test_gae_hand_computed()
     test_gae_mid_episode_done()

@@ -49,6 +49,18 @@ import { getTowerRole } from '../../../data/TowerRoles';
 import { LearnedScorer } from '../../../../playtest/LearnedScorer';
 import { getCachedScorerModel } from './scorerModelLoader';
 import { rng } from '../../Rng';
+
+/** Independent mulberry32 stream (same algorithm as systems/Rng) for the
+ *  optional private policy RNG. */
+function mulberry32(seed: number): () => number {
+  let st = seed >>> 0;
+  return () => {
+    st = (st + 0x6D2B79F5) | 0;
+    let t = Math.imul(st ^ (st >>> 15), 1 | st);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 import { CellType } from '../../Grid';
 import { findPath, PathPoint } from '../../Pathfinding';
 import { scoreMazeCells, pathCellsWithinRange } from '../MazePlanner';
@@ -532,6 +544,15 @@ export interface RLBrainOptions {
   useLearnedScorer?: boolean;
   /** Argmax over valid actions instead of sampling. */
   deterministic?: boolean;
+  /** Softmax temperature for sampled (non-deterministic) play. 1 is the
+   *  trained distribution; <1 sharpens toward argmax. Ignored when
+   *  deterministic. Default 1. */
+  temperature?: number;
+  /** Seed for a private policy RNG. When set, action sampling draws
+   *  from it instead of the shared game RNG, so sampled play neither
+   *  perturbs the match's own randomness nor repeats identically on
+   *  the same match seed. Default: shared game RNG (legacy behaviour). */
+  policySeed?: number;
   /** Record trajectory steps. Default true. */
   recordTrajectory?: boolean;
   /** Reward shaping coefficients. Defaults match the originals.
@@ -725,6 +746,8 @@ export class RLBrain implements BotBrain {
   /** Action-space size for this brain (86 for 7-slot, 98 for 8-slot, 9 for v1). */
   private actionDim: number = RL_ACTION_DIM;
   private deterministic: boolean;
+  private temperature: number;
+  private policyRng: () => number;
   private recordTrajectory: boolean;
   private scorer: PlacementScorer;
   private warnedNoScorer = false;
@@ -768,6 +791,11 @@ export class RLBrain implements BotBrain {
     this.actionDim = this.buildSlots * RL_ZONE_DIM + 2;
     this.name = `RL-${this.faction}`;
     this.deterministic = options.deterministic ?? false;
+    this.temperature = options.temperature ?? 1;
+    if (!(this.temperature > 0) || !Number.isFinite(this.temperature)) {
+      throw new Error(`RLBrain: temperature must be a positive number, got ${options.temperature}`);
+    }
+    this.policyRng = options.policySeed === undefined ? rng : mulberry32(options.policySeed);
     this.recordTrajectory = options.recordTrajectory ?? true;
     this.rewardWave = options.rewardWave ?? 0.1;
     this.rewardGoldCoef = options.rewardGoldCoef ?? 0.002;
@@ -980,6 +1008,8 @@ export class RLBrain implements BotBrain {
         return masks[head];
       },
       this.deterministic,
+      this.temperature,
+      this.policyRng,
     );
     const action = decodeStructuredAction(sample.heads);
     const resolved = resolveStructuredAction(ctx, action, {
@@ -1087,7 +1117,7 @@ export class RLBrain implements BotBrain {
     }
 
     if (!this.policy) {
-      const action = valid[Math.floor(rng() * valid.length)];
+      const action = valid[Math.floor(this.policyRng() * valid.length)];
       const probs = new Array<number>(this.actionDim).fill(0);
       for (const i of valid) probs[i] = 1 / valid.length;
       return { action, logprob: Math.log(1 / valid.length), value: 0, probs };
@@ -1103,10 +1133,13 @@ export class RLBrain implements BotBrain {
       }
       return { action: best, logprob: Math.log(Math.max(probs[best], 1e-12)), value, probs };
     }
-    let r = rng();
+    const drawProbs = this.temperature === 1
+      ? probs
+      : softmax(masked.map(l => l / this.temperature));
+    let r = this.policyRng();
     let action = valid[valid.length - 1];
     for (const i of valid) {
-      r -= probs[i];
+      r -= drawProbs[i];
       if (r <= 0) { action = i; break; }
     }
     return { action, logprob: Math.log(Math.max(probs[action], 1e-12)), value, probs };
@@ -2145,6 +2178,8 @@ export function sampleStructuredPolicy(
   masks: RLActionMasks,
   maskFor: (head: RLHeadName, parentIdx: number) => number[],
   deterministic: boolean,
+  temperature = 1,
+  rand: () => number = rng,
 ): { heads: number[]; logprob: number; value: number; flatMask: number[] } {
   const trunk = policy ? forwardStructuredTrunk(policy, state) : null;
   const heads = new Array<number>(RL_HEAD_NAMES.length).fill(-1);
@@ -2163,11 +2198,12 @@ export function sampleStructuredPolicy(
     if (deterministic) {
       for (let i = 0; i < logp.length; i++) if (mask[i] === 1 && (idx < 0 || logp[i] > logp[idx])) idx = i;
     } else {
-      let r = rng();
-      for (let i = 0; i < logp.length; i++) {
+      const drawLogp = temperature === 1 ? logp : maskedLogSoftmax(logits.map(l => l / temperature), mask);
+      let r = rand();
+      for (let i = 0; i < drawLogp.length; i++) {
         if (mask[i] !== 1) continue;
         idx = i;
-        r -= Math.exp(logp[i]);
+        r -= Math.exp(drawLogp[i]);
         if (r <= 0) break;
       }
     }

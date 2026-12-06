@@ -263,6 +263,49 @@ RL_DISABLED_KINDS=sell python3 ml/desktop/rl/train_ppo.py --structured --faction
   --anchor-data 'ml/desktop/rl/sbc/arcane/*.jsonl' --anchor-coef 1.0 --anchor-final 0.1
 ```
 
+#### Sampled play and soft-target distillation
+
+Both legacy teachers win more when they **sample** their moves than when
+they take the argmax, and a live game can use that directly: no hindsight
+or replays are involved. Argmax distillation throws this away because the
+student collapses to p(chosen) ~ 0.9999, so sampling it is the same as
+argmax. Soft-target distillation keeps it:
+
+- `generate_structured_bc.mts` also writes `soft`, the teacher's full
+  distribution on the heads: kind probs, the tower marginal given build,
+  the zone conditional per tower, and the upgrade target/branch.
+- `distill_structured.py --soft` minimises the expected joint NLL under
+  that distribution and keeps the checkpoint with the best held-out soft
+  loss.
+- `RLBrain` takes `temperature` and `policySeed`; the runner reads
+  `RL_TEMPERATURE` and `RL_POLICY_SEED`. With a policy seed, sampling uses
+  a private RNG, so it does not consume the match's seeded game RNG and
+  repeated runs of one (map, seed) get fresh samples.
+- `eval_protocol.py --stochastic --temperature T --repeats R` replays
+  the 80-game protocol R times with fresh samples (800 games at R=10).
+
+Results (hard, 80-game protocol; sampled rows are 800 games, ±1 s.e.):
+
+| | Argmax | Legacy sampled | Soft schema-2 sampled | Soft schema-2, fresh seeds |
+|---|---|---|---|---|
+| Arcane | 60/80 (75%) | 83.4% ±1.3 (T 0.7) | **83.0% ±1.3** (T 0.7) | **83.3% ±1.3** (argmax 75%) |
+| Mechanical | 17/80 (21%) | 35.4% ±1.7 (T 1.0) | **31.5% ±1.6** (T 1.0) | **31.9% ±1.6** (argmax 19%) |
+
+Sampling unlocks Arcane's Fortress (0/10 by argmax to ~95%). Gauntlet
+stays at 0. The temperature was picked on the baseline seeds and then
+confirmed on fresh seeds (`--seed-start 7`). The hard-label student
+gives identical results at every temperature. The soft student's argmax
+is not a faithful copy (Arcane 64/80, Mechanical 14/80), so it should be
+played sampled.
+
+```bash
+./ml/desktop/rl/gen_sbc.sh arcane ml/desktop/rl/policy-v7-arcane-multimap.json ml/desktop/rl/sbc-soft/arcane 14
+python3 ml/desktop/rl/distill_structured.py --soft --data 'ml/desktop/rl/sbc-soft/arcane/*.jsonl' \
+  --out ml/desktop/rl/policy-s2-arcane-soft.json
+RL_DISABLED_KINDS=sell python3 ml/desktop/rl/eval_protocol.py --policy ml/desktop/rl/policy-s2-arcane-soft.json \
+  --faction arcane --stochastic --temperature 0.7 --repeats 10
+```
+
 `BotContext` now optionally exposes `frontierOwned` and `versus` public
 state. `BotAI` passes `upcomingWaves`, owned frontier and public Versus
 state through suppliers. Legacy state extractors ignore these fields,

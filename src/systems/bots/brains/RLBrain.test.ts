@@ -3,6 +3,7 @@
  * and forwardPolicy supports both `shared` and `decoupled_res` architectures.
  */
 import { describe, it, expect } from 'vitest';
+import { rng, seedRng } from '../../Rng';
 import { BotContext } from '../BotBrain';
 import { Grid } from '../../Grid';
 import {
@@ -553,6 +554,26 @@ describe('schema-2 structured policy', () => {
     }
     expect(() => new RLBrain({ disabledKinds: ['bogus' as never] })).toThrow(/unknown disabled kind/);
     expect(() => new RLBrain({ disabledKinds: ['wait'] })).toThrow(/cannot be disabled/);
+  });
+
+  it('policySeed samples from a private RNG and leaves the game RNG untouched', () => {
+    const run = (policySeed?: number) => {
+      seedRng(1234);
+      const brain = new RLBrain({
+        policySchema: RL_POLICY_SCHEMA_STRUCTURED_V2, useLearnedScorer: false,
+        recordTrajectory: true, policySeed, temperature: 0.5,
+      });
+      for (let i = 0; i < 50; i++) brain.decide(ctx());
+      return { heads: brain.getTrajectory().map(t => t.structuredHeads!.join(',')), next: rng() };
+    };
+    seedRng(1234);
+    const untouched = rng();
+    const a = run(7), b = run(7), c = run(8);
+    expect(a.next).toBe(untouched);          // game RNG not consumed by sampling
+    expect(a.heads).toEqual(b.heads);         // same policy seed -> same samples
+    expect(a.heads).not.toEqual(c.heads);     // different seed -> different samples
+    expect(run().next).not.toBe(untouched);   // legacy: shares the game RNG
+    expect(() => new RLBrain({ temperature: 0 })).toThrow(/temperature/);
   });
 
   it('selling a tower claws back the shaping reward its placement earned', () => {
