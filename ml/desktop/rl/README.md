@@ -306,6 +306,38 @@ RL_DISABLED_KINDS=sell python3 ml/desktop/rl/eval_protocol.py --policy ml/deskto
   --faction arcane --stochastic --temperature 0.7 --repeats 10
 ```
 
+#### Maze capture, Endless and Survival runs
+
+`capture_mazes.mts` plays one match and records the static map plus, at
+each wave start, the placed towers and every creep path. `--mode`
+chooses `standard` (20 waves), `endless` (the game's Endless curve) or
+`survival`, which continues the standard curve the policies were
+trained on past wave 20 until they lose (`--max-waves`, default 300).
+`build_maze_data.py` packs the captures in `mazes/` into
+`maze-viewer/mazes.json` for `maze-viewer/index.html`, which replays the
+boards wave by wave and charts how far each run got.
+
+Results with the soft schema-2 policies, sampled (5 seeds x 8 maps):
+
+| | Survival: mean wave (best) | Endless: mean wave (best) |
+|---|---|---|
+| Arcane | 23.3 (29) | 20.3 (26) |
+| Mechanical | 15.6 (25) | 13.8 (21) |
+
+No run reaches the wave-30 boss. Endless runs often die exactly at the
+wave-10 or wave-20 boss, which has double health in Endless. The
+policies build long mazes on most maps: on Fortress, Arcane stretches
+three 19-tile paths to 67-82 tiles. On Gauntlet they barely build a maze
+at all. They almost never upgrade: 9 of 9,297 towers on the final boards
+are upgraded.
+
+```bash
+RL_DISABLED_KINDS=sell node --import tsx ml/desktop/rl/capture_mazes.mts \
+  --policy ml/desktop/rl/policy-s2-arcane-soft.json --faction arcane --temperature 0.7 \
+  --map fortress --seed 100 --mode survival --out ml/desktop/rl/mazes/arcane-fortress-100-survival.json
+python3 ml/desktop/rl/build_maze_data.py
+```
+
 `BotContext` now optionally exposes `frontierOwned` and `versus` public
 state. `BotAI` passes `upcomingWaves`, owned frontier and public Versus
 state through suppliers. Legacy state extractors ignore these fields,

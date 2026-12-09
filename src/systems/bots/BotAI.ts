@@ -314,13 +314,18 @@ export class BotAI {
 
     let brain: BotBrain | null;
     if (brainId.startsWith('rl-')) {
-      // RL policy brain: deterministic argmax, no trajectory recording.
+      // RL policy brain: samples its moves (no trajectory recording).
+      // Sampling wins clearly more than argmax on the 800-game hard
+      // protocol (Arcane 75% -> 83%, Mechanical 21% -> 35%; see the RL
+      // README). It draws from a private RNG so it never consumes the
+      // match's shared game RNG (Versus mirrors waves from a shared seed).
       // Placement uses the imitation scorer preloaded by the lobby
       // (scorerModelLoader) when available, else the heuristic scorer.
       brain = new RLBrain({
         faction,
         policyJSON: policyJSON ?? undefined,
-        deterministic: true,
+        deterministic: false,
+        policySeed: Math.floor(Math.random() * 0x7fffffff),
         recordTrajectory: false,
       });
     } else {

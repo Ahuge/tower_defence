@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-08
+
+### RL Bots Sample Their Moves; Maze Atlas and Survival Runs
+
+- **Live RL bots now sample.** `BotAI` builds its RL brains with
+  sampled play instead of always taking the top move, after sampling
+  won clearly more on the 800-game test (Arcane 75% to 83%, Mechanical
+  21% to 35%). Each bot draws from its own random stream, so the game's
+  shared seed, which Versus uses to mirror waves, is not touched.
+- **Maze capture.** `capture_mazes.mts` records the towers and creep
+  paths at every wave, and `maze-viewer/` replays them wave by wave for
+  all eight maps.
+- **How far the AI gets.** A new survival mode continues the standard
+  waves past 20. The Arcane AI averages wave 23 (best 29) and Mechanical
+  wave 16 (best 25). In the game's Endless mode it is wave 20 and 14,
+  often dying at the wave-10 and wave-20 bosses. The policies were
+  trained on 20-wave matches and almost never upgrade towers (9 of
+  9,297), which is where they fall off. They build long mazes on most
+  maps but barely any on Gauntlet, the map they always lose.
+
 ## 2026-12-06
 
 ### RL v2: Sampled Play Beats the Baselines
