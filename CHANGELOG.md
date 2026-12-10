@@ -2,6 +2,22 @@
 
 ## 2026-12-10
 
+### 30-Wave Training; Live Bots Updated Again
+
+The game's standard match is 30 waves by default, so the RL bots took
+the next step up: 100 iterations on 30-wave matches. The new policies are
+as good or better everywhere (seeds no run trained or was picked on):
+
+| | 20 waves | 30 waves | Random maps |
+|---|---|---|---|
+| Mechanical | 61% to 62% | 20.5% to 24.5% | 31% to 43.5% |
+| Arcane | 87% to 87% | 0.2% to 2.8% | 51.5% to 61% |
+
+Arcane hits a wall around waves 25-29, where every creep type arrives at
+ever-higher HP; it has started upgrading twice as often (26 upgrades a game,
+up from 14), and a second 100-iteration 30-wave run is under way. VS CPU's
+RL Arcane and RL Mechanical now play these policies.
+
 ### The Best RL Bots Are Now in the Game
 
 VS CPU's **RL Arcane** and **RL Mechanical** opponents now play the new

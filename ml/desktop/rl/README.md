@@ -378,8 +378,24 @@ digits (5.8 MB instead of 10.8 MB; the exported Arcane file scores 87.5%
 on 400 held-out games, same as the source) and a `play` block
 `{temperature, disabledKinds}` that `RLBrain` uses unless the caller passes
 its own. The VS CPU lobby loads the `-s2` file when it exists, else the
-legacy multimap policy. Shipped: Arcane and Mechanical `mix25-best`.
+legacy multimap policy. Shipped: Arcane and Mechanical `mix25-best`, then `mix30-best`.
 `e2e/rl-s2-cpu.spec.ts` plays a real match against each.
+
+#### 30-wave step (2026-12-10)
+
+`.launch-w30.sh` trained from the mix25 best policies on all-30-wave
+matches (the game's default standard length). Held out (`eval-mix/results30.txt`):
+
+| Policy | Standard, 20 waves | Standard, 30 waves | Random maps (20 waves) |
+|---|---|---|---|
+| Mechanical mix25 | 61.3% | 20.5% | 31.0% |
+| Mechanical mix30 | 62.1% | 24.5% | 43.5% |
+| Arcane mix25 | 87.2% | 0.2% | 51.5% |
+| Arcane mix30 | 87.1% | 2.8% | 61.0% |
+
+Arcane dies across waves 25-29 (no single wave); mix30 doubled its
+upgrades per game (13.9 -> 26.2). Live `-s2` files now hold mix30-best.
+`CONT=1 .launch-w30.sh` runs 100 more 30-wave iterations (`mix30b`).
 
 #### Maze capture, Endless and Survival runs
 

@@ -34,5 +34,10 @@ launch() { # name faction evalT initPolicy waves maps
 
 
 # Horizon step 2 (2026-12-10): from the mix25 best policies, all-30-wave matches.
-launch mix30 mechanical 1.0 policy-s2-mechanical-mix25-best.json 30 $MECH_MAPS
-launch mix30 arcane 0.7 policy-s2-arcane-mix25-best.json 30 $ARC_MAPS
+[ -z "$CONT" ] && launch mix30 mechanical 1.0 policy-s2-mechanical-mix25-best.json 30 $MECH_MAPS
+[ -z "$CONT" ] && launch mix30 arcane 0.7 policy-s2-arcane-mix25-best.json 30 $ARC_MAPS
+# Continuation (2026-12-10): 100 more 30-wave iterations from the mix30 best
+# policies (Arcane only reached 3% at 30 waves but doubled its upgrades).
+# Run with CONT=1 to launch only these.
+[ -n "$CONT" ] && launch mix30b mechanical 1.0 policy-s2-mechanical-mix30-best.json 30 $MECH_MAPS
+[ -n "$CONT" ] && launch mix30b arcane 0.7 policy-s2-arcane-mix30-best.json 30 $ARC_MAPS
