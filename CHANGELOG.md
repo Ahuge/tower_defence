@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-12-10
+
+### RL Bots Learn Random Maps and Longer Matches
+
+Training never actually played the game's Random map: the headless
+simulator loaded an empty placeholder instead of generating a layout.
+It now builds the map from the seed exactly like the game does, and RL
+training can mix maps with weights and play longer matches.
+
+Continuing from the best policies, with the maps each faction loses
+weighted 2x and about a quarter of games on fresh Random maps, gave
+gains everywhere, measured on seeds no run trained or was picked on:
+
+| | 20 waves | 25 waves | Random maps |
+|---|---|---|---|
+| Mechanical | 50% to 61% | 10% to 60% | 6% to 31% |
+| Arcane | 86.5% to 87% | 67.5% to 85% | 33% to 51.5% |
+
+Those are the 25-wave runs, the best overall; the 20-wave runs did a
+bit better on Random maps for Mechanical (38.5%) but much worse at 25
+waves. Arcane now wins nearly every game on every map except Gauntlet.
+Mechanical still can't win Crossroads, Fortress or Gauntlet.
+
+For scale, on hard Random maps the older RL bots win 13.5% (Arcane) and
+0.5% (Mechanical), and the scripted bots almost never win.
+
 ## 2026-12-09
 
 ### RL Training Finally Improves the Model

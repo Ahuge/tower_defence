@@ -337,6 +337,39 @@ minutes instead of about 25 seconds. `--total-iters N` makes a
 `--resume` continue the original schedules and best-so-far instead of
 restarting them.
 
+#### Random maps, weighted maps and 25-wave training (2026-12-10)
+
+`HeadlessMatch` now generates the game's procedural `random` map from
+`mapSeed ?? seed` (it used to load an empty placeholder). The runner's
+`--map-sample` draws each episode's map from the `--map` list (repeat
+an id to weight it), `RL_WAVE_COUNT` sets the match length, and
+`eval_protocol.py` takes `--maps`, `--n-seeds` and `--waves`.
+`train_ppo.py --eval-random-episodes N` adds N Random-map games (seeds
+from 200007) to checkpoint selection.
+
+`.launch-mix.sh` continued the step-1 best policies for 100 iterations
+with the maps each faction loses at 2x, Random at about 25-30% of
+episodes, no anchor and no placement bonuses. A 20-wave arm and an
+all-25-wave arm ran per faction. Seed sets are disjoint: training
+< 100000, selection 200007.., report 100007.. (Random) and 7.. (standard).
+
+Held-out results (`eval-mix/`, sampled; standard = 800 games at 20
+waves, 400 at 25 waves; Random = 400 games on 200 maps):
+
+| Policy | Standard, 20 waves | Standard, 25 waves | Random maps |
+|---|---|---|---|
+| Mechanical start (softrl-none) | 49.6% | 9.8% | 6.2% |
+| Mechanical mix20 | 60.6% | 35.5% | 38.5% |
+| Mechanical mix25 | 61.3% | 59.8% | 31.0% |
+| Arcane start (softrl-low) | 86.5% | 67.5% | 33.3% |
+| Arcane mix20 | 84.5% | 65.5% | 47.8% |
+| Arcane mix25 | 87.2% | 85.0% | 51.5% |
+
+Training on 25-wave matches did not cost 20-wave strength and made the
+policies far better in longer games. Remaining zeros: Crossroads,
+Fortress and Gauntlet as Mechanical (1-3 wins in 100 on Crossroads),
+Gauntlet as Arcane.
+
 #### Maze capture, Endless and Survival runs
 
 `capture_mazes.mts` plays one match and records the static map plus, at
