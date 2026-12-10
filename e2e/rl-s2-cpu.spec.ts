@@ -1,0 +1,52 @@
+/**
+ * VS CPU with the schema-2 RL policies (public/rl-policies/policy-<f>-s2.json).
+ * Guards the live path: the lobby fetches the s2 file (not the legacy
+ * multimap one), the CPU opponent is handed a schema-2 policy, and the
+ * bot actually builds towers without throwing.
+ */
+import { test, expect } from './fixtures';
+
+for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mechanical']] as const) {
+  test(`VS CPU ${label} plays the schema-2 policy`, async ({ page, gotoFresh }) => {
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const fetched: string[] = [];
+    page.on('request', r => { if (r.url().includes('/rl-policies/')) fetched.push(r.url()); });
+
+    await gotoFresh();
+    await page.evaluate(() => window.__td_test?.showScreen('lobby'));
+    await page.getByRole('button', { name: 'VS CPU' }).click();
+    await page.getByRole('button', { name: label, exact: true }).click();
+    const scrim = page.locator('.tutorial-scrim');
+    await scrim.first().waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {});
+    if (await scrim.count() > 0 && await scrim.first().isVisible()) {
+      const skip = page.getByRole('button', { name: /skip|got it|continue|next/i }).first();
+      if (await skip.count() > 0) await skip.click({ force: true }).catch(() => {});
+      await page.keyboard.press('Escape');
+      await scrim.first().waitFor({ state: 'detached', timeout: 8_000 }).catch(() => {});
+    }
+    await page.getByText('Arcane', { exact: true }).first().click();
+    // Walk through whatever pre-match screens appear (faction tutorial,
+    // modifier pick, ...) until the match is running.
+    for (let i = 0; i < 20; i++) {
+      if (await page.evaluate(() => window.__td_test?.isGameSceneActive() ?? false)) break;
+      for (const name of [/^skip$/i, /no modifier/i, /^start/i, /continue/i]) {
+        const b = page.getByRole('button', { name }).first();
+        if (await b.isVisible().catch(() => false)) { await b.click({ force: true }).catch(() => {}); break; }
+      }
+      await page.waitForTimeout(700);
+    }
+    await page.evaluate(() => window.dispatchEvent(new Event('loading-screen-continue')));
+
+    await expect.poll(
+      async () => (await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null))?.towers ?? 0,
+      { timeout: 60_000 },
+    ).toBeGreaterThan(0);
+    const status = await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null);
+    expect(status?.brainId).toBe(`rl-${faction}`);
+    expect(status?.policySchema).toBe(2);
+    expect(fetched.some(u => u.endsWith(`policy-${faction}-s2.json`))).toBe(true);
+    expect(errors).toEqual([]);
+  });
+}

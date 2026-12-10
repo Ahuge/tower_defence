@@ -2,6 +2,17 @@
 
 ## 2026-12-10
 
+### The Best RL Bots Are Now in the Game
+
+VS CPU's **RL Arcane** and **RL Mechanical** opponents now play the new
+policies trained on 25-wave matches and Random maps (Arcane 87% / Mechanical
+61% on hard, up from the older bots' 83% / 35% sampled). The files ship as
+`public/rl-policies/policy-<faction>-s2.json` beside the old ones; the lobby
+prefers them and falls back to the old file for every other faction. Each
+file carries its own play settings (Arcane samples at temperature 0.7,
+neither bot sells), and a new browser test plays a real VS CPU match against
+each one. The Placement Advisor still uses the older policies.
+
 ### RL Bots Learn Random Maps and Longer Matches
 
 Training never actually played the game's Random map: the headless

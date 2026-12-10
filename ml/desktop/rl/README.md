@@ -370,6 +370,17 @@ policies far better in longer games. Remaining zeros: Crossroads,
 Fortress and Gauntlet as Mechanical (1-3 wins in 100 on Crossroads),
 Gauntlet as Arcane.
 
+#### Live deployment (2026-12-10)
+
+`export_live_policy.py --policy P --faction F --temperature T` writes
+`public/rl-policies/policy-<F>-s2.json`: weights rounded to 7 significant
+digits (5.8 MB instead of 10.8 MB; the exported Arcane file scores 87.5%
+on 400 held-out games, same as the source) and a `play` block
+`{temperature, disabledKinds}` that `RLBrain` uses unless the caller passes
+its own. The VS CPU lobby loads the `-s2` file when it exists, else the
+legacy multimap policy. Shipped: Arcane and Mechanical `mix25-best`.
+`e2e/rl-s2-cpu.spec.ts` plays a real match against each.
+
 #### Maze capture, Endless and Survival runs
 
 `capture_mazes.mts` plays one match and records the static map plus, at

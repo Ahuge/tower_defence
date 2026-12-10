@@ -197,6 +197,14 @@ interface TestHook {
     botSlots: number[];
     playerFactions: { [slot: number]: string };
   };
+  /** Snapshot the VS CPU opponent: its brain id, the policySchema of the
+   *  RL policy it was handed (null for heuristic brains) and the towers
+   *  it has placed so far. Null outside a CPU versus match. */
+  getCpuOpponentStatus: () => null | {
+    brainId: string | null;
+    policySchema: number | null;
+    towers: number;
+  };
 }
 
 let bootComplete = false;
@@ -560,6 +568,22 @@ export function installTestHook(): void {
       const factions: { [slot: number]: string } = {};
       c.playerFactions.forEach((fac, slot) => { factions[slot] = fac; });
       return { botSlots: [...c.botSlots], playerFactions: factions };
+    },
+    getCpuOpponentStatus: () => {
+      const game = UIBridge.getGame();
+      const scene = game?.scene.getScene('GameScene') as unknown as {
+        registry?: { get: (k: string) => unknown };
+      } | null;
+      const v = scene?.registry?.get('versus') as {
+        cpuOpponent?: boolean; cpuBrainId?: string; cpuPolicy?: { policySchema?: number } | null;
+        opponentTowers?: unknown[];
+      } | null | undefined;
+      if (!v?.cpuOpponent) return null;
+      return {
+        brainId: v.cpuBrainId ?? null,
+        policySchema: v.cpuPolicy ? (v.cpuPolicy.policySchema ?? 1) : null,
+        towers: v.opponentTowers?.length ?? 0,
+      };
     },
   };
   // One-line breadcrumb — handy when a test fails and you open the

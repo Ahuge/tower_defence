@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 /**
  * RLBrain state & network contract — v1/v2/v3/v4 are prefix-compatible,
  * and forwardPolicy supports both `shared` and `decoupled_res` architectures.
@@ -574,6 +575,23 @@ describe('schema-2 structured policy', () => {
     expect(a.heads).not.toEqual(c.heads);     // different seed -> different samples
     expect(run().next).not.toBe(untouched);   // legacy: shares the game RNG
     expect(() => new RLBrain({ temperature: 0 })).toThrow(/temperature/);
+  });
+
+  it('takes temperature and disabled kinds from the shipped policy play block', () => {
+    const raw = JSON.parse(readFileSync('public/rl-policies/policy-arcane-s2.json', 'utf8'));
+    expect(raw.play).toEqual({ temperature: 0.7, disabledKinds: ['sell'] });
+    const brain = new RLBrain({
+      faction: 'arcane', policyJSON: raw, useLearnedScorer: false,
+      recordTrajectory: true, policySeed: 3,
+    });
+    expect((brain as any).temperature).toBe(0.7);
+    expect((brain as any).disabledKinds).toEqual(['sell']);
+    for (let i = 0; i < 40; i++) expect(brain.decide(ctx()).kind).not.toBe('sell');
+    const override = new RLBrain({
+      faction: 'arcane', policyJSON: raw, useLearnedScorer: false, temperature: 1, disabledKinds: [],
+    });
+    expect((override as any).temperature).toBe(1);
+    expect((override as any).disabledKinds).toEqual([]);
   });
 
   it('selling a tower claws back the shaping reward its placement earned', () => {

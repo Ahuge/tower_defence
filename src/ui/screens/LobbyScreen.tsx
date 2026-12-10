@@ -37,14 +37,24 @@ type Phase = 'intro' | 'host' | 'join' | 'setup';
  *  Vite's BASE_URL rather than the site root. */
 const RL_POLICY_BASE = `${(import.meta as any).env?.BASE_URL ?? '/'}`.replace(/\/$/, '') + '/rl-policies';
 
-async function fetchRLPolicy(faction: string): Promise<PolicyWeights | null> {
+async function fetchPolicyFile(name: string): Promise<PolicyWeights | null> {
   try {
-    const res = await fetch(`${RL_POLICY_BASE}/policy-${faction}-multimap.json`);
+    const res = await fetch(`${RL_POLICY_BASE}/${name}`);
     if (!res.ok) return null;
+    // A dev server may answer a missing file with index.html (200), which
+    // fails to parse here and falls through to null.
     return (await res.json()) as PolicyWeights;
   } catch {
     return null;
   }
+}
+
+/** Prefer the schema-2 policy (policy-<faction>-s2.json, which carries its
+ *  own play settings) where one has been trained; otherwise the legacy
+ *  multimap policy every faction has. */
+async function fetchRLPolicy(faction: string): Promise<PolicyWeights | null> {
+  return (await fetchPolicyFile(`policy-${faction}-s2.json`))
+    ?? fetchPolicyFile(`policy-${faction}-multimap.json`);
 }
 
 /** Heuristic brains that are faction specialists (their strategy is

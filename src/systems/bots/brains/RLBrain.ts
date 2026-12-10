@@ -604,6 +604,10 @@ export interface PolicyWeights {
    *  it is never silently interpreted as a legacy flat policy. */
   policySchema?: RLPolicySchema;
   actionContract?: 'legacy-zone' | 'factorized-v2';
+  /** Optional play settings that travel with the weights (written by
+   *  export_live_policy.py): the temperature and disabled action kinds
+   *  the policy was scored with. Explicit RLBrainOptions win. */
+  play?: { temperature?: number; disabledKinds?: RLActionKind[] };
   /** Schema 2 metadata. Legacy files continue to derive these from dims. */
   build_slots?: number;
   base_state_version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -791,10 +795,6 @@ export class RLBrain implements BotBrain {
     this.actionDim = this.buildSlots * RL_ZONE_DIM + 2;
     this.name = `RL-${this.faction}`;
     this.deterministic = options.deterministic ?? false;
-    this.temperature = options.temperature ?? 1;
-    if (!(this.temperature > 0) || !Number.isFinite(this.temperature)) {
-      throw new Error(`RLBrain: temperature must be a positive number, got ${options.temperature}`);
-    }
     this.policyRng = options.policySeed === undefined ? rng : mulberry32(options.policySeed);
     this.recordTrajectory = options.recordTrajectory ?? true;
     this.rewardWave = options.rewardWave ?? 0.1;
@@ -808,19 +808,25 @@ export class RLBrain implements BotBrain {
     this.rewardCoverageCoef = options.rewardCoverageCoef ?? 0;
     this.stateVersion = options.stateVersion ?? 2;
     if (options.policySchema !== undefined) this.policySchema = options.policySchema;
-    this.disabledKinds = options.disabledKinds ?? [];
-    for (const k of this.disabledKinds) {
-      if (!RL_ACTION_KINDS.includes(k)) {
-        throw new Error(`RLBrain: unknown disabled kind ${k} (known: ${RL_ACTION_KINDS.join(', ')})`);
-      }
-      if (k === 'wait') throw new Error('RLBrain: wait cannot be disabled (it ends the build phase)');
-    }
     if (options.policyJSON) {
       this.policy = validatePolicyWeights(options.policyJSON, 'policyJSON');
       this.applyPolicyShape();
     } else if (options.policyPath) {
       this.policy = loadPolicyCached(options.policyPath);
       this.applyPolicyShape();
+    }
+    // Play settings: explicit options, else the policy file's own, else defaults.
+    const play = this.policy?.play;
+    this.temperature = options.temperature ?? play?.temperature ?? 1;
+    if (!(this.temperature > 0) || !Number.isFinite(this.temperature)) {
+      throw new Error(`RLBrain: temperature must be a positive number, got ${this.temperature}`);
+    }
+    this.disabledKinds = options.disabledKinds ?? play?.disabledKinds ?? [];
+    for (const k of this.disabledKinds) {
+      if (!RL_ACTION_KINDS.includes(k)) {
+        throw new Error(`RLBrain: unknown disabled kind ${k} (known: ${RL_ACTION_KINDS.join(', ')})`);
+      }
+      if (k === 'wait') throw new Error('RLBrain: wait cannot be disabled (it ends the build phase)');
     }
     this.scorer = options.useLearnedScorer === false
       ? new NullScorer()
