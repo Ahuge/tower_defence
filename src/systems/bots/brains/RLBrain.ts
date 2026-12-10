@@ -801,6 +801,8 @@ export class RLBrain implements BotBrain {
   private structuredStats = { decisions: 0, downgraded: 0 };
   private disabledKinds: readonly RLActionKind[] = [];
   private structuredStateVersion: RLStructuredStateVersion = 1;
+  /** Last schema-2 state vector fed to the policy (read by the e2e test hook). */
+  lastStructuredState: number[] | null = null;
   /** Schema-2: immediate shaping reward credited to each standing tower
    *  (placement + upgrades), keyed by "col,row". Selling a tower claws it
    *  back, so a sell→rebuild loop nets zero shaping instead of farming
@@ -1031,6 +1033,7 @@ export class RLBrain implements BotBrain {
 
   private decideStructured(ctx: BotContext): BotDecision {
     const state = extractStructuredState(ctx, this.towerIds, this.structuredStateVersion);
+    this.lastStructuredState = state;
     const masks = computeStructuredActionMasks(ctx, this.towerIds);
     if (!ctx.versus) masks.send.fill(0);
     masks.kind[RL_ACTION_KINDS.indexOf('send')] = masks.send.some(v => v === 1) ? 1 : 0;

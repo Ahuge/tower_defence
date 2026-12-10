@@ -46,6 +46,14 @@ for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mech
     const status = await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null);
     expect(status?.brainId).toBe(`rl-${faction}`);
     expect(status?.policySchema).toBe(2);
+    // The shipped policies read structured state v2: the per-tower value
+    // block must be populated from the live CPU board, not left at zero.
+    await expect.poll(
+      async () => (await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null))?.towerValueSum ?? 0,
+      { timeout: 60_000 },
+    ).toBeGreaterThan(0);
+    const st2 = await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null);
+    expect(st2?.stateDim).toBe(569);
     expect(fetched.some(u => u.endsWith(`policy-${faction}-s2.json`))).toBe(true);
     expect(errors).toEqual([]);
   });

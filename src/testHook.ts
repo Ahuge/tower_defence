@@ -204,6 +204,9 @@ interface TestHook {
     brainId: string | null;
     policySchema: number | null;
     towers: number;
+    /** Length of the last structured state the RL brain saw, and the sum of its per-tower value block (v2 only). */
+    stateDim: number | null;
+    towerValueSum: number | null;
   };
 }
 
@@ -579,10 +582,14 @@ export function installTestHook(): void {
         opponentTowers?: unknown[];
       } | null | undefined;
       if (!v?.cpuOpponent) return null;
+      const ai = (scene as unknown as { cpuOpponentAI?: { bots?: { brain?: { lastStructuredState?: number[] | null } }[] } | null })?.cpuOpponentAI;
+      const st = ai?.bots?.[0]?.brain?.lastStructuredState ?? null;
       return {
         brainId: v.cpuBrainId ?? null,
         policySchema: v.cpuPolicy ? (v.cpuPolicy.policySchema ?? 1) : null,
         towers: v.opponentTowers?.length ?? 0,
+        stateDim: st ? st.length : null,
+        towerValueSum: st && st.length > 441 ? st.slice(441).reduce((a, b) => a + b, 0) : null,
       };
     },
   };

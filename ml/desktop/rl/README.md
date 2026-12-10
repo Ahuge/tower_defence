@@ -404,6 +404,36 @@ Siege, unwinnable at 30 waves, it drifted to a strategy that dies early,
 and selection on 30-wave wins alone could not see it. Not shipped. Long
 runs should select on a blend (20-wave wins, or avg wave reached).
 
+`v2w30` (`.launch-v2.sh`): mix30 widened to structured state v2 (the
+per-tower value block, zero-initialised), plus `RL_REWARD_WAVE_LATE=0.3`
+past wave 20, 100 iterations of 30-wave training. Held out
+(`eval-mix/resultsv2.txt`, same sets as above):
+
+| Policy | Standard, 20 waves | Standard, 30 waves | Random maps |
+|---|---|---|---|
+| Mechanical mix30 | 62.1% | 24.5% | 43.5% |
+| Mechanical v2w30 | 62.4% | 26.5% | 46.5% |
+| Arcane mix30 | 87.1% | 2.8% (wave 26.0) | 61.0% |
+| Arcane v2w30 | 87.2% | 3.8% (wave 26.4) | 65.2% |
+
+Those gaps are inside the error bars, so `eval-mix/runv2big.sh` played
+1,600 fresh Random-map games (seeds 300007+, unused anywhere else) per
+policy, paired by seed (`eval-mix/resultsv2big.txt`):
+
+| | mix30 (live before) | v2w30 | v2w30, value inputs zeroed |
+|---|---|---|---|
+| Mechanical | 41.5% | 44.8% (+3.2, z 4.1) | 43.6% |
+| Arcane | 57.7% | 63.2% (+5.5, z 7.4) | 61.7% |
+
+Most of the gain survives zeroing the 128 new input columns, so it comes
+from the late-wave reward and extra 30-wave training. The value inputs
+add a little: +1.5 points for Arcane (z 3.2), +1.2 for Mechanical (z 1.6,
+not significant). Their trained weights are small (column norm ~0.09 vs
+~1.3 for the old inputs) and upgrades per game did not rise. Live `-s2`
+files now hold v2w30-best (rounded exports re-checked: 46.5% / 65.2% on
+the 400-game Random set, identical to source). `e2e/rl-s2-cpu.spec.ts`
+asserts the live CPU feeds a 569-dim state with a non-zero value block.
+
 #### Maze capture, Endless and Survival runs
 
 `capture_mazes.mts` plays one match and records the static map plus, at

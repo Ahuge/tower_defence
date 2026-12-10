@@ -2,6 +2,21 @@
 
 ## 2026-12-10
 
+### Live RL Bots Updated: Better on Random Maps
+
+The Arcane and Mechanical VS CPU bots now run a policy that also sees
+each tower's place in the maze (path tiles in range, damage per creep,
+and what its best upgrade would add per gold), and was trained with
+waves past 20 paid three times as much. On 1,600 fresh Random-map games
+each, Arcane went from 57.7% to 63.2% wins and Mechanical from 41.5% to
+44.8%. 20-wave scores held (87% / 62%), and 30-wave wins ticked up
+(Arcane 2.8% → 3.8%, Mechanical 24.5% → 26.5%, within noise).
+
+Honest split: most of the gain came from the late-wave reward and the
+extra training. Switching the per-tower inputs off costs only 1–1.5
+points, and the bots don't upgrade more yet. The per-tower information
+is in place and slightly used; it's not the breakthrough on its own.
+
 ### A Second 30-Wave Round Did Not Help (Not Shipped)
 
 100 more 30-wave iterations left Arcane where it was (2.8% at 30 waves,
