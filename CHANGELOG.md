@@ -2,6 +2,16 @@
 
 ## 2026-12-10
 
+### A Second 30-Wave Round Did Not Help (Not Shipped)
+
+100 more 30-wave iterations left Arcane where it was (2.8% at 30 waves,
+87% at 20, 62% on Random maps) and quietly broke Mechanical: its 30-wave
+score held at 24%, but it gave up on Islands, Plains and Siege, where it
+can't win 30-wave games anyway, and its 20-wave win rate fell from 62% to
+31%. Checkpoints were picked on 30-wave wins only, which can't see that.
+The live bots keep the first-round 30-wave policies. Future long-match
+runs need the 20-wave score or waves survived in the selection score.
+
 ### 30-Wave Training; Live Bots Updated Again
 
 The game's standard match is 30 waves by default, so the RL bots took

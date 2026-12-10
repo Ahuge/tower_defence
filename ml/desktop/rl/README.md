@@ -397,6 +397,13 @@ Arcane dies across waves 25-29 (no single wave); mix30 doubled its
 upgrades per game (13.9 -> 26.2). Live `-s2` files now hold mix30-best.
 `CONT=1 .launch-w30.sh` runs 100 more 30-wave iterations (`mix30b`).
 
+`mix30b` (those 100 more iterations, `eval-mix/results30b.txt`): Arcane
+unchanged (30w 2.8%, 20w 87.1%, Random 62.3%). Mechanical kept 24% at 30
+waves but collapsed at 20 waves (62.1% -> 31.1%): on Islands, Plains and
+Siege, unwinnable at 30 waves, it drifted to a strategy that dies early,
+and selection on 30-wave wins alone could not see it. Not shipped. Long
+runs should select on a blend (20-wave wins, or avg wave reached).
+
 #### Maze capture, Endless and Survival runs
 
 `capture_mazes.mts` plays one match and records the static map plus, at
