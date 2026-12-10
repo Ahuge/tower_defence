@@ -56,6 +56,13 @@ const getArg = (name: string): string | null => {
 const POLICY = getArg('policy') ?? undefined;
 const FACTION = getArg('faction') ?? 'arcane';
 const MAP_ARG = getArg('map') ?? 'plains';
+// --map-sample: draw each episode's map uniformly from the --map list
+// (repeat an id to weight it) instead of cycling it. Cycling restarts at
+// the first map in every worker, so a long weighted list would never
+// reach its tail.
+const MAP_SAMPLE = args.includes('--map-sample');
+// Waves per match (RL_WAVE_COUNT, default 20 = the scored match length).
+const WAVE_COUNT = parseInt(process.env.RL_WAVE_COUNT ?? '20', 10);
 const EPISODES = parseInt(getArg('episodes') ?? '8', 10);
 const DIFFICULTY = (getArg('difficulty') ?? 'hard') as 'hard' | 'normal';
 const OUT = getArg('out') ?? 'ml/desktop/rl/trajectories.jsonl';
@@ -203,6 +210,9 @@ function resolveMaps(nEpisodes: number): MapId[] {
     ? [...STANDARD_MAPS]
     : raw.split(',').map(m => m.trim() as MapId).filter(Boolean);
   if (list.length === 0) return Array.from({ length: nEpisodes }, () => 'plains' as MapId);
+  if (MAP_SAMPLE) {
+    return Array.from({ length: nEpisodes }, () => list[Math.floor(Math.random() * list.length)]);
+  }
   return Array.from({ length: nEpisodes }, (_, i) => list[i % list.length]);
 }
 
@@ -277,7 +287,9 @@ async function main(): Promise<void> {
         // MatchConfig requires it.
         brainId: `rl-${FACTION}`,
         matchMode: 'standard',
-        waveCount: 20,
+        waveCount: WAVE_COUNT,
+        // Survival-length matches need more sim time than the 30 min default.
+        maxSimMs: WAVE_COUNT > 20 ? 6 * 60 * 60 * 1000 : undefined,
         seed,
       },
       brain,

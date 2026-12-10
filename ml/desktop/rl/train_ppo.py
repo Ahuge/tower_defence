@@ -477,6 +477,16 @@ def main():
                    help='trajectory output dir '
                         '(default: trajectories-<faction>)')
     p.add_argument('--difficulty', default='hard')
+    p.add_argument('--map-sample', action='store_true',
+                   help='draw each training episode\'s map at random from --map '
+                        '(repeat an id to weight it; "random" = procedural map)')
+    p.add_argument('--eval-random-episodes', type=int, default=0,
+                   help='add this many procedural-map games (one map per seed) to '
+                        'every --eval-protocol eval; wins count toward selection')
+    p.add_argument('--eval-random-seed-start', type=int, default=200007,
+                   help='first seed of the procedural-map selection set (step 100)')
+    p.add_argument('--eval-waves', type=int, default=20,
+                   help='waves per match in --eval-protocol evals (20 = scored length)')
     p.add_argument('--map', default='plains',
                    help='map id, comma-separated list, or "all" for all 8 standard maps')
     p.add_argument('--state-version', type=int, default=7, choices=[2, 3, 4, 5, 6, 7, 8],
@@ -580,11 +590,32 @@ def main():
         p.error('--eval-stochastic requires --eval-protocol')
 
     def protocol_eval():
-        return eval_protocol.evaluate(
+        full = eval_protocol.evaluate(
             policy_out, args.faction, args.eval_episodes, args.difficulty,
             args.workers or 14, stochastic=args.eval_stochastic,
             temperature=args.eval_temperature,
-            repeats=args.eval_repeats if args.eval_stochastic else 1)
+            repeats=args.eval_repeats if args.eval_stochastic else 1,
+            waves=args.eval_waves)
+        if args.eval_random_episodes <= 0:
+            return full
+        # Procedural-map slice, one map per seed, on a seed set disjoint from
+        # training (seeds < 100000) and from the final report set.
+        n = args.eval_random_episodes
+        rnd = eval_protocol.evaluate(
+            policy_out, args.faction, n, args.difficulty, args.workers or 14,
+            seeds=list(range(args.eval_random_seed_start,
+                             args.eval_random_seed_start + 100 * n, 100)),
+            stochastic=args.eval_stochastic, temperature=args.eval_temperature,
+            repeats=1, maps=['random'], waves=args.eval_waves)
+        tot = full['episodes'] + rnd['episodes']
+        merged = dict(full)
+        merged['wins'] = full['wins'] + rnd['wins']
+        merged['episodes'] = tot
+        merged['win_rate'] = merged['wins'] / tot
+        for k in ('avg_wave', 'mean_reward'):
+            merged[k] = (full[k] * full['episodes'] + rnd[k] * rnd['episodes']) / tot
+        merged['per_map'] = dict(full['per_map'], **rnd['per_map'])
+        return merged
 
     best_eval_key = (-1, -1.0, float('-inf'))  # (wins, avg_wave, mean_reward)
     if args.resume and best_policy_out.exists():
@@ -629,7 +660,8 @@ def main():
                 traj_path, summary_path, args.runner,
                 extra_args=['--faction', args.faction,
                             '--map', args.map,
-                            '--state-version', str(args.state_version)],
+                            '--state-version', str(args.state_version)]
+                + (['--map-sample'] if args.map_sample else []),
                 workers=args.workers)
         except (FileNotFoundError, RuntimeError) as e:
             logger.error('iteration %d: runner failed, skipping: %s', it, e)

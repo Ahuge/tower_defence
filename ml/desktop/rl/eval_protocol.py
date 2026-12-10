@@ -36,8 +36,8 @@ EVAL_SEEDS = list(range(100, 2600, 100))
 
 
 def run_one(i, policy, faction, difficulty, tmp, seeds=EVAL_SEEDS,
-            stochastic=False, temperature=1.0, repeat=0):
-    m, seed = MAPS[i % len(MAPS)], seeds[i % len(seeds)]
+            stochastic=False, temperature=1.0, repeat=0, maps=MAPS, waves=20):
+    m, seed = maps[i % len(maps)], seeds[i % len(seeds)]
     tag = f'r{repeat}ep{i}'
     traj, summ = Path(tmp) / f'{tag}.jsonl', Path(tmp) / f'{tag}.json'
     cmd = ['node', str(RL_DIR / 'run_episode.bundle.mjs'), '--policy', str(policy),
@@ -45,6 +45,7 @@ def run_one(i, policy, faction, difficulty, tmp, seeds=EVAL_SEEDS,
            '--seeds', str(seed), '--episodes', '1',
            '--out', str(traj), '--summary', str(summ)]
     env = dict(os.environ)
+    env['RL_WAVE_COUNT'] = str(waves)
     if stochastic:
         env['RL_TEMPERATURE'] = str(temperature)
         env['RL_POLICY_SEED'] = str(1_000_003 * (repeat + 1) + 7919 * i)
@@ -66,7 +67,7 @@ def run_one(i, policy, faction, difficulty, tmp, seeds=EVAL_SEEDS,
 
 
 def evaluate(policy, faction, episodes=80, difficulty='hard', workers=14, seeds=EVAL_SEEDS,
-             stochastic=False, temperature=1.0, repeats=1):
+             stochastic=False, temperature=1.0, repeats=1, maps=MAPS, waves=20):
     """Run the protocol and return the results dict (see module doc)."""
     if repeats > 1 and not stochastic:
         raise ValueError('repeats > 1 only makes sense with stochastic play')
@@ -74,13 +75,14 @@ def evaluate(policy, faction, episodes=80, difficulty='hard', workers=14, seeds=
     jobs = [(r, i) for r in range(repeats) for i in range(episodes)]
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(workers) as ex:
         eps = list(ex.map(lambda ri: run_one(ri[1], policy, faction, difficulty, tmp, seeds,
-                                             stochastic, temperature, ri[0]), jobs))
+                                             stochastic, temperature, ri[0], maps, waves),
+                         jobs))
     n = len(eps)
     wins = sum(e['won'] for e in eps)
     per_repeat = [sum(e['won'] for e in eps if e['repeat'] == r) for r in range(repeats)]
     p = wins / n
     per_map = {}
-    for m in MAPS:
+    for m in maps:
         me = [e for e in eps if e['mapId'] == m]
         if me:
             per_map[m] = f"{sum(e['won'] for e in me)}/{len(me)}"
@@ -88,6 +90,7 @@ def evaluate(policy, faction, episodes=80, difficulty='hard', workers=14, seeds=
         'policy': str(policy), 'faction': faction,
         'difficulty': difficulty, 'episodes': n, 'deterministic': not stochastic,
         'temperature': temperature if stochastic else None, 'repeats': repeats,
+        'maps': list(maps), 'waves': waves,
         'wins': wins, 'win_rate': p, 'win_rate_stderr': math.sqrt(p * (1 - p) / n),
         'wins_per_repeat': per_repeat,
         'avg_wave': sum(e['waveReached'] for e in eps) / n,
@@ -114,10 +117,20 @@ def main():
     p.add_argument('--seed-start', type=int, default=100,
                    help='first of 25 seeds (step 100); default 100 is the baseline '
                         'protocol, anything else is a fresh held-out seed set')
+    p.add_argument('--n-seeds', type=int, default=25,
+                   help='number of seeds (step 100); raise it with --maps random so '
+                        'every episode gets its own procedural map')
+    p.add_argument('--maps', default=None,
+                   help='comma-separated map ids instead of the 8 standard maps '
+                        '(e.g. "random": the procedural map, generated from each seed)')
+    p.add_argument('--waves', type=int, default=20,
+                   help='waves per match (20 = the scored length; more = survival)')
     args = p.parse_args()
-    seeds = list(range(args.seed_start, args.seed_start + 2500, 100))
+    seeds = list(range(args.seed_start, args.seed_start + 100 * args.n_seeds, 100))
+    maps = args.maps.split(',') if args.maps else MAPS
     out = evaluate(args.policy, args.faction, args.episodes, args.difficulty,
-                   args.workers, seeds, args.stochastic, args.temperature, args.repeats)
+                   args.workers, seeds, args.stochastic, args.temperature, args.repeats,
+                   maps, args.waves)
     out['seeds'] = seeds
     out['policy'] = str(args.policy)
     if args.out:

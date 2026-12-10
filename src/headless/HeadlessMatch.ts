@@ -27,6 +27,7 @@ import { CreepManager, StandardLeakHandler, StandardDeathHandler } from '../syst
 import { WaveController } from '../systems/WaveController';
 import { FrontierManager } from '../systems/FrontierManager';
 import { MAPS } from '../data/Maps';
+import { generateRandomMap } from '../data/MapGenerator';
 import { DIFFICULTIES } from '../data/Difficulty';
 import { FACTIONS } from '../data/Factions';
 import { getWavesForMode, generateEndlessWaves, WaveDefinition } from '../data/WaveDefinitions';
@@ -106,7 +107,11 @@ async function runMatchInner(
   const sceneAs = scene.asScene();
 
   // ---- Map + grid ----
-  const mapDef = MAPS[config.mapId];
+  // 'random' is the game's procedural map: generate it from the seed the
+  // same way GameScene does, instead of the empty placeholder in MAPS.
+  const mapDef = config.mapId === 'random'
+    ? generateRandomMap(config.mapSeed ?? config.seed, config.difficulty)
+    : MAPS[config.mapId];
   if (!mapDef) throw new Error(`unknown map: ${config.mapId}`);
   const grid = new Grid(mapDef);
 

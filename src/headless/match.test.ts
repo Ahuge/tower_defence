@@ -14,6 +14,8 @@ import { runMatch } from './HeadlessMatch';
 import { MatchConfig } from './types';
 import { BotBrain } from '../systems/bots/BotBrain';
 import { getTowerType } from '../data/TowerTypes';
+import { generateRandomMap } from '../data/MapGenerator';
+import { CellType } from '../systems/Grid';
 
 describe('HeadlessMatch', () => {
   it('runs a 5-wave standard mechanical match to completion', async () => {
@@ -137,5 +139,31 @@ describe('HeadlessMatch', () => {
     const result = await runMatch(config);
     expect(['win', 'loss', 'timeout']).toContain(result.outcome);
     expect(result.error).toBeUndefined();
+  }, 60_000);
+
+  it("plays the procedural map for mapId 'random', seeded by mapSeed", async () => {
+    // A do-nothing brain that records the blocked-cell count it sees.
+    const blockedSeen = async (mapSeed: number): Promise<number> => {
+      let blocked = -1;
+      const brain = {
+        decide: (ctx: any) => {
+          if (blocked < 0) {
+            blocked = ctx.grid.cells.flat().filter((c: number) => c === CellType.Blocked).length;
+          }
+          return { kind: 'skip' };
+        },
+      } as unknown as BotBrain;
+      const r = await runMatch({
+        faction: 'arcane', difficulty: 'hard', mapId: 'random', brainId: 'balanced',
+        matchMode: 'standard', waveCount: 1, seed: 7, mapSeed, maxWaves: 1,
+      }, brain);
+      expect(r.outcome).not.toBe('error');
+      return blocked;
+    };
+    const a = generateRandomMap(111, 'hard');
+    const b = generateRandomMap(222, 'hard');
+    expect(a.blocked.length).toBeGreaterThan(0);
+    expect(await blockedSeen(111)).toBe(a.blocked.length);
+    expect(await blockedSeen(222)).toBe(b.blocked.length);
   }, 60_000);
 });
