@@ -185,6 +185,11 @@ STRUCTURED_STATE_DIM = (
     + MAX_OWNED_FRONTIER * STRUCTURED_FRONTIER_SLOT_DIM
     + STRUCTURED_VERSUS_DIM
 )  # 441
+# Structured state v2 (RL_STRUCTURED_STATE_DIM_V2): v1 plus a per-tower
+# value block (cells in range, damage per creep, upgrade gain, gain per
+# gold) for each of the MAX_TOWER_TARGETS slots, appended at the end.
+STRUCTURED_TOWER_VALUE_DIM = 4
+STRUCTURED_STATE_DIM_V2 = STRUCTURED_STATE_DIM + MAX_TOWER_TARGETS * STRUCTURED_TOWER_VALUE_DIM  # 569
 
 # Buildable towers per faction, in action order (cost order). The RL
 # policy is faction-agnostic: for tower i, actions

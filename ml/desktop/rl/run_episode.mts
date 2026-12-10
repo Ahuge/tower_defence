@@ -78,6 +78,10 @@ const STATE_VERSION = parseInt(getArg('state-version') ?? '2', 10) as 2 | 3 | 4 
 
 // Reward shaping overrides for sweeps (env vars, defaults = originals).
 const REWARD_WAVE = parseFloat(process.env.RL_REWARD_WAVE ?? '0.1');
+const REWARD_WAVE_LATE = parseFloat(process.env.RL_REWARD_WAVE_LATE ?? String(REWARD_WAVE));
+const REWARD_LATE_FROM = parseInt(process.env.RL_REWARD_LATE_FROM ?? '20', 10);
+// Schema-2 state layout for policy-less runs (a policy's own version wins).
+const STRUCTURED_STATE_VERSION = parseInt(process.env.RL_STRUCTURED_STATE_VERSION ?? '1', 10) as 1 | 2;
 const REWARD_GOLD_COEF = parseFloat(process.env.RL_REWARD_GOLD_COEF ?? '0.002');
 const REWARD_GOLD_CAP = parseFloat(process.env.RL_REWARD_GOLD_CAP ?? '0.2');
 const REWARD_LIFE_PENALTY = parseFloat(process.env.RL_REWARD_LIFE_PENALTY ?? '0.5');
@@ -265,6 +269,9 @@ async function main(): Promise<void> {
       recordTrajectory: true,
       stateVersion: STATE_VERSION,
       rewardWave: REWARD_WAVE,
+      rewardWaveLate: REWARD_WAVE_LATE,
+      rewardLateFrom: REWARD_LATE_FROM,
+      structuredStateVersion: STRUCTURED_STATE_VERSION,
       rewardGoldCoef: REWARD_GOLD_COEF,
       rewardGoldCap: REWARD_GOLD_CAP,
       rewardLifePenalty: REWARD_LIFE_PENALTY,

@@ -247,7 +247,7 @@ class ActorCritic(nn.Module):
 from env import (  # noqa: E402
     ACTION_KINDS, MAX_BUILD_SLOTS, STRUCTURED_ACTION_HEADS, STRUCTURED_HEAD_DIM,
     STRUCTURED_HEAD_NAMES, STRUCTURED_HEAD_PARENTS, STRUCTURED_KIND_HEADS,
-    STRUCTURED_STATE_DIM,
+    STRUCTURED_STATE_DIM, STRUCTURED_STATE_DIM_V2,
 )
 
 
@@ -397,6 +397,7 @@ class StructuredActorCritic(nn.Module):
             'build_slots': MAX_BUILD_SLOTS,
             'base_state_version': 8,
             'state_dim': self.state_dim,
+            'structured_state_version': 2 if self.state_dim == STRUCTURED_STATE_DIM_V2 else 1,
             'hidden': self.hidden,
             'action_dim': self.action_dim,
             'layers': layers,

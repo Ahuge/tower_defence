@@ -257,6 +257,22 @@ export const RL_STRUCTURED_STATE_DIM =
   RL_MAX_TOWER_TARGETS * RL_STRUCTURED_TOWER_SLOT_DIM +
   RL_MAX_OWNED_FRONTIER * RL_STRUCTURED_FRONTIER_SLOT_DIM +
   RL_STRUCTURED_VERSUS_DIM; // 441
+/** Structured state v2 appends, per tower slot (same canonical order),
+ *  the tower's value in its spot in the maze, so the upgrade-target head
+ *  can tell a tower on a switchback from one in a corner:
+ *    cells       path cells within range (all lanes) / 40
+ *    dmgPerCreep log1p(dps x cells) / 10 at the current level: the damage
+ *                each passing creep is expected to take from it
+ *    upgGain     log1p(extra dmgPerCreep of its best upgrade) / 10
+ *    upgValue    log1p(100 x upgGain-raw / cheapest upgrade cost) / 10
+ *  Appended at the end so v1 policies widen with zero input weights. */
+export const RL_STRUCTURED_TOWER_VALUE_DIM = 4;
+export const RL_STRUCTURED_STATE_DIM_V2 =
+  RL_STRUCTURED_STATE_DIM + RL_MAX_TOWER_TARGETS * RL_STRUCTURED_TOWER_VALUE_DIM; // 569
+export type RLStructuredStateVersion = 1 | 2;
+export function structuredStateDim(version: RLStructuredStateVersion): number {
+  return version === 2 ? RL_STRUCTURED_STATE_DIM_V2 : RL_STRUCTURED_STATE_DIM;
+}
 /** Legacy 9-action space: actions 0-6 build, 7 save, 8 upgrade. */
 export const RL_ACTION_DIM_V1 = 9;
 export const RL_ACTION_SAVE_V1 = 7;
@@ -533,6 +549,9 @@ export interface RLBrainOptions {
   /** Schema-2 only: action kinds masked off entirely (e.g. ['sell'] to
    *  compare against legacy policies, which cannot sell). */
   disabledKinds?: readonly RLActionKind[];
+  /** Schema-2 state layout when running without a policy (the policy's
+   *  own structured_state_version wins otherwise). Default 1. */
+  structuredStateVersion?: RLStructuredStateVersion;
   /** Path to a policy weights JSON (see PolicyWeights below). Omit
    *  for uniform-random actions. */
   policyPath?: string;
@@ -558,6 +577,12 @@ export interface RLBrainOptions {
   /** Reward shaping coefficients. Defaults match the originals.
    *  Override via env vars in run_episode.mts for sweeps. */
   rewardWave?: number;
+  /** Per-wave reward for waves past `rewardLateFrom` (default: same as
+   *  rewardWave). Raising it makes surviving deep into a long match worth
+   *  clearly more than dying early, even where the match can't be won. */
+  rewardWaveLate?: number;
+  /** Last wave paid at rewardWave; later waves pay rewardWaveLate. Default 20. */
+  rewardLateFrom?: number;
   rewardGoldCoef?: number;
   rewardGoldCap?: number;
   rewardLifePenalty?: number;
@@ -608,6 +633,9 @@ export interface PolicyWeights {
    *  export_live_policy.py): the temperature and disabled action kinds
    *  the policy was scored with. Explicit RLBrainOptions win. */
   play?: { temperature?: number; disabledKinds?: RLActionKind[] };
+  /** Schema-2 state layout version (missing = 1, 441 dims; 2 adds the
+   *  per-tower value block, 569 dims). */
+  structured_state_version?: RLStructuredStateVersion;
   /** Schema 2 metadata. Legacy files continue to derive these from dims. */
   build_slots?: number;
   base_state_version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -758,6 +786,8 @@ export class RLBrain implements BotBrain {
   /** Lazily computed once per match from the map's grid & initial creep paths. */
   private dynamicScaffold: DynamicZoneScaffold | null = null;
   private rewardWave: number;
+  private rewardWaveLate: number;
+  private rewardLateFrom: number;
   private rewardGoldCoef: number;
   private rewardGoldCap: number;
   private rewardLifePenalty: number;
@@ -770,6 +800,7 @@ export class RLBrain implements BotBrain {
   private trajectory: TrajectoryStep[] = [];
   private structuredStats = { decisions: 0, downgraded: 0 };
   private disabledKinds: readonly RLActionKind[] = [];
+  private structuredStateVersion: RLStructuredStateVersion = 1;
   /** Schema-2: immediate shaping reward credited to each standing tower
    *  (placement + upgrades), keyed by "col,row". Selling a tower claws it
    *  back, so a sell→rebuild loop nets zero shaping instead of farming
@@ -798,6 +829,8 @@ export class RLBrain implements BotBrain {
     this.policyRng = options.policySeed === undefined ? rng : mulberry32(options.policySeed);
     this.recordTrajectory = options.recordTrajectory ?? true;
     this.rewardWave = options.rewardWave ?? 0.1;
+    this.rewardWaveLate = options.rewardWaveLate ?? this.rewardWave;
+    this.rewardLateFrom = options.rewardLateFrom ?? 20;
     this.rewardGoldCoef = options.rewardGoldCoef ?? 0.002;
     this.rewardGoldCap = options.rewardGoldCap ?? 0.2;
     this.rewardLifePenalty = options.rewardLifePenalty ?? 0.5;
@@ -808,6 +841,7 @@ export class RLBrain implements BotBrain {
     this.rewardCoverageCoef = options.rewardCoverageCoef ?? 0;
     this.stateVersion = options.stateVersion ?? 2;
     if (options.policySchema !== undefined) this.policySchema = options.policySchema;
+    this.structuredStateVersion = options.structuredStateVersion ?? 1;
     if (options.policyJSON) {
       this.policy = validatePolicyWeights(options.policyJSON, 'policyJSON');
       this.applyPolicyShape();
@@ -844,6 +878,7 @@ export class RLBrain implements BotBrain {
   private applyPolicyShape(): void {
     const policy = this.policy;
     if (!policy) return;
+    this.structuredStateVersion = policy.structured_state_version ?? 1;
     const shape = derivePolicyShape(policy);
     this.policySchema = shape.policySchema;
     this.policyVersion = shape.policyVersion;
@@ -995,7 +1030,7 @@ export class RLBrain implements BotBrain {
   // ===== Schema-2 (structured, factorized) path =====
 
   private decideStructured(ctx: BotContext): BotDecision {
-    const state = extractStructuredState(ctx, this.towerIds);
+    const state = extractStructuredState(ctx, this.towerIds, this.structuredStateVersion);
     const masks = computeStructuredActionMasks(ctx, this.towerIds);
     if (!ctx.versus) masks.send.fill(0);
     masks.kind[RL_ACTION_KINDS.indexOf('send')] = masks.send.some(v => v === 1) ? 1 : 0;
@@ -1569,7 +1604,7 @@ export class RLBrain implements BotBrain {
    * If a wave boundary has been crossed, compute the outcome of the
    * wave(s) just resolved and credit it to the decisions in the
    * window that produced it:
-   *   +rewardWave per wave cleared
+   *   +rewardWave per wave cleared (rewardWaveLate past rewardLateFrom)
    *   +rewardGoldCoef per gold EARNED (income = budget delta + gold
    *     spent, floored at 0 — spending must not be punished, otherwise
    *     the agent learns to never build; capped at rewardGoldCap per
@@ -1595,8 +1630,12 @@ export class RLBrain implements BotBrain {
       this.rewardGoldCoef * goldIncome,
       this.rewardGoldCap * Math.max(1, wavesCleared),
     );
+    // Waves (windowStartWave, ctx.wave] were cleared; those past
+    // rewardLateFrom pay the late rate.
+    const endWave = this.windowStartWave + wavesCleared;
+    const late = Math.max(0, endWave - Math.max(this.windowStartWave, this.rewardLateFrom));
     const total =
-      this.rewardWave * wavesCleared -
+      this.rewardWave * (wavesCleared - late) + this.rewardWaveLate * late -
       this.rewardLifePenalty * livesLost +
       goldReward;
     this.creditWindow(total);
@@ -1644,10 +1683,15 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
     if (raw.base_state_version !== 8) {
       throw new Error(`RLBrain: schema-2 policy ${source} must declare base_state_version 8`);
     }
-    if (raw.state_dim !== RL_STRUCTURED_STATE_DIM) {
+    const ssv = raw.structured_state_version ?? 1;
+    if (ssv !== 1 && ssv !== 2) {
+      throw new Error(`RLBrain: schema-2 policy ${source} has unknown structured_state_version ${String(ssv)}`);
+    }
+    const stateDim = structuredStateDim(ssv);
+    if (raw.state_dim !== stateDim) {
       throw new Error(
         `RLBrain: schema-2 policy ${source} has state_dim ${raw.state_dim}, ` +
-        `expected ${RL_STRUCTURED_STATE_DIM}`,
+        `expected ${stateDim} (structured_state_version ${ssv})`,
       );
     }
     if (raw.arch !== 'decoupled_res_factorized') {
@@ -1665,7 +1709,7 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       }
     };
     for (const trunk of ['actor', 'critic']) {
-      check(`${trunk}_in`, H, RL_STRUCTURED_STATE_DIM);
+      check(`${trunk}_in`, H, stateDim);
       check(`${trunk}_res1`, H, H);
       check(`${trunk}_res2`, H, H);
     }
@@ -2048,6 +2092,7 @@ export function computeDpsCoverage(
 export function extractStructuredState(
   ctx: BotContext,
   towerIds: readonly string[] = ARCANE_TOWER_IDS,
+  stateVersion: RLStructuredStateVersion = 1,
 ): number[] {
   const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
   const gridCols = ctx.grid?.cols ?? RL_GRID_COLS;
@@ -2110,7 +2155,70 @@ export function extractStructuredState(
       clamp01(((ctx.wave ?? 0) - v.opponentWave + 20) / 40),
     );
   }
+  if (stateVersion === 2) {
+    for (let i = 0; i < RL_MAX_TOWER_TARGETS; i++) {
+      const t = towers[i];
+      if (!t) { state.push(0, 0, 0, 0); continue; }
+      const v2 = towerValueFeatures(ctx, t);
+      state.push(
+        clamp01(v2.cells / 40),
+        clamp01(Math.log1p(v2.dmgPerCreep) / 10),
+        clamp01(Math.log1p(v2.upgGain) / 10),
+        clamp01(Math.log1p(v2.upgCost > 0 ? 100 * v2.upgGain / v2.upgCost : 0) / 10),
+      );
+    }
+  }
   return state;
+}
+
+/** Damage per second and range (cells) of `towerId` at upgrade `level`,
+ *  walking the upgrade ladder like OpponentSimulation does. */
+export function towerStatsAtLevel(towerId: string, level: number): { dps: number; range: number } | null {
+  const def = TOWER_TYPES[towerId];
+  if (!def) return null;
+  let dmg = def.damage, rng = def.range, fr = def.fireRate;
+  for (const up of def.upgrades ?? []) {
+    if (up.level <= level) { dmg = up.damage; rng = up.range; fr = up.fireRate; }
+  }
+  const dps = dmg > 0 ? dmg / Math.max(0.05, (fr || 1000) / 1000) : 0;
+  return { dps, range: Math.max(1, rng || 3) };
+}
+
+/** A placed tower's value in its spot: path cells in range, expected
+ *  damage per passing creep (dps x cells in range), and the best upgrade's
+ *  extra damage per creep and its cost. Pure function of the board, so the
+ *  live game and the headless trainer compute it identically. */
+export function towerValueFeatures(ctx: BotContext, t: PlacedTower): {
+  cells: number; dmgPerCreep: number; upgGain: number; upgCost: number;
+} {
+  const cellsFor = (range: number) => {
+    let n = 0;
+    for (const p of ctx.allPaths ?? []) {
+      if (p && p.length > 0) n += pathCellsWithinRange({ col: t.col, row: t.row }, p, range);
+    }
+    return n;
+  };
+  const now = towerStatsAtLevel(t.towerId, t.level);
+  if (!now) return { cells: 0, dmgPerCreep: 0, upgGain: 0, upgCost: 0 };
+  const cells = cellsFor(now.range);
+  const dmgPerCreep = now.dps * cells;
+  let upgGain = 0;
+  let upgCost = 0;
+  const def = TOWER_TYPES[t.towerId];
+  const next = def?.upgrades?.find(u => u.level === t.level + 1);
+  for (const c of upgradeChoices(t)) {
+    let after: { dps: number; range: number } | null = null;
+    if (c.branchId === null) {
+      after = towerStatsAtLevel(t.towerId, t.level + 1);
+    } else {
+      const br = next?.branches?.find(b => b.id === c.branchId);
+      if (br) after = towerStatsAtLevel(br.transformsTo, next!.level);
+    }
+    if (!after) continue;
+    const gain = Math.max(0, after.dps * cellsFor(after.range) - dmgPerCreep);
+    if (upgCost === 0 || gain > upgGain) { upgGain = gain; upgCost = c.cost; }
+  }
+  return { cells, dmgPerCreep, upgGain, upgCost };
 }
 
 /** JSON layer name prefix for a factorized head (camelCase → snake). */

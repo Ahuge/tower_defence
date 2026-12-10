@@ -14,7 +14,7 @@ import {
   RL_STATE_DIM, RL_STATE_DIM_V3, RL_STATE_DIM_V4, RL_STATE_DIM_V5, RL_STATE_DIM_V6, RL_STATE_DIM_V7, RL_STATE_DIM_V8, RL_ACTION_DIM,
   ARCANE_TOWER_IDS, RL_FACTION_TOWERS, buildSlotsForTowers,
   extractStructuredState, structuredLogProb, sampleStructuredPolicy,
-  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM,
+  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM, RL_STRUCTURED_STATE_DIM_V2, towerValueFeatures,
 } from './RLBrain';
 import { MAPS, MapId } from '../../../data/Maps';
 import {
@@ -575,6 +575,61 @@ describe('schema-2 structured policy', () => {
     expect(a.heads).not.toEqual(c.heads);     // different seed -> different samples
     expect(run().next).not.toBe(untouched);   // legacy: shares the game RNG
     expect(() => new RLBrain({ temperature: 0 })).toThrow(/temperature/);
+  });
+
+  it('state v2 appends per-tower value features after the v1 state', () => {
+    const c: BotContext = {
+      ...ctx(),
+      allPaths: [Array.from({ length: 8 }, (_, i) => ({ col: i, row: 4 }))],
+    };
+    const v1 = extractStructuredState(c, ARCANE_TOWER_IDS);
+    const v2 = extractStructuredState(c, ARCANE_TOWER_IDS, 2);
+    expect(v2).toHaveLength(RL_STRUCTURED_STATE_DIM_V2);
+    expect(v2.slice(0, RL_STRUCTURED_STATE_DIM)).toEqual(v1);
+    const block = v2.slice(RL_STRUCTURED_STATE_DIM);
+    // Slot 0 = the bolt next to the path: cells in range, damage per creep
+    // and a positive upgrade gain; empty slots are all zero.
+    expect(block[0]).toBeGreaterThan(0);
+    expect(block[1]).toBeGreaterThan(0);
+    expect(block[2]).toBeGreaterThan(0);
+    expect(block[3]).toBeGreaterThan(0);
+    expect(block.slice(4).every(v => v === 0)).toBe(true);
+    const far = towerValueFeatures(
+      { ...c, placedTowers: [{ ...c.placedTowers[0], col: 7, row: 11 }] },
+      { ...c.placedTowers[0], col: 7, row: 11 },
+    );
+    expect(far.cells).toBeLessThan(towerValueFeatures(c, c.placedTowers[0]).cells);
+  });
+
+  it('a v1 policy widened to state v2 plays identically', () => {
+    const v1 = JSON.parse(readFileSync('ml/desktop/rl/policy-s2-arcane-mix30-best.json', 'utf8'));
+    const v2 = JSON.parse(readFileSync('ml/desktop/rl/policy-s2-arcane-mix30-v2init.json', 'utf8'));
+    expect(v2.structured_state_version).toBe(2);
+    const run = (policyJSON: any) => {
+      const b = new RLBrain({
+        faction: 'arcane', policyJSON, useLearnedScorer: false, recordTrajectory: true,
+        policySeed: 11, disabledKinds: ['sell'],
+      });
+      for (let i = 0; i < 30; i++) b.decide(ctx());
+      return b.getTrajectory().map(t => [t.structuredHeads!.join(','), t.logprob.toFixed(6)]);
+    };
+    const a = run(v1);
+    expect(a.length).toBeGreaterThan(0);
+    expect(run(v2)).toEqual(a);
+    expect(() => new RLBrain({ policyJSON: { ...v2, state_dim: 441 } })).toThrow(/state_dim/);
+  });
+
+  it('pays rewardWaveLate for waves past rewardLateFrom', () => {
+    const total = (rewardWaveLate: number) => {
+      const b = new RLBrain({
+        policySchema: RL_POLICY_SCHEMA_STRUCTURED_V2, useLearnedScorer: false,
+        recordTrajectory: true, policySeed: 5, rewardLateFrom: 21, rewardWaveLate,
+      });
+      b.decide({ ...ctx(), wave: 20 });
+      b.decide({ ...ctx(), wave: 23 }); // waves 21-23 cleared: 1 normal, 2 late
+      return b.getTrajectory().reduce((s, t) => s + t.reward, 0);
+    };
+    expect(total(1.1) - total(0.1)).toBeCloseTo(2 * 1.0, 6);
   });
 
   it('takes temperature and disabled kinds from the shipped policy play block', () => {
