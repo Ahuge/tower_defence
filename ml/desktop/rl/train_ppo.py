@@ -306,10 +306,19 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
                 # Teacher anchor (DAPG-style): keep the joint log-prob of the
                 # distillation labels high so PPO improves on the cloned
                 # policy instead of drifting away from it.
-                a_s, a_h, a_m = anchor
+                a_s, a_h, a_m, a_q = anchor
                 aidx = torch.randint(0, len(a_s), (minibatch,), device=device)
-                a_logp, _, _ = policy.evaluate(a_s[aidx], a_h[aidx], a_m[aidx])
-                anchor_nll = -a_logp.mean()
+                if a_q is not None:
+                    # Soft anchor: expected NLL under the teacher's full
+                    # distribution, so the anchor keeps the policy's useful
+                    # randomness instead of pulling it toward the argmax.
+                    from distill_structured import soft_loss
+                    feats, _ = policy.trunk(a_s[aidx])
+                    anchor_nll = soft_loss(policy, feats, a_m[aidx],
+                                           {k: t[aidx] for k, t in a_q.items()}).mean()
+                else:
+                    a_logp, _, _ = policy.evaluate(a_s[aidx], a_h[aidx], a_m[aidx])
+                    anchor_nll = -a_logp.mean()
             else:
                 anchor_nll = None
             if critic_only:
@@ -396,6 +405,11 @@ def main():
                    help='path to save the best deterministic-eval policy JSON')
     p.add_argument('--ckpt-dir', default=str(DEFAULT_CKPT_DIR))
     p.add_argument('--resume', default=None, help='checkpoint .pt to resume from')
+    p.add_argument('--total-iters', type=int, default=None,
+                   help='run until this absolute iteration and anneal every '
+                        'schedule (lr, entropy, anchor, critic warmup) over it, '
+                        'so a --resume continues the original run exactly. '
+                        'Default: --iters more iterations, schedules restart.')
     p.add_argument('--arch', default='decoupled_res',
                    choices=['shared', 'decoupled_res'],
                    help='network architecture (default: decoupled_res)')
@@ -416,6 +430,15 @@ def main():
     p.add_argument('--anchor-coef', type=float, default=0.0,
                    help='weight of the teacher anchor term (annealed with --anchor-final)')
     p.add_argument('--anchor-final', type=float, default=None)
+    p.add_argument('--anchor-soft', action='store_true',
+                   help='anchor to the teacher distribution (soft field of the '
+                        'anchor data) instead of its argmax labels')
+    p.add_argument('--eval-stochastic', action='store_true',
+                   help='--eval-protocol plays sampled moves (with a private '
+                        'policy RNG) instead of argmax')
+    p.add_argument('--eval-temperature', type=float, default=1.0)
+    p.add_argument('--eval-repeats', type=int, default=1,
+                   help='replay the eval episode set this many times (stochastic only)')
     p.add_argument('--critic-warmup', type=int, default=0,
                    help='first N iterations update only the critic (use with '
                         '--init-policy so a fresh/teacher-fit critic cannot '
@@ -538,9 +561,12 @@ def main():
     if args.anchor_data:
         if not args.structured:
             p.error('--anchor-data requires --structured')
-        from distill_structured import load_episodes, to_tensors
-        a_s, a_h, a_m, _ = to_tensors(load_episodes(args.anchor_data), args.gamma)
-        anchor = (a_s.to(device), a_h.to(device), a_m.to(device))
+        from distill_structured import load_episodes, to_tensors, soft_tensors
+        a_eps = load_episodes(args.anchor_data)
+        a_s, a_h, a_m, _ = to_tensors(a_eps, args.gamma)
+        a_q = ({k: t.to(device) for k, t in soft_tensors(a_eps).items()}
+               if args.anchor_soft else None)
+        anchor = (a_s.to(device), a_h.to(device), a_m.to(device), a_q)
         logger.info('Teacher anchor: %d steps from %s', len(a_s), args.anchor_data)
 
     policy_out = Path(args.policy_out)
@@ -550,13 +576,31 @@ def main():
     traj_dir = Path(args.traj_dir)
     traj_dir.mkdir(parents=True, exist_ok=True)
 
+    if args.eval_stochastic and not args.eval_protocol:
+        p.error('--eval-stochastic requires --eval-protocol')
+
+    def protocol_eval():
+        return eval_protocol.evaluate(
+            policy_out, args.faction, args.eval_episodes, args.difficulty,
+            args.workers or 14, stochastic=args.eval_stochastic,
+            temperature=args.eval_temperature,
+            repeats=args.eval_repeats if args.eval_stochastic else 1)
+
     best_eval_key = (-1, -1.0, float('-inf'))  # (wins, avg_wave, mean_reward)
-    if args.init_policy and args.eval_protocol and args.eval_every > 0:
+    if args.resume and best_policy_out.exists():
+        # Continue the original run's best-so-far instead of re-evaluating
+        # the start policy and forgetting every eval since.
+        for h in history:
+            ev = h.get('eval')
+            if ev:
+                best_eval_key = max(best_eval_key, (ev['wins'], round(ev['avg_wave'], 2),
+                                                    round(ev.get('mean_reward', 0.0), 3)))
+        logger.info('Resumed best eval key %s (%s)', best_eval_key, best_policy_out)
+    elif args.init_policy and args.eval_protocol and args.eval_every > 0:
         # The starting policy is the bar to beat: evaluate it first so the
         # end-of-run "restore best" can never hand back something worse.
         policy.export_json(policy_out)
-        full = eval_protocol.evaluate(policy_out, args.faction, args.eval_episodes,
-                                      args.difficulty, args.workers or 14)
+        full = protocol_eval()
         best_eval_key = (full['wins'], round(full['avg_wave'], 2),
                          round(full['mean_reward'], 3))
         shutil.copyfile(policy_out, best_policy_out)
@@ -567,8 +611,14 @@ def main():
                     full['wins'], full['episodes'], full['avg_wave'], full['per_map'])
     target_kl = args.target_kl if (args.target_kl and args.target_kl > 0) else None
 
-    for it in range(start_iter + 1, start_iter + args.iters + 1):
-        logger.info('=== iteration %d/%d ===', it, start_iter + args.iters)
+    end_iter = args.total_iters if args.total_iters else start_iter + args.iters
+    if end_iter <= start_iter:
+        p.error(f'--total-iters {end_iter} is not past the resumed iteration {start_iter}')
+    # Schedules run over [sched_start, end_iter]: the whole original run with
+    # --total-iters, otherwise just this invocation (legacy behaviour).
+    sched_start = 0 if args.total_iters else start_iter
+    for it in range(start_iter + 1, end_iter + 1):
+        logger.info('=== iteration %d/%d ===', it, end_iter)
         policy.export_json(policy_out)
 
         traj_path = traj_dir / f'iter{it}.jsonl'
@@ -593,8 +643,8 @@ def main():
         adv = batch['advantages']
         batch['advantages'] = (adv - adv.mean()) / (adv.std() + 1e-8)
 
-        total = max(args.iters, 1)
-        progress = (it - start_iter - 1) / max(total - 1, 1)
+        total = max(end_iter - sched_start, 1)
+        progress = (it - sched_start - 1) / max(total - 1, 1)
         progress = min(1.0, max(0.0, progress))
         ent_coef = args.entropy_coef
         if args.entropy_final is not None:
@@ -613,7 +663,7 @@ def main():
                          args.ppo_epochs, args.minibatch,
                          ent_coef, args.value_coef,
                          target_kl=target_kl, clip_value=True,
-                         critic_only=(it - start_iter) <= args.critic_warmup,
+                         critic_only=(it - sched_start) <= args.critic_warmup,
                          anchor=anchor, anchor_coef=anchor_coef)
 
         if args.structured:
@@ -643,12 +693,10 @@ def main():
         policy.export_json(policy_out)
 
         # Periodic deterministic evaluation & best-checkpoint tracking
-        if args.eval_every > 0 and (it % args.eval_every == 0 or it == start_iter + args.iters):
+        if args.eval_every > 0 and (it % args.eval_every == 0 or it == end_iter):
             try:
                 if args.eval_protocol:
-                    full = eval_protocol.evaluate(
-                        policy_out, args.faction, args.eval_episodes,
-                        args.difficulty, args.workers or 14)
+                    full = protocol_eval()
                     ev = {k: full[k] for k in ('wins', 'episodes', 'win_rate',
                                                'avg_wave', 'mean_reward', 'per_map')}
                 else:
@@ -692,7 +740,7 @@ def main():
         hist_path.parent.mkdir(parents=True, exist_ok=True)
         hist_path.write_text(json.dumps(history, indent=2))
 
-    save_checkpoint(policy, opt, start_iter + args.iters, history,
+    save_checkpoint(policy, opt, end_iter, history,
                     args.ckpt_dir, args.faction)
     # If we tracked a best deterministic-eval policy during the run, restore it
     # to policy_out at the end so downstream eval_rl.py evaluates the peak model

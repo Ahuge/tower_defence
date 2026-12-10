@@ -306,6 +306,37 @@ RL_DISABLED_KINDS=sell python3 ml/desktop/rl/eval_protocol.py --policy ml/deskto
   --faction arcane --stochastic --temperature 0.7 --repeats 10
 ```
 
+#### RL from the sampling policy (2026-12-09)
+
+PPO fine-tuning that starts from the soft (sampling) schema-2 policy
+improves on it. The earlier fine-tunes started from the hard copy, which
+was 99.99% sure of every move and so had nothing to explore. Setup
+(`.launch-softrl.sh`):
+- `--init-policy policy-s2-<f>-soft.json`, 100 iterations, 64 games per
+  iteration.
+- `--anchor-soft`: the anchor is the teacher's full distribution,
+  faded from 1 to 0.
+- Placement, maze and exposure bonuses at 0.1x (low) or 0 (none).
+- `--eval-stochastic --eval-repeats 10`: every 10 iterations, 800
+  sampled games on the baseline protocol.
+
+| | Start (sampled) | Best low-bonus | Best no-bonus | Fresh seeds (best arm) |
+|---|---|---|---|---|
+| Arcane (T 0.7) | 83.0% | 86.3% (iter 100) | 86.0% (iter 90) | **86.5%** ±1.2 (low), from 83.3% |
+| Mechanical (T 1.0) | 31.5% | 47.0% (iter 100) | 49.8% (iter 100) | **49.6%** ±1.8 (none), from 31.9% |
+
+Mechanical climbed steadily and was still rising at iteration 100. It
+now wins about 90-95% on islands, plains, serpentine and siege, has
+started winning spiral (0% to 24%), and still loses every crossroads,
+fortress and gauntlet game. Arcane gains about 3 points; it is limited
+by Gauntlet (still 0%).
+
+Run four trainings at once with `OMP_NUM_THREADS=3`. Unlimited torch
+threads oversubscribed the CPU and made each iteration take about 10
+minutes instead of about 25 seconds. `--total-iters N` makes a
+`--resume` continue the original schedules and best-so-far instead of
+restarting them.
+
 #### Maze capture, Endless and Survival runs
 
 `capture_mazes.mts` plays one match and records the static map plus, at

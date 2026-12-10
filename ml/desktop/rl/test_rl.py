@@ -392,7 +392,7 @@ def test_structured_policy():
     assert not torch.equal(m.value_head.weight, critic_before)
 
     # Teacher anchor raises the teacher labels' log-prob even with zero advantages.
-    anchor = (states, heads, masks)
+    anchor = (states, heads, masks, None)
     zero_adv = dict(batch, advantages=np.zeros(B, dtype=np.float32))
     lp_before = m.evaluate(states, heads, masks)[0].sum().item()
     for _ in range(5):
@@ -400,6 +400,26 @@ def test_structured_policy():
                    torch.device('cpu'), 0.2, 2, 4, 0.0, 0.0,
                    anchor=anchor, anchor_coef=1.0)
     assert m.evaluate(states, heads, masks)[0].sum().item() > lp_before
+
+    # Soft anchor: a 50/50 teacher kind split pulls the policy toward 50/50.
+    from distill_structured import soft_loss
+    nT = env.STRUCTURED_ACTION_HEADS['buildTower']
+    nZ = env.STRUCTURED_ACTION_HEADS['buildZone']
+    q = {'kind': torch.zeros(B, len(env.ACTION_KINDS)), 'tower': torch.zeros(B, nT),
+         'zone': torch.zeros(B, nT, nZ), 'up': torch.full((B,), -1, dtype=torch.long),
+         'branch': torch.full((B,), -1, dtype=torch.long)}
+    q['kind'][:, env.ACTION_KINDS.index('build')] = 0.5
+    q['kind'][:, env.ACTION_KINDS.index('wait')] = 0.5
+    q['tower'][:, 0] = 1.0
+    q['zone'][:, 0, 0] = 1.0
+    full_mask = torch.ones_like(masks)
+    soft_anchor = (states, heads, full_mask, q)
+    sl_before = soft_loss(m, m.trunk(states)[0], full_mask, q).mean().item()
+    for _ in range(5):
+        ppo_update(m, torch.optim.Adam(m.parameters(), lr=1e-3), zero_adv,
+                   torch.device('cpu'), 0.2, 2, 4, 0.0, 0.0,
+                   anchor=soft_anchor, anchor_coef=1.0)
+    assert soft_loss(m, m.trunk(states)[0], full_mask, q).mean().item() < sl_before
     print('structured policy evaluate / export-load / PPO step / warmup / anchor: OK')
 
 

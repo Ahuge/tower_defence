@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-09
+
+### RL Training Finally Improves the Model
+
+Running RL from the sampling version of the schema-2 policy, instead of
+the near-deterministic copy, gives real gains, confirmed on fresh seeds
+over 800 games each:
+
+- **Mechanical: 32% to 50%.** It now wins about 90-95% on Islands,
+  Plains, Serpentine and Siege, and has started winning Spiral (0% to
+  24%). It was still improving when the 100-iteration run ended.
+- **Arcane: 83% to 86.5%.** Gauntlet is still lost every time.
+
+The changes that made it work: the anchor to the old policy now uses
+its full move probabilities and fades to zero, the placement and maze
+bonuses were cut to a tenth or removed so winning dominates the reward,
+and every checkpoint is scored on 800 sampled games. `train_ppo.py`
+also gained `--total-iters` for exact resumes. Capping torch threads
+made training about 20x faster when several runs share the machine.
+
 ## 2026-12-08
 
 ### RL Bots Sample Their Moves; Maze Atlas and Survival Runs
