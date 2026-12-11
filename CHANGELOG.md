@@ -2,6 +2,36 @@
 
 ## 2026-12-10
 
+### Live RL Bots No Longer Read Random Noise About Their Opponent
+
+In a VS CPU match the RL bot is told a few public facts about the human
+(lives, wave, send income, incoming sends). Training games never have an
+opponent, so those six inputs were always zero there and their weights
+never moved from random. Live, they were non-zero and fed that random
+projection into every decision the Arcane and Mechanical bots made.
+The live policy files now zero those weights, so the bots in the game
+play exactly what was trained and tested. A unit test pins it.
+
+### Why Arcane Dies at Wave 29
+
+In 72 sampled 30-wave games, 60 of the 68 losses came at exactly wave 29,
+the first "everything at once" wave (38 creeps against 19 in waves 27-28,
+four of them flying). The bot does stop spending from about wave 26 and
+dies holding ~130 gold, but forcing it to spend that gold on its best
+upgrades changed nothing (3 wins vs 4): it's only about 3 upgrades. The
+games that survive wave 29 don't have a visibly bigger board either. The
+wall is set by what it builds in waves 20-28, not a last-minute mistake.
+One thing the bot can't see: its wave input stops at 20, so waves 21-29
+all look the same to it.
+
+### Nature Gets the Newer RL Bot Pipeline (In Progress)
+
+The new Nature bot learned to copy the old one (49% vs 46% wins over 160
+games, same maps won and lost). 100 rounds of practice training left it
+flat (48% -> 50%); it already wins Islands, Plains, Serpentine and Siege
+nearly every time and can't win the other four maps. A Random-map and
+longer-match round is running next, where the old Nature bot is weakest.
+
 ### Live RL Bots Updated: Better on Random Maps
 
 The Arcane and Mechanical VS CPU bots now run a policy that also sees

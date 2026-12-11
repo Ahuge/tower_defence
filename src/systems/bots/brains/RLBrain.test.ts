@@ -14,7 +14,7 @@ import {
   RL_STATE_DIM, RL_STATE_DIM_V3, RL_STATE_DIM_V4, RL_STATE_DIM_V5, RL_STATE_DIM_V6, RL_STATE_DIM_V7, RL_STATE_DIM_V8, RL_ACTION_DIM,
   ARCANE_TOWER_IDS, RL_FACTION_TOWERS, buildSlotsForTowers,
   extractStructuredState, structuredLogProb, sampleStructuredPolicy,
-  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM, RL_STRUCTURED_STATE_DIM_V2, towerValueFeatures,
+  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM, RL_STRUCTURED_STATE_DIM_V2, RL_STRUCTURED_VERSUS_DIM, towerValueFeatures,
 } from './RLBrain';
 import { MAPS, MapId } from '../../../data/Maps';
 import {
@@ -647,6 +647,21 @@ describe('schema-2 structured policy', () => {
     });
     expect((override as any).temperature).toBe(1);
     expect((override as any).disabledKinds).toEqual([]);
+  });
+
+  it('shipped schema-2 policies ignore the (never-trained) public Versus inputs', () => {
+    // Headless training never has Versus state, so those input weights stay
+    // at their random init; export_live_policy.py zeroes them so a live VS
+    // CPU match feeds the policy exactly what it was trained and scored on.
+    const VERSUS_START = RL_STRUCTURED_STATE_DIM - RL_STRUCTURED_VERSUS_DIM;
+    for (const f of ['arcane', 'mechanical']) {
+      const raw = JSON.parse(readFileSync(`public/rl-policies/policy-${f}-s2.json`, 'utf8'));
+      for (const trunk of ['actor_in_w', 'critic_in_w']) {
+        for (const row of raw.layers[trunk] as number[][]) {
+          for (let c = VERSUS_START; c < RL_STRUCTURED_STATE_DIM; c++) expect(row[c]).toBe(0);
+        }
+      }
+    }
   });
 
   it('selling a tower claws back the shaping reward its placement earned', () => {

@@ -434,6 +434,44 @@ files now hold v2w30-best (rounded exports re-checked: 46.5% / 65.2% on
 the 400-game Random set, identical to source). `e2e/rl-s2-cpu.spec.ts`
 asserts the live CPU feeds a 569-dim state with a non-zero value block.
 
+#### Live Versus inputs are zeroed at export (2026-12-10)
+
+The structured state ends its v1 part with a 6-dim public-Versus block
+(columns 435-440). Headless training never has Versus state, so those
+input weights stay at their random init (column norms ~1.05, identical
+across factions). `export_live_policy.py` zeroes them in both trunks
+(`versusInputs: "zeroed"` in the file; `--keep-versus` opts out once a
+policy is trained with Versus state). Headless play is unchanged; live
+VS CPU play now matches it. The `send` kind is likewise never trained
+(masked outside Versus); its bias is -3, so live sends are rare.
+
+#### Late-game diagnosis (2026-12-10)
+
+`diagnose_late.mts` plays sampled matches and logs, per wave: lives,
+unspent and peak budget, towers, total levels, buildable cells,
+affordable upgrades, and the kinds chosen. `--force-spend-from W` turns
+a between-wave skip with gold into the best linear upgrade by damage per
+creep per gold (a counterfactual for "it dies hoarding").
+
+Arcane v2w30, 72 games at 30 waves (7 winnable maps, `diag/`): 60/68
+losses die at wave 29, the first all-mix wave (38 creeps vs 19). It
+stops acting from about wave 26 and dies holding ~130 gold with ~28
+affordable upgrades, but forced spending from wave 21 did not help
+(3 wins vs 4, avg wave 28.96 vs 28.90). Games that reach wave 30 do not
+have more towers or levels at waves 20-28 than games that die at 29.
+The structured state's wave input is `wave/20` clamped, so waves 21-30
+are indistinguishable; the next-wave inputs are only count and three
+flags (no health, no boss flag).
+
+#### Nature (2026-12-10)
+
+Legacy Nature, sampled T 1.0, 160 games (`eval-legacy/survey.txt`, all
+nine legacy factions): 46.2%. Soft-distilled schema-2: 49.4%, same per
+map. `.launch-nature.sh` (step 1, softrl-none recipe): 48.1% -> 49.8%,
+flat. `.launch-nature2.sh`: widened to v2, map mix with Random, a
+25-wave and a 20-wave arm (a 30-wave arm started at 7.5% 30-wave wins,
+too weak a selection signal, and was stopped).
+
 #### Maze capture, Endless and Survival runs
 
 `capture_mazes.mts` plays one match and records the static map plus, at
