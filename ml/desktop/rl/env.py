@@ -190,6 +190,10 @@ STRUCTURED_STATE_DIM = (
 # gold) for each of the MAX_TOWER_TARGETS slots, appended at the end.
 STRUCTURED_TOWER_VALUE_DIM = 4
 STRUCTURED_STATE_DIM_V2 = STRUCTURED_STATE_DIM + MAX_TOWER_TARGETS * STRUCTURED_TOWER_VALUE_DIM  # 569
+# Structured state v3 (RL_STRUCTURED_STATE_DIM_V3): v2 plus a wave-horizon
+# block (wave/40; next two waves' log total HP, flying, boss, count).
+STRUCTURED_WAVE_DIM = 9
+STRUCTURED_STATE_DIM_V3 = STRUCTURED_STATE_DIM_V2 + STRUCTURED_WAVE_DIM  # 578
 
 # Buildable towers per faction, in action order (cost order). The RL
 # policy is faction-agnostic: for tower i, actions

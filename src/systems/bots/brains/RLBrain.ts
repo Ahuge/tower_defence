@@ -269,8 +269,19 @@ export const RL_STRUCTURED_STATE_DIM =
 export const RL_STRUCTURED_TOWER_VALUE_DIM = 4;
 export const RL_STRUCTURED_STATE_DIM_V2 =
   RL_STRUCTURED_STATE_DIM + RL_MAX_TOWER_TARGETS * RL_STRUCTURED_TOWER_VALUE_DIM; // 569
-export type RLStructuredStateVersion = 1 | 2;
+/** Structured state v3: v2 plus a wave-horizon block, so long matches are
+ *  visible past wave 20 (v1's wave input is wave/20, clamped):
+ *    wave/40
+ *    for each of the next two upcoming waves (zeros when there is none,
+ *    which also marks the end of the match):
+ *      log1p(sum of count x hpScale) / 12, flying count / 10, boss 0/1,
+ *      creep count / 60
+ *  Appended at the end so v2 policies widen with zero input weights. */
+export const RL_STRUCTURED_WAVE_DIM = 9;
+export const RL_STRUCTURED_STATE_DIM_V3 = RL_STRUCTURED_STATE_DIM_V2 + RL_STRUCTURED_WAVE_DIM; // 578
+export type RLStructuredStateVersion = 1 | 2 | 3;
 export function structuredStateDim(version: RLStructuredStateVersion): number {
+  if (version === 3) return RL_STRUCTURED_STATE_DIM_V3;
   return version === 2 ? RL_STRUCTURED_STATE_DIM_V2 : RL_STRUCTURED_STATE_DIM;
 }
 /** Legacy 9-action space: actions 0-6 build, 7 save, 8 upgrade. */
@@ -1687,7 +1698,7 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       throw new Error(`RLBrain: schema-2 policy ${source} must declare base_state_version 8`);
     }
     const ssv = raw.structured_state_version ?? 1;
-    if (ssv !== 1 && ssv !== 2) {
+    if (ssv !== 1 && ssv !== 2 && ssv !== 3) {
       throw new Error(`RLBrain: schema-2 policy ${source} has unknown structured_state_version ${String(ssv)}`);
     }
     const stateDim = structuredStateDim(ssv);
@@ -2158,7 +2169,7 @@ export function extractStructuredState(
       clamp01(((ctx.wave ?? 0) - v.opponentWave + 20) / 40),
     );
   }
-  if (stateVersion === 2) {
+  if (stateVersion >= 2) {
     for (let i = 0; i < RL_MAX_TOWER_TARGETS; i++) {
       const t = towers[i];
       if (!t) { state.push(0, 0, 0, 0); continue; }
@@ -2169,6 +2180,20 @@ export function extractStructuredState(
         clamp01(Math.log1p(v2.upgGain) / 10),
         clamp01(Math.log1p(v2.upgCost > 0 ? 100 * v2.upgGain / v2.upgCost : 0) / 10),
       );
+    }
+  }
+  if (stateVersion === 3) {
+    state.push(clamp01((ctx.wave ?? 0) / 40));
+    for (let k = 0; k < 2; k++) {
+      const wd = ctx.upcomingWaves?.[k];
+      if (!wd) { state.push(0, 0, 0, 0); continue; }
+      let hp = 0, flying = 0, count = 0;
+      for (const g of wd.groups) {
+        hp += g.count * g.hpScale;
+        count += g.count;
+        if (g.creepType.includes('fly')) flying += g.count;
+      }
+      state.push(clamp01(Math.log1p(hp) / 12), clamp01(flying / 10), wd.isBoss ? 1 : 0, clamp01(count / 60));
     }
   }
   return state;

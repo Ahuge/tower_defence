@@ -14,7 +14,7 @@ import {
   RL_STATE_DIM, RL_STATE_DIM_V3, RL_STATE_DIM_V4, RL_STATE_DIM_V5, RL_STATE_DIM_V6, RL_STATE_DIM_V7, RL_STATE_DIM_V8, RL_ACTION_DIM,
   ARCANE_TOWER_IDS, RL_FACTION_TOWERS, buildSlotsForTowers,
   extractStructuredState, structuredLogProb, sampleStructuredPolicy,
-  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM, RL_STRUCTURED_STATE_DIM_V2, RL_STRUCTURED_VERSUS_DIM, towerValueFeatures,
+  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM, RL_STRUCTURED_STATE_DIM_V2, RL_STRUCTURED_STATE_DIM_V3, RL_STRUCTURED_VERSUS_DIM, towerValueFeatures,
 } from './RLBrain';
 import { MAPS, MapId } from '../../../data/Maps';
 import {
@@ -599,6 +599,32 @@ describe('schema-2 structured policy', () => {
       { ...c.placedTowers[0], col: 7, row: 11 },
     );
     expect(far.cells).toBeLessThan(towerValueFeatures(c, c.placedTowers[0]).cells);
+  });
+
+  it('state v3 appends a wave-horizon block after the v2 state', () => {
+    const wave = (n: number, groups: { creepType: string; count: number; hpScale: number }[], isBoss = false) =>
+      ({ wave: n, groups: groups.map(g => ({ ...g, speedScale: 1 })), spawnInterval: 300, isBoss });
+    const c: BotContext = {
+      ...ctx(), wave: 28,
+      upcomingWaves: [
+        wave(29, [{ creepType: 'armored', count: 30, hpScale: 600 }, { creepType: 'flying', count: 4, hpScale: 600 }]),
+        wave(30, [{ creepType: 'boss', count: 1, hpScale: 620 }], true),
+      ] as any,
+    };
+    const v2 = extractStructuredState(c, ARCANE_TOWER_IDS, 2);
+    const v3 = extractStructuredState(c, ARCANE_TOWER_IDS, 3);
+    expect(v3).toHaveLength(RL_STRUCTURED_STATE_DIM_V3);
+    expect(v3.slice(0, RL_STRUCTURED_STATE_DIM_V2)).toEqual(v2);
+    const b = v3.slice(RL_STRUCTURED_STATE_DIM_V2);
+    expect(b[0]).toBeCloseTo(28 / 40, 6);
+    expect(b[1]).toBeCloseTo(Math.log1p(34 * 600) / 12, 6);
+    expect(b[2]).toBeCloseTo(0.4, 6);
+    expect(b[3]).toBe(0);
+    expect(b[4]).toBeCloseTo(34 / 60, 6);
+    expect(b[7]).toBe(1); // next-but-one is the boss
+    // Last wave: nothing upcoming, the horizon block is zero past wave/40.
+    const end = extractStructuredState({ ...c, wave: 30, upcomingWaves: [] }, ARCANE_TOWER_IDS, 3);
+    expect(end.slice(RL_STRUCTURED_STATE_DIM_V2 + 1).every(v => v === 0)).toBe(true);
   });
 
   it('a v1 policy widened to state v2 plays identically', () => {
