@@ -24,13 +24,23 @@ wall is set by what it builds in waves 20-28, not a last-minute mistake.
 One thing the bot can't see: its wave input stops at 20, so waves 21-29
 all look the same to it.
 
-### Nature Gets the Newer RL Bot Pipeline (In Progress)
+### Nature Tried on the Newer RL Bot Pipeline: No Gain, Not Shipped
 
-The new Nature bot learned to copy the old one (49% vs 46% wins over 160
-games, same maps won and lost). 100 rounds of practice training left it
-flat (48% -> 50%); it already wins Islands, Plains, Serpentine and Siege
-nearly every time and can't win the other four maps. A Random-map and
-longer-match round is running next, where the old Nature bot is weakest.
+The new Nature bot learned to copy the old one, but three rounds of
+training (300 rounds of games) didn't make it any better. On held-out
+games the best version wins 49.9% on standard maps and 8.8% on Random
+maps; the old bot wins 48.2% and 8.0%. It wins Islands, Plains,
+Serpentine and Siege nearly every time and never wins the other four,
+and on Random maps it usually dies by wave 8. Mechanical, which started
+in a similar place, went from 6% to 38% on Random maps over the same
+recipe; Nature didn't move. The live Nature bot stays as it was.
+
+### Late-Game Arcane Run: No Gain, Not Shipped
+
+Giving Arcane the real wave number past 20 and a look at the next two
+waves (total health, flyers, boss) and training 100 more 30-wave rounds
+left it where it was: 2-4% 30-wave wins throughout, against 3.7% at the
+start. Seeing wave 29 coming isn't enough to beat it.
 
 ### Live RL Bots Updated: Better on Random Maps
 

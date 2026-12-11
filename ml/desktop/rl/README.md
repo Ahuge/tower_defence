@@ -472,6 +472,28 @@ flat. `.launch-nature2.sh`: widened to v2, map mix with Random, a
 25-wave and a 20-wave arm (a 30-wave arm started at 7.5% 30-wave wins,
 too weak a selection signal, and was stopped).
 
+Held out (`eval-mix/resultsnature.txt`; 800 standard games at 20 waves,
+400 Random-map games):
+
+| | Standard, 20 waves | Random maps |
+|---|---|---|
+| Legacy (live) | 48.2% | 8.0% (`eval-legacy/nature-random.txt`) |
+| Schema-2 step 1 (softrl-none) | 49.6% | 7.8% |
+| v2w20 | 49.9% | 8.8% (avg wave 8.2) |
+
+The v2w25 arm was flat too (selection 40.6% -> 41.1%). Nothing beats
+the legacy policy, so nothing shipped. Nature wins Islands, Plains,
+Serpentine and Siege ~100% and the other four maps 0%, and dies by about
+wave 8 on Random maps; unlike Mechanical (Random 6% -> 38% on the same
+recipe) PPO finds no gradient there.
+
+#### Late game with state v3 (2026-12-10)
+
+`.launch-v3.sh`: Arcane v2w30-best widened to v3, 100 iterations of the
+30-wave recipe. Selection (1,000 games at 30 waves) stayed at 2.3-4.2%
+against 3.7% at the start, avg wave 25.2-25.4 against 25.5. No gain;
+not evaluated further or shipped.
+
 #### Maze capture, Endless and Survival runs
 
 `capture_mazes.mts` plays one match and records the static map plus, at
