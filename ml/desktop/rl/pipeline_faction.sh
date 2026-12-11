@@ -3,7 +3,12 @@
 #   1. soft distillation data from the legacy teacher (gen_sbc.sh)
 #   2. soft distillation -> policy-s2-<f>-soft.json
 #   3. step 1: PPO from the soft policy, soft teacher anchor faded 1 -> 0,
-#      no shaping bonuses (softrl-none, the recipe that worked for Mechanical)
+#      no shaping bonuses (softrl-none, the recipe that worked for Mechanical);
+#      60 iterations. Checkpoint selection every 20 iterations on 400 sampled
+#      games (step 2: 400 standard + 100 Random). The first three factions
+#      (void, cypherpunk, psionic) ran 100 iterations with selection every 10
+#      on 800 (+200 Random); with three factions sharing the CPU those evals
+#      dominated wall time.
 #   4. step 2: widened to state v2, 25-wave matches on a map mix (maps the
 #      legacy bot loses at 2x, Random at ~25%), late-wave reward 0.3
 #   5. held-out evals of legacy, step 1 and step 2: standard maps at 20
@@ -40,12 +45,12 @@ if [ ! -f $RL/policy-s2-$F-softrl-none-best.json ]; then
   say "step 1 (softrl-none)"
   env OMP_NUM_THREADS=3 MKL_NUM_THREADS=3 \
     RL_REWARD_BUILD_COEF=0 RL_REWARD_MAZE_COEF=0 RL_REWARD_EXPOSURE_COEF=0 \
-    python3 $RL/train_ppo.py --structured --faction $F --total-iters 100 \
+    python3 $RL/train_ppo.py --structured --faction $F --total-iters 60 \
     --init-policy $RL/policy-s2-$F-soft.json --map all \
-    --iters 100 --episodes-per-iter 64 --workers $W \
+    --iters 60 --episodes-per-iter 64 --workers $W \
     --lr 1e-4 --lr-final 3e-5 --entropy-coef 0.003 --entropy-final 0.002 --target-kl 0.01 \
-    --critic-warmup 8 --eval-every 10 --eval-protocol --eval-episodes 80 \
-    --eval-stochastic --eval-temperature $T --eval-repeats 10 \
+    --critic-warmup 8 --eval-every 20 --eval-protocol --eval-episodes 80 \
+    --eval-stochastic --eval-temperature $T --eval-repeats 5 \
     --anchor-data "$RL/sbc-soft/$F/*.jsonl" --anchor-soft --anchor-coef 1.0 --anchor-final 0.0 \
     --policy-out $RL/policy-s2-$F-softrl-none.json \
     --ckpt-dir $RL/ckpt-s2-$F-softrl-none --traj-dir $RL/traj-s2-$F-softrl-none \
@@ -74,9 +79,9 @@ PY
     --init-policy $RL/policy-s2-$F-softrl-v2init.json --map $MAPS --map-sample \
     --iters 100 --episodes-per-iter 96 --workers $W \
     --lr 6e-5 --lr-final 2e-5 --entropy-coef 0.002 --entropy-final 0.002 --target-kl 0.01 \
-    --critic-warmup 8 --eval-every 10 --eval-protocol --eval-episodes 80 \
-    --eval-stochastic --eval-temperature $T --eval-repeats 10 --eval-waves 25 \
-    --eval-random-episodes 200 \
+    --critic-warmup 8 --eval-every 20 --eval-protocol --eval-episodes 80 \
+    --eval-stochastic --eval-temperature $T --eval-repeats 5 --eval-waves 25 \
+    --eval-random-episodes 100 \
     --policy-out $RL/policy-s2-$F-v2w25.json \
     --ckpt-dir $RL/ckpt-s2-$F-v2w25 --traj-dir $RL/traj-s2-$F-v2w25 \
     >> $RL/train-s2-$F-v2w25.log 2>&1 < /dev/null || { say "step 2 failed"; exit 1; }
