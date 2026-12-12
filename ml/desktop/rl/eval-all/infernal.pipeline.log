@@ -24,3 +24,4 @@ teacher wins 31/48
 ml/desktop/rl/policy-s2-infernal-softrl-v2init.json: state_dim 569 (v2)
 2026-12-11 14:25:47 [infernal] step 2 (v2w25) maps=crossroads,crossroads,fortress,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,random,random,random,random 
 2026-12-11 16:51:04 [infernal] held-out evals
+2026-12-11 17:20:39 [infernal] done

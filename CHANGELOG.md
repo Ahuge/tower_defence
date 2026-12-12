@@ -2,7 +2,7 @@
 
 ## 2026-12-11
 
-### Harmonic's VS CPU Bot Upgraded; All-Faction Training Under Way
+### Harmonic and Infernal VS CPU Bots Upgraded; All-Faction Training Under Way
 
 Every remaining faction is going through the newer RL bot pipeline (copy
 the old bot, a training round on standard maps, then a round of 25-wave
@@ -16,6 +16,16 @@ Harmonic is the first to clear the bar, and by a lot:
 | Old bot | 61.8% | 0% | 15.8% |
 | New bot (now live) | 62.5% | 58.0% | 61.8% |
 
+Infernal is the second:
+
+| Infernal | 20 waves | 30 waves | Random maps |
+|---|---|---|---|
+| Old bot | 60.4% | 23.5% | 27.0% |
+| New bot (now live) | 87.5% | 48.5% | 67.5% |
+
+It now wins Crossroads and Fortress every time at 20 waves (the old bot
+won 5% and 1%).
+
 Results so far for the others:
 - **Cypherpunk:** 20-wave wins 80.9% -> 95.1%, and it wins Gauntlet 79%
   of the time (no bot had won there), but Random maps fell 36.8% -> 26.0%.
@@ -25,7 +35,7 @@ Results so far for the others:
 - **Psionic:** a small edge (20 waves 74.1% -> 76.8%, Random 10.8% ->
   13.8%), within noise. Not shipped.
 - **Celestial:** no better at 20 waves and worse on Random maps. Not shipped.
-- Infernal, Aliens and Military are still running.
+- Aliens and Military are still running.
 
 ## 2026-12-10
 

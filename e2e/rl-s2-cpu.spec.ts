@@ -6,7 +6,7 @@
  */
 import { test, expect } from './fixtures';
 
-for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mechanical'], ['harmonic', 'RL Harmonic']] as const) {
+for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mechanical'], ['harmonic', 'RL Harmonic'], ['infernal', 'RL Infernal']] as const) {
   test(`VS CPU ${label} plays the schema-2 policy`, async ({ page, gotoFresh }) => {
     test.setTimeout(120_000);
     const errors: string[] = [];

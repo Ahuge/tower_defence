@@ -680,7 +680,7 @@ describe('schema-2 structured policy', () => {
     // at their random init; export_live_policy.py zeroes them so a live VS
     // CPU match feeds the policy exactly what it was trained and scored on.
     const VERSUS_START = RL_STRUCTURED_STATE_DIM - RL_STRUCTURED_VERSUS_DIM;
-    for (const f of ['arcane', 'mechanical', 'harmonic']) {
+    for (const f of ['arcane', 'mechanical', 'harmonic', 'infernal']) {
       const raw = JSON.parse(readFileSync(`public/rl-policies/policy-${f}-s2.json`, 'utf8'));
       for (const trunk of ['actor_in_w', 'critic_in_w']) {
         for (const row of raw.layers[trunk] as number[][]) {
