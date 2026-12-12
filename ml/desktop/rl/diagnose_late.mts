@@ -52,6 +52,7 @@ interface WaveRec {
   towers: number; levels: number; candidates: number;
   affordableUpgrades: number; cheapestUpgrade: number;
   kinds: Record<string, number>;
+  byType: Record<string, [number, number]>;  // towerId -> [count, total levels]
 }
 
 for (let i = 0; i < SEEDS.length; i++) {
@@ -77,7 +78,12 @@ for (let i = 0; i < SEEDS.length; i++) {
         affordableUpgrades: ups.filter((c: number) => c <= ctx.budget).length,
         cheapestUpgrade: ups.length ? Math.min(...ups) : 0,
         kinds: {},
+        byType: {},
       };
+      for (const t of ctx.placedTowers) {
+        const e = cur.byType[t.towerId] ?? (cur.byType[t.towerId] = [0, 0]);
+        e[0] += 1; e[1] += t.level;
+      }
       waves.push(cur);
     }
     cur.peakBudget = Math.max(cur.peakBudget, ctx.budget);
