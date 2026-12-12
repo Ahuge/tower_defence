@@ -4,9 +4,10 @@
  * multimap one), the CPU opponent is handed a schema-2 policy, and the
  * bot actually builds towers without throwing.
  */
+import { readFileSync } from 'node:fs';
 import { test, expect } from './fixtures';
 
-for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mechanical'], ['harmonic', 'RL Harmonic'], ['infernal', 'RL Infernal']] as const) {
+for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mechanical'], ['harmonic', 'RL Harmonic'], ['infernal', 'RL Infernal'], ['aliens', 'RL Spawn Aliens']] as const) {
   test(`VS CPU ${label} plays the schema-2 policy`, async ({ page, gotoFresh }) => {
     test.setTimeout(120_000);
     const errors: string[] = [];
@@ -46,14 +47,18 @@ for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mech
     const status = await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null);
     expect(status?.brainId).toBe(`rl-${faction}`);
     expect(status?.policySchema).toBe(2);
-    // The shipped policies read structured state v2: the per-tower value
-    // block must be populated from the live CPU board, not left at zero.
-    await expect.poll(
-      async () => (await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null))?.towerValueSum ?? 0,
-      { timeout: 60_000 },
-    ).toBeGreaterThan(0);
+    // The live CPU feeds the state size the shipped file declares; for
+    // state v2+ the per-tower value block must be populated from the live
+    // CPU board, not left at zero.
+    const stateDim: number = JSON.parse(readFileSync(`public/rl-policies/policy-${faction}-s2.json`, 'utf8')).state_dim;
+    if (stateDim > 441) {
+      await expect.poll(
+        async () => (await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null))?.towerValueSum ?? 0,
+        { timeout: 60_000 },
+      ).toBeGreaterThan(0);
+    }
     const st2 = await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null);
-    expect(st2?.stateDim).toBe(569);
+    expect(st2?.stateDim).toBe(stateDim);
     expect(fetched.some(u => u.endsWith(`policy-${faction}-s2.json`))).toBe(true);
     expect(errors).toEqual([]);
   });

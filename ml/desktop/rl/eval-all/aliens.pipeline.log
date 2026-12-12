@@ -23,3 +23,5 @@ teacher wins 22/48
 2026-12-11 15:28:01 [aliens] step 1 (softrl-none) 
 ml/desktop/rl/policy-s2-aliens-softrl-v2init.json: state_dim 569 (v2)
 2026-12-11 16:04:04 [aliens] step 2 (v2w25) maps=crossroads,crossroads,fortress,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,spiral,random,random,random,random 
+2026-12-11 17:34:04 [aliens] held-out evals
+2026-12-11 17:47:57 [aliens] done
