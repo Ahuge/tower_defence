@@ -27,3 +27,6 @@ ml/desktop/rl/policy-s2-void-softrl-v2init.json: state_dim 569 (v2)
 2026-12-11 09:44:25 [void] step 2 (v2w25) maps=crossroads,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,random,random,random --resume ml/desktop/rl/ckpt-s2-void-v2w25/ppo-void-iter40.pt
 2026-12-11 12:29:47 [void] held-out evals
 2026-12-11 13:16:58 [void] done
+2026-12-11 17:48:57 [void] step 3 (v2w30) 
+2026-12-11 20:28:17 [void] step 3 held-out evals
+2026-12-11 20:37:31 [void] step 3 done

@@ -7,3 +7,6 @@ void-step1-random 108 / 400 27.0 +- 2.2 wave 14.1 {'random': '108/400'}
 void-step2-std20 681 / 800 85.1 +- 1.3 wave 18.5 {'crossroads': '96/100', 'fortress': '94/100', 'gauntlet': '0/100', 'islands': '99/100', 'plains': '100/100', 'serpentine': '96/100', 'siege': '100/100', 'spiral': '96/100'}
 void-step2-std30 205 / 400 51.2 +- 2.5 wave 26.8 {'crossroads': '33/50', 'fortress': '16/50', 'gauntlet': '0/50', 'islands': '32/50', 'plains': '38/50', 'serpentine': '14/50', 'siege': '36/50', 'spiral': '36/50'}
 void-step2-random 254 / 400 63.5 +- 2.4 wave 16.9 {'random': '254/400'}
+void-step3-std20 698 / 800 87.2 +- 1.2 wave 18.5 {'crossroads': '100/100', 'fortress': '100/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '100/100', 'spiral': '98/100'}
+void-step3-std30 264 / 400 66.0 +- 2.4 wave 27.0 {'crossroads': '29/50', 'fortress': '17/50', 'gauntlet': '0/50', 'islands': '49/50', 'plains': '48/50', 'serpentine': '47/50', 'siege': '50/50', 'spiral': '24/50'}
+void-step3-random 259 / 400 64.8 +- 2.4 wave 17.1 {'random': '259/400'}

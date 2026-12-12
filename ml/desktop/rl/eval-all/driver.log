@@ -1,0 +1,39 @@
+2026-12-11 09:44:25 [void] step 2 (v2w25) maps=crossroads,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,random,random,random --resume ml/desktop/rl/ckpt-s2-void-v2w25/ppo-void-iter40.pt
+2026-12-11 09:44:25 [cypherpunk] step 2 (v2w25) maps=crossroads,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,random,random,random --resume ml/desktop/rl/ckpt-s2-cypherpunk-v2w25/ppo-cypherpunk-iter45.pt
+2026-12-11 09:44:25 [psionic] step 2 (v2w25) maps=crossroads,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,random,random,random --resume ml/desktop/rl/ckpt-s2-psionic-v2w25/ppo-psionic-iter55.pt
+2026-12-11 11:14:42 [psionic] held-out evals
+2026-12-11 11:56:58 [psionic] done
+2026-12-11 11:56:58 [celestial] generating soft distillation data
+2026-12-11 12:04:52 [celestial] distilling
+2026-12-11 12:09:28 [celestial] step 1 (softrl-none) 
+2026-12-11 12:29:47 [void] held-out evals
+2026-12-11 12:35:40 [cypherpunk] held-out evals
+2026-12-11 12:58:13 [celestial] step 2 (v2w25) maps=crossroads,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,spiral,random,random,random 
+2026-12-11 13:16:58 [void] done
+2026-12-11 13:16:58 [infernal] generating soft distillation data
+2026-12-11 13:29:16 [cypherpunk] done
+2026-12-11 13:29:16 [harmonic] generating soft distillation data
+2026-12-11 13:32:02 [infernal] distilling
+2026-12-11 13:32:45 [harmonic] distilling
+2026-12-11 13:34:31 [harmonic] step 1 (softrl-none) 
+2026-12-11 13:37:14 [infernal] step 1 (softrl-none) 
+2026-12-11 14:06:56 [harmonic] step 2 (v2w25) maps=crossroads,fortress,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,spiral,random,random,random,random 
+2026-12-11 14:25:47 [infernal] step 2 (v2w25) maps=crossroads,crossroads,fortress,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,random,random,random,random 
+2026-12-11 14:51:15 [celestial] held-out evals
+2026-12-11 15:18:52 [celestial] done
+2026-12-11 15:18:52 [aliens] generating soft distillation data
+2026-12-11 15:21:08 [harmonic] held-out evals
+2026-12-11 15:23:48 [aliens] distilling
+2026-12-11 15:28:01 [aliens] step 1 (softrl-none) 
+2026-12-11 15:44:27 [harmonic] done
+2026-12-11 15:44:27 [military] generating soft distillation data
+2026-12-11 15:46:49 [military] distilling
+2026-12-11 15:48:50 [military] step 1 (softrl-none) 
+2026-12-11 16:04:04 [aliens] step 2 (v2w25) maps=crossroads,crossroads,fortress,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,spiral,random,random,random,random 
+2026-12-11 16:11:21 [military] step 2 (v2w25) maps=crossroads,crossroads,fortress,fortress,gauntlet,gauntlet,islands,islands,plains,plains,serpentine,siege,siege,spiral,spiral,random,random,random,random,random 
+2026-12-11 16:51:04 [infernal] held-out evals
+2026-12-11 16:51:17 [military] held-out evals
+2026-12-11 17:07:32 [military] done
+2026-12-11 17:20:39 [infernal] done
+2026-12-11 17:34:04 [aliens] held-out evals
+2026-12-11 17:47:57 [aliens] done

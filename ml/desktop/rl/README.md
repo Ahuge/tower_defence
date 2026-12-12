@@ -494,6 +494,33 @@ recipe) PPO finds no gradient there.
 against 3.7% at the start, avg wave 25.2-25.4 against 25.5. No gain;
 not evaluated further or shipped.
 
+#### All factions (2026-12-11)
+
+`pipeline_faction.sh <f>` runs the whole schema-2 recipe from a legacy
+policy (soft distillation, step-1 PPO, v2 25-wave map mix, held-out
+evals of legacy/step1/step2); `.launch-all.sh` ran the eight remaining
+factions three at a time. `pipeline_step3.sh` adds a 30-wave round from
+the step-2 best. Stages resume from checkpoints after a sleep/reboot.
+Held out (`eval-all/<f>.txt`; 800 games at 20 waves, 400 at 30, 400
+Random), sampled at T 1.0:
+
+| Faction | Legacy 20w / 30w / Random | Shipped policy | Shipped 20w / 30w / Random |
+|---|---|---|---|
+| Harmonic | 61.8 / 0.0 / 15.8 | step 2 (v2w25) | 62.5 / 58.0 / 61.8 |
+| Infernal | 60.4 / 23.5 / 27.0 | step 2 | 87.5 / 48.5 / 67.5 |
+| Aliens | 40.5 / 0.0 / 3.5 | step 1 (state v1) | 47.8 / 0.0 / 6.2 |
+| Military | 16.4 / 2.0 / 0.0 | step 2 | 24.6 / 24.0 / 0.5 |
+| Cypherpunk | 80.9 / 1.8 / 36.8 | step 3 (v2w30) | 86.1 / 0.8 / 49.5 |
+| Void | 84.1 / 81.5 / 25.5 | not shipped (step 3: 87.2 / 66.0 / 64.8) | |
+| Psionic | 74.1 / 1.0 / 10.8 | not shipped (step 1: 76.8 / 1.2 / 13.8) | |
+| Celestial | 74.9 / 0.2 / 32.2 | not shipped (step 2 Random 17.8) | |
+
+Notes: Cypherpunk's step 2 reached 95.1% at 20 waves and won Gauntlet
+79/100 (a first) but fell on Random maps; step 3 traded that back.
+Psionic's step 2 collapsed during training (25-wave selection 18% ->
+1-4%), so its best stayed the start. Rounded exports were re-checked
+against the source on one held-out set each (identical counts).
+
 #### Maze capture, Endless and Survival runs
 
 `capture_mazes.mts` plays one match and records the static map plus, at
