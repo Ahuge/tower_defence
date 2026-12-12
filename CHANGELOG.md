@@ -2,7 +2,7 @@
 
 ## 2026-12-11
 
-### Harmonic, Infernal, Aliens, Military and Cypherpunk VS CPU Bots Upgraded
+### Harmonic, Infernal, Aliens, Military, Cypherpunk and Void VS CPU Bots Upgraded
 
 Every remaining faction is going through the newer RL bot pipeline (copy
 the old bot, a training round on standard maps, then a round of 25-wave
@@ -40,9 +40,10 @@ Results so far for the others:
   both). The 25-wave version had reached 95% at 20 waves and won Gauntlet
   79% of the time, but lost ground on Random maps; the 30-wave round
   traded some of that back for Random-map strength.
-- **Void:** after the extra 30-wave round, 20 waves 84.1% -> 87.2% and
-  Random maps 25.5% -> 64.8%, but 30-wave wins 81.5% -> 66.0%. Not
-  shipped: 30 waves is the default match length. Your call.
+- **Void** (now live, after an extra 30-wave round, by your call): 20
+  waves 84.1% -> 87.2% and Random maps 25.5% -> 64.8%, but 30-wave wins
+  on the standard maps drop 81.5% -> 66.0% (Fortress and Spiral fall
+  most). Fixing that 30-wave drop is the next piece of work.
 - **Psionic:** a small edge (20 waves 74.1% -> 76.8%, Random 10.8% ->
   13.8%), within noise. Not shipped.
 - **Celestial:** no better at 20 waves and worse on Random maps. Not shipped.
