@@ -2,7 +2,7 @@
 
 ## 2026-12-11
 
-### Harmonic, Infernal and Aliens VS CPU Bots Upgraded; All-Faction Training Under Way
+### Harmonic, Infernal, Aliens and Military VS CPU Bots Upgraded
 
 Every remaining faction is going through the newer RL bot pipeline (copy
 the old bot, a training round on standard maps, then a round of 25-wave
@@ -30,6 +30,10 @@ Aliens is the third, a smaller step: 20-wave wins 40.5% -> 47.8% and
 Random maps 3.5% -> 6.2% (neither bot wins 30-wave games). Its second
 round added nothing, so the first-round version ships.
 
+Military is the fourth: 20-wave wins 16.4% -> 24.6% and 30-wave wins
+2.0% -> 24.0%. It still can't win Random maps (0% -> 0.5%) and is the
+weakest faction overall.
+
 Results so far for the others:
 - **Cypherpunk:** 20-wave wins 80.9% -> 95.1%, and it wins Gauntlet 79%
   of the time (no bot had won there), but Random maps fell 36.8% -> 26.0%.
@@ -39,7 +43,7 @@ Results so far for the others:
 - **Psionic:** a small edge (20 waves 74.1% -> 76.8%, Random 10.8% ->
   13.8%), within noise. Not shipped.
 - **Celestial:** no better at 20 waves and worse on Random maps. Not shipped.
-- Military is still running.
+- **Nature** (tried earlier) tied its old bot. Not shipped.
 
 ## 2026-12-10
 
