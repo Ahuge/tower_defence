@@ -1,0 +1,9 @@
+celestial-legacy-std20 599 / 800 74.9 +- 1.5 wave 18.3 {'crossroads': '100/100', 'fortress': '99/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '100/100', 'spiral': '0/100'}
+celestial-legacy-std30 1 / 400 0.2 +- 0.2 wave 23.4 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '1/50', 'siege': '0/50', 'spiral': '0/50'}
+celestial-legacy-random 129 / 400 32.2 +- 2.3 wave 15.4 {'random': '129/400'}
+celestial-step1-std20 596 / 800 74.5 +- 1.5 wave 18.3 {'crossroads': '100/100', 'fortress': '100/100', 'gauntlet': '0/100', 'islands': '98/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '98/100', 'spiral': '0/100'}
+celestial-step1-std30 0 / 400 0.0 +- 0.0 wave 23.3 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '0/50', 'siege': '0/50', 'spiral': '0/50'}
+celestial-step1-random 98 / 400 24.5 +- 2.2 wave 14.8 {'random': '98/400'}
+celestial-step2-std20 599 / 800 74.9 +- 1.5 wave 18.0 {'crossroads': '100/100', 'fortress': '99/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '100/100', 'spiral': '0/100'}
+celestial-step2-std30 0 / 400 0.0 +- 0.0 wave 24.0 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '0/50', 'siege': '0/50', 'spiral': '0/50'}
+celestial-step2-random 71 / 400 17.8 +- 1.9 wave 14.1 {'random': '71/400'}

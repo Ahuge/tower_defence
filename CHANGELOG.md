@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-11
+
+### Harmonic's VS CPU Bot Upgraded; All-Faction Training Under Way
+
+Every remaining faction is going through the newer RL bot pipeline (copy
+the old bot, a training round on standard maps, then a round of 25-wave
+games mixed with Random maps and the maps it loses), tested on held-out
+games against its old bot. A faction only goes live if it's better.
+
+Harmonic is the first to clear the bar, and by a lot:
+
+| Harmonic | 20 waves | 30 waves | Random maps |
+|---|---|---|---|
+| Old bot | 61.8% | 0% | 15.8% |
+| New bot (now live) | 62.5% | 58.0% | 61.8% |
+
+Results so far for the others:
+- **Cypherpunk:** 20-wave wins 80.9% -> 95.1%, and it wins Gauntlet 79%
+  of the time (no bot had won there), but Random maps fell 36.8% -> 26.0%.
+  Not shipped yet; a 30-wave round is queued.
+- **Void:** Random maps 25.5% -> 63.5%, but 30-wave wins fell 81.5% ->
+  51.2%. Not shipped yet; a 30-wave round is queued.
+- **Psionic:** a small edge (20 waves 74.1% -> 76.8%, Random 10.8% ->
+  13.8%), within noise. Not shipped.
+- **Celestial:** no better at 20 waves and worse on Random maps. Not shipped.
+- Infernal, Aliens and Military are still running.
+
 ## 2026-12-10
 
 ### Live RL Bots No Longer Read Random Noise About Their Opponent
