@@ -320,6 +320,7 @@ async function main(): Promise<void> {
         JSON.stringify({
           episode: ep,
           step: s.step,
+          ...(s.wave !== undefined ? { wave: s.wave } : {}),
           state: s.state.map(round6),
           action: s.action,
           logprob: round6(s.logprob),

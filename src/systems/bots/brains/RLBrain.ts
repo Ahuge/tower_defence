@@ -525,6 +525,9 @@ export function zoneOfCell(
 export interface TrajectoryStep {
   /** Index within the episode, 0-based. */
   step: number;
+  /** Game wave at decision time. Lets the trainer discount per wave
+   *  instead of per decision (decisions per wave vary a lot). */
+  wave?: number;
   /** State vector. Legacy 17+; schema-2 uses RL_STRUCTURED_STATE_DIM. */
   state: number[];
   /** Legacy flat action id. Schema-2 records 0 and uses structuredHeads. */
@@ -970,6 +973,7 @@ export class RLBrain implements BotBrain {
     if (this.recordTrajectory) {
       const step: TrajectoryStep = {
         step: this.trajectory.length,
+        wave: ctx.wave ?? 0,
         state,
         action: executedAction,
         logprob: executedLogprob,
@@ -1116,6 +1120,7 @@ export class RLBrain implements BotBrain {
     if (this.recordTrajectory) {
       const step: TrajectoryStep = {
         step: this.trajectory.length,
+        wave: ctx.wave ?? 0,
         state,
         action: 0,
         logprob: sample.logprob,

@@ -453,6 +453,14 @@ def main():
                    help='target KL for early-stopping PPO epochs (0 to disable)')
     p.add_argument('--gamma', type=float, default=0.99)
     p.add_argument('--gae-lambda', type=float, default=0.95)
+    p.add_argument('--wave-gamma', type=float, default=None,
+                   help='discount per game wave instead of per decision '
+                        '(needs trajectories with a wave field)')
+    p.add_argument('--wave-lambda', type=float, default=None,
+                   help='GAE lambda per wave (default: --gae-lambda)')
+    p.add_argument('--eval-guard-frac', type=float, default=None,
+                   help='a checkpoint can only become best if its standard-map '
+                        'wins are at least this fraction of the start policy\'s')
     p.add_argument('--ppo-epochs', type=int, default=4)
     p.add_argument('--minibatch', type=int, default=64)
     p.add_argument('--entropy-coef', type=float, default=0.01)
@@ -596,6 +604,7 @@ def main():
             temperature=args.eval_temperature,
             repeats=args.eval_repeats if args.eval_stochastic else 1,
             waves=args.eval_waves)
+        full['std_wins'] = full['wins']
         if args.eval_random_episodes <= 0:
             return full
         # Procedural-map slice, one map per seed, on a seed set disjoint from
@@ -615,7 +624,12 @@ def main():
         for k in ('avg_wave', 'mean_reward'):
             merged[k] = (full[k] * full['episodes'] + rnd[k] * rnd['episodes']) / tot
         merged['per_map'] = dict(full['per_map'], **rnd['per_map'])
+        merged['std_wins'] = full['wins']
         return merged
+
+    # --eval-guard-frac: standard-map wins of the start policy, the floor a
+    # new best must stay above (Random-map gains can't buy back losses there).
+    guard_std = None
 
     best_eval_key = (-1, -1.0, float('-inf'))  # (wins, avg_wave, mean_reward)
     if args.resume and best_policy_out.exists():
@@ -624,6 +638,8 @@ def main():
         for h in history:
             ev = h.get('eval')
             if ev:
+                if guard_std is None and 'std_wins' in ev:
+                    guard_std = ev['std_wins']
                 best_eval_key = max(best_eval_key, (ev['wins'], round(ev['avg_wave'], 2),
                                                     round(ev.get('mean_reward', 0.0), 3)))
         logger.info('Resumed best eval key %s (%s)', best_eval_key, best_policy_out)
@@ -634,10 +650,11 @@ def main():
         full = protocol_eval()
         best_eval_key = (full['wins'], round(full['avg_wave'], 2),
                          round(full['mean_reward'], 3))
+        guard_std = full.get('std_wins')
         shutil.copyfile(policy_out, best_policy_out)
         history.append({'iteration': start_iter, 'eval': {
             k: full[k] for k in ('wins', 'episodes', 'win_rate', 'avg_wave',
-                                 'mean_reward', 'per_map')}})
+                                 'mean_reward', 'per_map', 'std_wins') if k in full}})
         logger.info('  [EVAL start] det wins=%d/%d avg_wave=%.2f %s',
                     full['wins'], full['episodes'], full['avg_wave'], full['per_map'])
     target_kl = args.target_kl if (args.target_kl and args.target_kl > 0) else None
@@ -670,7 +687,8 @@ def main():
             logger.error('iteration %d: no trajectories collected, skipping', it)
             continue
 
-        compute_gae(episodes, gamma=args.gamma, lam=args.gae_lambda)
+        compute_gae(episodes, gamma=args.gamma, lam=args.gae_lambda,
+                    wave_gamma=args.wave_gamma, wave_lam=args.wave_lambda)
         batch = flatten(episodes, n_actions)
         adv = batch['advantages']
         batch['advantages'] = (adv - adv.mean()) / (adv.std() + 1e-8)
@@ -730,7 +748,8 @@ def main():
                 if args.eval_protocol:
                     full = protocol_eval()
                     ev = {k: full[k] for k in ('wins', 'episodes', 'win_rate',
-                                               'avg_wave', 'mean_reward', 'per_map')}
+                                               'avg_wave', 'mean_reward', 'per_map',
+                                               'std_wins') if k in full}
                 else:
                     ev = run_mid_eval(policy_out, args.faction, args.difficulty,
                                       args.eval_episodes, args.runner, traj_dir,
@@ -739,6 +758,11 @@ def main():
                 key = (ev['wins'], round(ev['avg_wave'], 2),
                        round(ev.get('mean_reward', 0.0), 3))
                 is_best = key > best_eval_key
+                if (is_best and args.eval_guard_frac is not None and guard_std
+                        and ev.get('std_wins', 0) < args.eval_guard_frac * guard_std):
+                    logger.info('  [EVAL iter %d] guard: std wins %d < %.2f x %d, not eligible',
+                                it, ev.get('std_wins', 0), args.eval_guard_frac, guard_std)
+                    is_best = False
                 if is_best:
                     best_eval_key = key
                     shutil.copyfile(policy_out, best_policy_out)

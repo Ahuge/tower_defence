@@ -81,6 +81,32 @@ def test_gae_mid_episode_done():
     print('GAE mid-episode done cutoff: OK')
 
 
+def test_gae_per_wave():
+    # Same rewards/values as the 3-step test, with waves [3, 3, 5].
+    ep = lambda: [
+        {'reward': 1.0, 'value': 0.5, 'done': False, 'wave': 3},
+        {'reward': 0.0, 'value': 0.2, 'done': False, 'wave': 3},
+        {'reward': -1.0, 'value': -0.3, 'done': True, 'wave': 5},
+    ]
+    # Without wave_gamma the wave field is ignored: identical to per-step.
+    a = ep(); env.compute_gae([a], gamma=0.99, lam=0.95)
+    assert np.allclose([s['advantage'] for s in a],
+                       [-0.388606675, -1.15535, -0.7], atol=1e-6)
+    # Per wave: step 0->1 is the same wave (g = l = 1), 1->2 spans 2 waves.
+    b = ep(); env.compute_gae([b], gamma=0.99, lam=0.95, wave_gamma=0.9, wave_lam=0.8)
+    # A_2 = -0.7
+    # delta_1 = 0 + 0.81*(-0.3) - 0.2 = -0.443; A_1 = -0.443 + 0.81*0.64*(-0.7) = -0.80588
+    # delta_0 = 1 + 0.2 - 0.5 = 0.7;            A_0 = 0.7 + (-0.80588) = -0.10588
+    assert np.allclose([s['advantage'] for s in b], [-0.10588, -0.80588, -0.7], atol=1e-6), \
+        [s['advantage'] for s in b]
+    # Episodes from an old runner (no wave field) fall back to per-step.
+    c = [{k: v for k, v in s.items() if k != 'wave'} for s in ep()]
+    env.compute_gae([c], gamma=0.99, lam=0.95, wave_gamma=0.9, wave_lam=0.8)
+    assert np.allclose([s['advantage'] for s in c],
+                       [-0.388606675, -1.15535, -0.7], atol=1e-6)
+    print('GAE per-wave discount: OK')
+
+
 def test_load_trajectories():
     lines = [
         {'episode': 1, 'step': 1, 'state': [0.0] * 17, 'action': 0,
@@ -428,6 +454,7 @@ if __name__ == '__main__':
     test_structured_contract_constants()
     test_gae_hand_computed()
     test_gae_mid_episode_done()
+    test_gae_per_wave()
     test_load_trajectories()
     test_bc_state_reconstruction()
     test_policy_forward_mask_export()

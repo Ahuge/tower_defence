@@ -477,40 +477,55 @@ def load_trajectories(path):
     return out
 
 
-def compute_gae(episodes, gamma=0.99, lam=0.95):
+def compute_gae(episodes, gamma=0.99, lam=0.95, wave_gamma=None, wave_lam=None):
     """Compute GAE advantages and returns, annotating each step in place.
 
     For each step t in an episode:
-        delta_t = r_t + gamma * V(s_{t+1}) * (1 - done_t) - V(s_t)
-        A_t     = delta_t + gamma * lam * (1 - done_t) * A_{t+1}
+        delta_t = r_t + g_t * V(s_{t+1}) * (1 - done_t) - V(s_t)
+        A_t     = delta_t + g_t * l_t * (1 - done_t) * A_{t+1}
         return_t = A_t + V(s_t)
+
+    By default g_t = gamma and l_t = lam for every decision. With
+    ``wave_gamma`` set, and steps that carry 'wave', the discount is per
+    game wave instead: g_t = wave_gamma ** (wave_{t+1} - wave_t) and
+    l_t = wave_lam ** (same), so decisions inside one wave are not
+    discounted against each other. A wave holds anywhere from 1 to 15+
+    decisions, so a per-decision gamma makes the horizon (in waves)
+    depend on how busy the policy is; economy towers that pay back over
+    many waves were being discounted away.
 
     V(s_{t+1}) is the recorded ``value`` of the next step; at the final
     step of an episode (done=True) the bootstrap value is 0.
 
-    Args:
-        episodes: list of episodes as returned by load_trajectories
-            (each step has 'reward', 'value', 'done').
-        gamma: discount factor.
-        lam: GAE lambda (1 = Monte Carlo, 0 = one-step TD).
-
     Returns the same episodes list, with 'advantage' and 'return' added
     to every step dict.
     """
+    if wave_gamma is not None and wave_lam is None:
+        wave_lam = lam
     for ep in episodes:
+        per_wave = wave_gamma is not None and all('wave' in s for s in ep)
         last_gae = 0.0
         for t in reversed(range(len(ep))):
             step = ep[t]
             done = bool(step.get('done', t == len(ep) - 1))
             if t == len(ep) - 1 or done:
                 next_value = 0.0
+                g = gamma
+                l = lam
             else:
                 next_value = float(ep[t + 1]['value'])
+                if per_wave:
+                    dw = max(0, int(ep[t + 1]['wave']) - int(step['wave']))
+                    g = wave_gamma ** dw
+                    l = wave_lam ** dw
+                else:
+                    g = gamma
+                    l = lam
             value = float(step['value'])
             delta = (float(step['reward'])
-                     + gamma * next_value * (0.0 if done else 1.0)
+                     + g * next_value * (0.0 if done else 1.0)
                      - value)
-            last_gae = delta + gamma * lam * (0.0 if done else 1.0) * last_gae
+            last_gae = delta + g * l * (0.0 if done else 1.0) * last_gae
             step['advantage'] = last_gae
             step['return'] = last_gae + value
     return episodes
