@@ -527,8 +527,11 @@ Held out 20w / 30w / Random: sel 84.5 / 80.2 / 64.8, wave 84.9 / 81.2 /
 27.5. The wave arm became unstable after iteration 20 (selection wins
 347 -> 181) and its best kept no Random gain. Fresh set (seed 300007+,
 400 games each): 30w legacy 80.5, step 3 64.2, sel 79.0; Random legacy
-22.8, step 3 63.7, sel 59.8. sel ships; the export matched the source
-(259/400).
+22.8, step 3 63.7, sel 59.8. Paired over both sets: Random sel vs step 3
+z -1.6, 30w sel vs legacy z -1.1, 20w sel vs step 3 z -4.3. The guard
+never triggered in the sel run, so its gain is from going straight from
+step 1 to 30-wave training (no 25-wave round), not from the guard. sel
+ships; its export matches the source game for game (259/400).
 
 Notes: Cypherpunk's step 2 reached 95.1% at 20 waves and won Gauntlet
 79/100 (a first) but fell on Random maps; step 3 traded that back.

@@ -12,10 +12,12 @@ of the gold. The loss happened in the round of 25-wave games mixed with
 Random maps.
 
 The fix retrains from the earlier version that still had the Siphon
-economy, on 30-wave games, and won't accept a checkpoint whose
-standard-map wins fall below 95% of where it started. A second version
-that also discounted future reward per wave instead of per decision
-became unstable and did worse on Random maps, so it isn't used.
+economy, going straight to 30-wave games (skipping the 25-wave round).
+A guard that rejects checkpoints whose standard-map wins drop below 95%
+of the start was on, but never had to act, so the gain comes from the
+30-wave training itself. A second version that also discounted future
+reward per wave instead of per decision went unstable at the setting
+tried (0.97 per wave) and kept no Random-map gain, so it isn't used.
 
 Held out (first set, then a fresh set of games):
 
@@ -25,9 +27,12 @@ Held out (first set, then a fresh set of games):
 | Yesterday's bot | 87.2% | 66.0% / 64.2% | 64.8% / 63.7% |
 | New bot (now live) | 84.5% | 80.2% / 79.0% | 64.8% / 59.8% |
 
-So it's back level with the old bot at 30 waves, keeps most of the
-Random-map gain (about 2 points below yesterday's bot across both sets,
-within noise), and is ~3 points below yesterday's bot at 20 waves. It
+So it's back level with the old bot at 30 waves (about 1 point below,
+not significant on paired games), keeps most of the Random-map gain
+(about 2 points below yesterday's bot, not significant), and is ~3
+points below yesterday's bot at 20 waves, which is a real drop (paired
+z -4.3). It ties rather than beats the bars set for it; it went live
+because it fixes the default 30-wave match. It
 still builds fewer Siphons than the old bot (about 40 by wave 29 vs
 86), but enough to keep up late.
 
