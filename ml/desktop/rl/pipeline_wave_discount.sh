@@ -16,6 +16,7 @@ RL=ml/desktop/rl
 LOG=$RL/eval-all/$F.pipeline.log
 say() { echo "$(date '+%F %T') [$F/$ARM] $*" | tee -a $LOG; }
 export RL_DISABLED_KINDS=sell
+[ -f $RL/eval-all/SKIP-$F ] && { say "skipped ($RL/eval-all/SKIP-$F)"; exit 0; }
 stage_done() { grep -q "Restored best eval policy" "$1" 2>/dev/null; }
 resume_arg() { local ck; ck=$(ls "$1"/ppo-*-iter*.pt 2>/dev/null | sort -V | tail -1); [ -n "$ck" ] && echo "--resume $ck"; }
 MAPS=$(grep -o "step 2 (v2w25) maps=[^ ]*" $LOG | head -1 | sed 's/.*maps=//')

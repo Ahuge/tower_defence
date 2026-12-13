@@ -7,3 +7,6 @@ harmonic-step1-random 85 / 400 21.2 +- 2.0 wave 11.7 {'random': '85/400'}
 harmonic-step2-std20 500 / 800 62.5 +- 1.7 wave 14.9 {'crossroads': '100/100', 'fortress': '0/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '100/100', 'spiral': '0/100'}
 harmonic-step2-std30 232 / 400 58.0 +- 2.5 wave 21.1 {'crossroads': '50/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '47/50', 'plains': '50/50', 'serpentine': '35/50', 'siege': '50/50', 'spiral': '0/50'}
 harmonic-step2-random 247 / 400 61.8 +- 2.4 wave 14.2 {'random': '247/400'}
+harmonic-g30sel-std30 245 / 400 61.3 +- 2.4 wave 20.5 {'crossroads': '50/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '50/50', 'plains': '50/50', 'serpentine': '45/50', 'siege': '50/50', 'spiral': '0/50'}
+harmonic-g30sel-random 245 / 400 61.3 +- 2.4 wave 14.1 {'random': '245/400'}
+harmonic-g30sel-std20 500 / 800 62.5 +- 1.7 wave 14.3 {'crossroads': '100/100', 'fortress': '0/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '100/100', 'spiral': '0/100'}

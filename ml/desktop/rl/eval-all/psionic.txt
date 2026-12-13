@@ -7,3 +7,6 @@ psionic-step1-random 55 / 400 13.8 +- 1.7 wave 10.5 {'random': '55/400'}
 psionic-step2-std20 614 / 800 76.8 +- 1.5 wave 17.7 {'crossroads': '91/100', 'fortress': '97/100', 'gauntlet': '0/100', 'islands': '95/100', 'plains': '99/100', 'serpentine': '100/100', 'siege': '97/100', 'spiral': '35/100'}
 psionic-step2-std30 5 / 400 1.2 +- 0.6 wave 20.7 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '5/50', 'siege': '0/50', 'spiral': '0/50'}
 psionic-step2-random 55 / 400 13.8 +- 1.7 wave 10.5 {'random': '55/400'}
+psionic-g30sel-std30 5 / 400 1.2 +- 0.6 wave 20.7 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '5/50', 'siege': '0/50', 'spiral': '0/50'}
+psionic-g30sel-random 55 / 400 13.8 +- 1.7 wave 10.5 {'random': '55/400'}
+psionic-g30sel-std20 614 / 800 76.8 +- 1.5 wave 17.7 {'crossroads': '91/100', 'fortress': '97/100', 'gauntlet': '0/100', 'islands': '95/100', 'plains': '99/100', 'serpentine': '100/100', 'siege': '97/100', 'spiral': '35/100'}

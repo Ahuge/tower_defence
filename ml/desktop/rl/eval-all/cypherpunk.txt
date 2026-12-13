@@ -10,3 +10,6 @@ cypherpunk-step2-random 104 / 400 26.0 +- 2.2 wave 14.5 {'random': '104/400'}
 cypherpunk-step3-std20 689 / 800 86.1 +- 1.2 wave 18.2 {'crossroads': '100/100', 'fortress': '90/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '100/100', 'spiral': '99/100'}
 cypherpunk-step3-std30 3 / 400 0.8 +- 0.4 wave 24.2 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '0/50', 'siege': '0/50', 'spiral': '3/50'}
 cypherpunk-step3-random 198 / 400 49.5 +- 2.5 wave 16.9 {'random': '198/400'}
+cypherpunk-g30sel-std30 8 / 400 2.0 +- 0.7 wave 26.1 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '0/50', 'siege': '0/50', 'spiral': '8/50'}
+cypherpunk-g30sel-random 112 / 400 28.0 +- 2.2 wave 14.4 {'random': '112/400'}
+cypherpunk-g30sel-std20 749 / 800 93.6 +- 0.9 wave 19.7 {'crossroads': '100/100', 'fortress': '100/100', 'gauntlet': '57/100', 'islands': '97/100', 'plains': '98/100', 'serpentine': '100/100', 'siege': '98/100', 'spiral': '99/100'}

@@ -506,7 +506,7 @@ Random), sampled at T 1.0:
 
 | Faction | Legacy 20w / 30w / Random | Shipped policy | Shipped 20w / 30w / Random |
 |---|---|---|---|
-| Harmonic | 61.8 / 0.0 / 15.8 | step 2 (v2w25) | 62.5 / 58.0 / 61.8 |
+| Harmonic | 61.8 / 0.0 / 15.8 | g30sel | 62.5 / 61.3 / 61.3 |
 | Infernal | 60.4 / 23.5 / 27.0 | step 2 | 87.5 / 48.5 / 67.5 |
 | Aliens | 40.5 / 0.0 / 3.5 | step 1 (state v1) | 47.8 / 0.0 / 6.2 |
 | Military | 16.4 / 2.0 / 0.0 | step 2 | 24.6 / 24.0 / 0.5 |
@@ -532,6 +532,13 @@ z -1.6, 30w sel vs legacy z -1.1, 20w sel vs step 3 z -4.3. The guard
 never triggered in the sel run, so its gain is from going straight from
 step 1 to 30-wave training (no 25-wave round), not from the guard. sel
 ships; its export matches the source game for game (259/400).
+
+g30sel on other factions (2026-12-12, `pipeline_wave_discount.sh <f> sel`,
+`.launch-g30.sh`): Harmonic 62.5 / 61.3 / 61.3 vs step 2 62.5 / 58.0 /
+61.8 (paired 30w +16 -3, z 3.0; Random z -0.7) -> shipped, export 245/400
+game-for-game identical. Cypherpunk 93.6 / 2.0 / 28.0 (vs step 3 86.1 /
+0.8 / 49.5) not shipped. Psionic and Celestial: no checkpoint beat the
+start (no 30-wave wins to select on). Aliens skipped (`eval-all/SKIP-aliens`).
 
 Notes: Cypherpunk's step 2 reached 95.1% at 20 waves and won Gauntlet
 79/100 (a first) but fell on Random maps; step 3 traded that back.

@@ -2,6 +2,20 @@
 
 ## 2026-12-12
 
+### Harmonic VS CPU Bot: Better at 30 Waves
+
+The recipe that fixed Void (retrain the first-round bot straight on
+30-wave games) is now running across the other factions. Harmonic is the
+first new ship: 30-wave wins 58.0% -> 61.3% (paired 16 games gained vs
+3 lost on the same held-out games), with 20 waves (62.5%) and Random
+maps (61.8% -> 61.3%, no real change) holding.
+
+No change for Cypherpunk (gained at 20 waves, 86.1% -> 93.6%, but lost
+Random maps 49.5% -> 28.0%), Psionic or Celestial (training never beat
+its start). None of their bots wins 30-wave games, so there is nothing
+for 30-wave training to select on; Aliens was skipped for the same
+reason.
+
 ### Void VS CPU Bot Gets Its 30-Wave Strength Back
 
 The Void bot shipped yesterday was much stronger on Random maps but had
