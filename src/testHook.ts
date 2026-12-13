@@ -197,6 +197,17 @@ interface TestHook {
     botSlots: number[];
     playerFactions: { [slot: number]: string };
   };
+  /** Snapshot the VS CPU opponent: its brain id, the policySchema of the
+   *  RL policy it was handed (null for heuristic brains) and the towers
+   *  it has placed so far. Null outside a CPU versus match. */
+  getCpuOpponentStatus: () => null | {
+    brainId: string | null;
+    policySchema: number | null;
+    towers: number;
+    /** Length of the last structured state the RL brain saw, and the sum of its per-tower value block (v2 only). */
+    stateDim: number | null;
+    towerValueSum: number | null;
+  };
 }
 
 let bootComplete = false;
@@ -560,6 +571,26 @@ export function installTestHook(): void {
       const factions: { [slot: number]: string } = {};
       c.playerFactions.forEach((fac, slot) => { factions[slot] = fac; });
       return { botSlots: [...c.botSlots], playerFactions: factions };
+    },
+    getCpuOpponentStatus: () => {
+      const game = UIBridge.getGame();
+      const scene = game?.scene.getScene('GameScene') as unknown as {
+        registry?: { get: (k: string) => unknown };
+      } | null;
+      const v = scene?.registry?.get('versus') as {
+        cpuOpponent?: boolean; cpuBrainId?: string; cpuPolicy?: { policySchema?: number } | null;
+        opponentTowers?: unknown[];
+      } | null | undefined;
+      if (!v?.cpuOpponent) return null;
+      const ai = (scene as unknown as { cpuOpponentAI?: { bots?: { brain?: { lastStructuredState?: number[] | null } }[] } | null })?.cpuOpponentAI;
+      const st = ai?.bots?.[0]?.brain?.lastStructuredState ?? null;
+      return {
+        brainId: v.cpuBrainId ?? null,
+        policySchema: v.cpuPolicy ? (v.cpuPolicy.policySchema ?? 1) : null,
+        towers: v.opponentTowers?.length ?? 0,
+        stateDim: st ? st.length : null,
+        towerValueSum: st && st.length > 441 ? st.slice(441).reduce((a, b) => a + b, 0) : null,
+      };
     },
   };
   // One-line breadcrumb — handy when a test fails and you open the

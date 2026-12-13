@@ -27,6 +27,7 @@ import { CreepManager, StandardLeakHandler, StandardDeathHandler } from '../syst
 import { WaveController } from '../systems/WaveController';
 import { FrontierManager } from '../systems/FrontierManager';
 import { MAPS } from '../data/Maps';
+import { generateRandomMap } from '../data/MapGenerator';
 import { DIFFICULTIES } from '../data/Difficulty';
 import { FACTIONS } from '../data/Factions';
 import { getWavesForMode, generateEndlessWaves, WaveDefinition } from '../data/WaveDefinitions';
@@ -106,7 +107,11 @@ async function runMatchInner(
   const sceneAs = scene.asScene();
 
   // ---- Map + grid ----
-  const mapDef = MAPS[config.mapId];
+  // 'random' is the game's procedural map: generate it from the seed the
+  // same way GameScene does, instead of the empty placeholder in MAPS.
+  const mapDef = config.mapId === 'random'
+    ? generateRandomMap(config.mapSeed ?? config.seed, config.difficulty)
+    : MAPS[config.mapId];
   if (!mapDef) throw new Error(`unknown map: ${config.mapId}`);
   const grid = new Grid(mapDef);
 
@@ -144,6 +149,10 @@ async function runMatchInner(
   let waves: WaveDefinition[] = getWavesForMode(config.matchMode, config.waveCount);
   let currentWave = 0;
   let lives = STARTING_LIVES;
+
+  // Lives access for Celestial Martyr/Prophet traits
+  towerMgr.getLives = () => lives;
+  towerMgr.spendLives = (n: number) => { lives = Math.max(0, lives - n); };
 
   const allPaths: (PathPoint[] | null)[] = [];
   const recalcPaths = (): (PathPoint[] | null)[] => {
@@ -237,6 +246,18 @@ async function runMatchInner(
       .sort((a, b) => a.cost - b.cost);
   }
 
+  function frontierOwned(): import('../systems/bots/BotBrain').OwnedFrontierBuilding[] {
+    return frontierMgr.getActiveBuildings().map(b => ({
+      id: b.def.id,
+      cost: b.def.cost,
+      income: b.def.baseIncome,
+      mechanic: b.def.mechanic,
+      growthStacks: b.growthStacks,
+      digLevel: b.digLevel,
+      dormantWaves: b.dormantWaves,
+    }));
+  }
+
   function makeCtx(): BotContext {
     return {
       playerIndex: 0,
@@ -251,6 +272,7 @@ async function runMatchInner(
       placedTowers: placedTowersSnapshot(),
       sendOptions: [],
       frontierOptions: frontierOptions(),
+      frontierOwned: frontierOwned(),
       betweenWaves: waveMgr.betweenWaves,
       // Surface the next 3 waves so wave-lookahead brains can pick
       // counter towers. The `waveMgr.currentWave` is already
@@ -309,7 +331,7 @@ async function runMatchInner(
     scene.tick(stepMs);
 
     // Tower AI + combat.
-    towerMgr.updateTowers(simTime, stepMs, creepMgr.creeps, creepMgr.justDiedCreeps);
+    towerMgr.updateTowers(simTime, stepMs, creepMgr.creeps, creepMgr.justDiedCreeps, () => lives);
     towerMgr.cleanupExpired();
 
     // Creep movement + leak processing.
@@ -366,10 +388,11 @@ async function runMatchInner(
       case 'upgrade': {
         const t = towerMgr.towers.find(t => t.col === d.col && t.row === d.row);
         if (!t || !t.canUpgrade()) return false;
-        const cost = d.branch
-          ? (TOWER_TYPES[t.typeDef.upgrades[0]?.branches?.find(b => b.id === d.branch)?.transformsTo ?? '']?.cost ?? 9999)
-          : t.getUpgradeCost();
-        if (!economy.spend(cost)) return false;
+        // Use the same authoritative option list as the live Tower /
+        // BotAI path. The old first-upgrade lookup silently broke once a
+        // branched tower's ladder changed, and could charge the wrong fee.
+        const option = t.getUpgradeOptions().find(o => o.branchId === (d.branch ?? null));
+        if (!option || !economy.spend(option.cost)) return false;
         t.upgrade(d.branch ?? null);
         return true;
       }

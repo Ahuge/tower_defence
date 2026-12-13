@@ -1,0 +1,32 @@
+2026-12-10 19:14:16 [cypherpunk] generating soft distillation data
+teacher wins 18/24
+teacher wins 18/24
+teacher wins 18/24
+teacher wins 18/24
+teacher wins 18/24
+teacher wins 18/24
+teacher wins 18/24
+teacher wins 18/24
+teacher wins 18/24
+teacher wins 18/24
+teacher wins 35/48
+teacher wins 42/48
+teacher wins 39/48
+teacher wins 37/48
+teacher wins 39/48
+teacher wins 40/48
+teacher wins 38/48
+teacher wins 38/48
+teacher wins 36/48
+teacher wins 36/48
+2026-12-10 19:28:07 [cypherpunk] distilling
+2026-12-10 19:35:11 [cypherpunk] step 1 (softrl-none)
+ml/desktop/rl/policy-s2-cypherpunk-softrl-v2init.json: state_dim 569 (v2)
+2026-12-10 22:22:41 [cypherpunk] step 2 (v2w25) maps=crossroads,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,random,random,random
+2026-12-11 09:43:12 [cypherpunk] step 2 (v2w25) maps=crossroads,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,random,random,random --resume ml/desktop/rl/ckpt-s2-cypherpunk-v2w25/ppo-cypherpunk-iter45.pt
+2026-12-11 09:44:25 [cypherpunk] step 2 (v2w25) maps=crossroads,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,random,random,random --resume ml/desktop/rl/ckpt-s2-cypherpunk-v2w25/ppo-cypherpunk-iter45.pt
+2026-12-11 12:35:40 [cypherpunk] held-out evals
+2026-12-11 13:29:16 [cypherpunk] done
+2026-12-11 17:48:57 [cypherpunk] step 3 (v2w30) 
+2026-12-11 20:23:42 [cypherpunk] step 3 held-out evals
+2026-12-11 20:35:59 [cypherpunk] step 3 done
