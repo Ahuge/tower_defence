@@ -1,5 +1,36 @@
 # Changelog
 
+## 2026-12-12
+
+### Void VS CPU Bot Gets Its 30-Wave Strength Back
+
+The Void bot shipped yesterday was much stronger on Random maps but had
+lost ground in the default 30-wave match. The cause was its economy: it
+had trained away Siphon, Void's gold tower. The old bot had about 77
+Siphons by wave 20; the new one had about 8 and earned roughly a quarter
+of the gold. The loss happened in the round of 25-wave games mixed with
+Random maps.
+
+The fix retrains from the earlier version that still had the Siphon
+economy, on 30-wave games, and won't accept a checkpoint whose
+standard-map wins fall below 95% of where it started. A second version
+that also discounted future reward per wave instead of per decision
+became unstable and did worse on Random maps, so it isn't used.
+
+Held out (first set, then a fresh set of games):
+
+| Void | 20 waves | 30 waves | Random maps |
+|---|---|---|---|
+| Old bot | 84.1% | 81.5% / 80.5% | 25.5% / 22.8% |
+| Yesterday's bot | 87.2% | 66.0% / 64.2% | 64.8% / 63.7% |
+| New bot (now live) | 84.5% | 80.2% / 79.0% | 64.8% / 59.8% |
+
+So it's back level with the old bot at 30 waves, keeps most of the
+Random-map gain (about 2 points below yesterday's bot across both sets,
+within noise), and is ~3 points below yesterday's bot at 20 waves. It
+still builds fewer Siphons than the old bot (about 40 by wave 29 vs
+86), but enough to keep up late.
+
 ## 2026-12-11
 
 ### Harmonic, Infernal, Aliens, Military, Cypherpunk and Void VS CPU Bots Upgraded

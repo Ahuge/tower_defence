@@ -10,3 +10,9 @@ void-step2-random 254 / 400 63.5 +- 2.4 wave 16.9 {'random': '254/400'}
 void-step3-std20 698 / 800 87.2 +- 1.2 wave 18.5 {'crossroads': '100/100', 'fortress': '100/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '100/100', 'spiral': '98/100'}
 void-step3-std30 264 / 400 66.0 +- 2.4 wave 27.0 {'crossroads': '29/50', 'fortress': '17/50', 'gauntlet': '0/50', 'islands': '49/50', 'plains': '48/50', 'serpentine': '47/50', 'siege': '50/50', 'spiral': '24/50'}
 void-step3-random 259 / 400 64.8 +- 2.4 wave 17.1 {'random': '259/400'}
+void-g30wave-std30 325 / 400 81.2 +- 2.0 wave 27.1 {'crossroads': '47/50', 'fortress': '47/50', 'gauntlet': '0/50', 'islands': '42/50', 'plains': '49/50', 'serpentine': '50/50', 'siege': '49/50', 'spiral': '41/50'}
+void-g30wave-random 110 / 400 27.5 +- 2.2 wave 14.6 {'random': '110/400'}
+void-g30wave-std20 679 / 800 84.9 +- 1.3 wave 18.5 {'crossroads': '94/100', 'fortress': '100/100', 'gauntlet': '0/100', 'islands': '97/100', 'plains': '100/100', 'serpentine': '98/100', 'siege': '100/100', 'spiral': '90/100'}
+void-g30sel-std30 321 / 400 80.2 +- 2.0 wave 27.1 {'crossroads': '41/50', 'fortress': '49/50', 'gauntlet': '0/50', 'islands': '48/50', 'plains': '50/50', 'serpentine': '49/50', 'siege': '48/50', 'spiral': '36/50'}
+void-g30sel-random 259 / 400 64.8 +- 2.4 wave 16.9 {'random': '259/400'}
+void-g30sel-std20 676 / 800 84.5 +- 1.3 wave 18.6 {'crossroads': '86/100', 'fortress': '95/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '100/100', 'spiral': '95/100'}

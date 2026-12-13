@@ -30,3 +30,9 @@ ml/desktop/rl/policy-s2-void-softrl-v2init.json: state_dim 569 (v2)
 2026-12-11 17:48:57 [void] step 3 (v2w30) 
 2026-12-11 20:28:17 [void] step 3 held-out evals
 2026-12-11 20:37:31 [void] step 3 done
+2026-12-12 12:38:01 [void/sel] train void-g30sel maps=crossroads,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,random,random,random  
+2026-12-12 12:38:01 [void/wave] train void-g30wave maps=crossroads,fortress,gauntlet,gauntlet,islands,plains,serpentine,siege,spiral,random,random,random --wave-gamma 0.97 --wave-lambda 0.85 
+2026-12-12 15:29:34 [void/wave] held-out evals
+2026-12-12 15:39:04 [void/wave] done
+2026-12-12 15:46:31 [void/sel] held-out evals
+2026-12-12 15:53:28 [void/sel] done

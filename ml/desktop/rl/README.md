@@ -511,9 +511,24 @@ Random), sampled at T 1.0:
 | Aliens | 40.5 / 0.0 / 3.5 | step 1 (state v1) | 47.8 / 0.0 / 6.2 |
 | Military | 16.4 / 2.0 / 0.0 | step 2 | 24.6 / 24.0 / 0.5 |
 | Cypherpunk | 80.9 / 1.8 / 36.8 | step 3 (v2w30) | 86.1 / 0.8 / 49.5 |
-| Void | 84.1 / 81.5 / 25.5 | step 3 (v2w30), user's call despite the 30w drop | 87.2 / 66.0 / 64.8 |
+| Void | 84.1 / 81.5 / 25.5 | g30sel (see below) | 84.5 / 80.2 / 64.8 |
 | Psionic | 74.1 / 1.0 / 10.8 | not shipped (step 1: 76.8 / 1.2 / 13.8) | |
 | Celestial | 74.9 / 0.2 / 32.2 | not shipped (step 2 Random 17.8) | |
+
+Void 30-wave fix (2026-12-12): step 3 (87.2 / 66.0 / 64.8) had trained
+away Siphon, the gold engine (`diagnose_late.mts` now logs tower types per
+wave: legacy ~77 Siphons at wave 20, step 3 ~8; 18k vs 4.7k gold per
+30-wave Fortress game). It went in step 2. `pipeline_wave_discount.sh`
+ran two arms from the step-1 policy on 30-wave map-mix games with
+`--eval-guard-frac 0.95` (a checkpoint can't be best if its standard-map
+wins drop below 95% of the start's): `sel` (guard only) and `wave` (guard
+plus `--wave-gamma 0.97 --wave-lambda 0.85`, discounting per game wave).
+Held out 20w / 30w / Random: sel 84.5 / 80.2 / 64.8, wave 84.9 / 81.2 /
+27.5. The wave arm became unstable after iteration 20 (selection wins
+347 -> 181) and its best kept no Random gain. Fresh set (seed 300007+,
+400 games each): 30w legacy 80.5, step 3 64.2, sel 79.0; Random legacy
+22.8, step 3 63.7, sel 59.8. sel ships; the export matched the source
+(259/400).
 
 Notes: Cypherpunk's step 2 reached 95.1% at 20 waves and won Gauntlet
 79/100 (a first) but fell on Random maps; step 3 traded that back.
