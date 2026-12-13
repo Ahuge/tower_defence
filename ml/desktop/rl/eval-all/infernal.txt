@@ -7,3 +7,6 @@ infernal-step1-random 127 / 400 31.8 +- 2.3 wave 15.7 {'random': '127/400'}
 infernal-step2-std20 700 / 800 87.5 +- 1.2 wave 18.8 {'crossroads': '100/100', 'fortress': '100/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '100/100', 'spiral': '100/100'}
 infernal-step2-std30 194 / 400 48.5 +- 2.5 wave 27.2 {'crossroads': '7/50', 'fortress': '8/50', 'gauntlet': '0/50', 'islands': '47/50', 'plains': '47/50', 'serpentine': '30/50', 'siege': '49/50', 'spiral': '6/50'}
 infernal-step2-random 270 / 400 67.5 +- 2.3 wave 17.3 {'random': '270/400'}
+infernal-g30sel-std30 187 / 400 46.8 +- 2.5 wave 27.0 {'crossroads': '2/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '46/50', 'plains': '50/50', 'serpentine': '33/50', 'siege': '48/50', 'spiral': '8/50'}
+infernal-g30sel-random 268 / 400 67.0 +- 2.4 wave 18.1 {'random': '268/400'}
+infernal-g30sel-std20 696 / 800 87.0 +- 1.2 wave 18.8 {'crossroads': '96/100', 'fortress': '100/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '100/100', 'spiral': '100/100'}

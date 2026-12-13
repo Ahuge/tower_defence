@@ -7,3 +7,6 @@ military-step1-random 1 / 400 0.2 +- 0.2 wave 8.7 {'random': '1/400'}
 military-step2-std20 197 / 800 24.6 +- 1.5 wave 11.1 {'crossroads': '0/100', 'fortress': '0/100', 'gauntlet': '0/100', 'islands': '0/100', 'plains': '0/100', 'serpentine': '98/100', 'siege': '0/100', 'spiral': '99/100'}
 military-step2-std30 96 / 400 24.0 +- 2.1 wave 13.5 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '47/50', 'siege': '0/50', 'spiral': '49/50'}
 military-step2-random 2 / 400 0.5 +- 0.4 wave 8.3 {'random': '2/400'}
+military-g30sel-std30 99 / 400 24.8 +- 2.2 wave 13.6 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '50/50', 'siege': '0/50', 'spiral': '49/50'}
+military-g30sel-random 77 / 400 19.2 +- 2.0 wave 11.7 {'random': '77/400'}
+military-g30sel-std20 196 / 800 24.5 +- 1.5 wave 11.1 {'crossroads': '0/100', 'fortress': '0/100', 'gauntlet': '0/100', 'islands': '0/100', 'plains': '0/100', 'serpentine': '100/100', 'siege': '0/100', 'spiral': '96/100'}

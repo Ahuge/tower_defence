@@ -2,6 +2,16 @@
 
 ## 2026-12-12
 
+### Military VS CPU Bot Learns Random Maps
+
+Military, the weakest faction, now wins Random maps: 0.5% -> 19.2%
+(paired 76 games gained vs 1 lost on the same held-out games), with 20
+waves (24.5%) and 30 waves (24.0% -> 24.8%) holding. Same recipe as
+Harmonic and Void.
+
+Infernal's retrain came out level with its live bot (87.0 / 46.8 / 67.0
+vs 87.5 / 48.5 / 67.5, no real difference), so it keeps the current one.
+
 ### Harmonic VS CPU Bot: Better at 30 Waves
 
 The recipe that fixed Void (retrain the first-round bot straight on

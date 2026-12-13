@@ -509,7 +509,7 @@ Random), sampled at T 1.0:
 | Harmonic | 61.8 / 0.0 / 15.8 | g30sel | 62.5 / 61.3 / 61.3 |
 | Infernal | 60.4 / 23.5 / 27.0 | step 2 | 87.5 / 48.5 / 67.5 |
 | Aliens | 40.5 / 0.0 / 3.5 | step 1 (state v1) | 47.8 / 0.0 / 6.2 |
-| Military | 16.4 / 2.0 / 0.0 | step 2 | 24.6 / 24.0 / 0.5 |
+| Military | 16.4 / 2.0 / 0.0 | g30sel | 24.5 / 24.8 / 19.2 |
 | Cypherpunk | 80.9 / 1.8 / 36.8 | step 3 (v2w30) | 86.1 / 0.8 / 49.5 |
 | Void | 84.1 / 81.5 / 25.5 | g30sel (see below) | 84.5 / 80.2 / 64.8 |
 | Psionic | 74.1 / 1.0 / 10.8 | not shipped (step 1: 76.8 / 1.2 / 13.8) | |
@@ -538,7 +538,10 @@ g30sel on other factions (2026-12-12, `pipeline_wave_discount.sh <f> sel`,
 61.8 (paired 30w +16 -3, z 3.0; Random z -0.7) -> shipped, export 245/400
 game-for-game identical. Cypherpunk 93.6 / 2.0 / 28.0 (vs step 3 86.1 /
 0.8 / 49.5) not shipped. Psionic and Celestial: no checkpoint beat the
-start (no 30-wave wins to select on). Aliens skipped (`eval-all/SKIP-aliens`).
+start (no 30-wave wins to select on). Aliens skipped (`eval-all/SKIP-aliens`). Military 24.5 / 24.8 / 19.2 vs step 2
+24.6 / 24.0 / 0.5 (paired Random +76 -1, z 8.6; 20w and 30w n.s.) ->
+shipped, export 77/400 game-for-game identical. Infernal 87.0 / 46.8 /
+67.0 vs step 2 87.5 / 48.5 / 67.5 (all n.s.; 20w -4 games) -> kept step 2.
 
 Notes: Cypherpunk's step 2 reached 95.1% at 20 waves and won Gauntlet
 79/100 (a first) but fell on Random maps; step 3 traded that back.
