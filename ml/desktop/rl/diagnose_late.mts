@@ -40,6 +40,10 @@ const OUT = getArg('out');
 // upgrade becomes the linear upgrade with the best damage-per-creep gain per
 // gold. If that rescues games, the late losses are decision-making.
 const FORCE_FROM = parseInt(getArg('force-spend-from') ?? '0', 10);
+// Counterfactual: from this wave on, a between-wave 'place' becomes the best
+// affordable upgrade (same scoring) when one exists. Tests whether the late
+// losses come from spreading gold over level-1 towers instead of upgrading.
+const UPGRADE_FROM = parseInt(getArg('upgrade-instead-from') ?? '0', 10);
 if (!POLICY || !OUT) {
   console.error('usage: --policy p.json --faction f --maps a,b --seeds 1,2 --out diag.jsonl');
   process.exit(1);
@@ -53,6 +57,7 @@ interface WaveRec {
   affordableUpgrades: number; cheapestUpgrade: number;
   kinds: Record<string, number>;
   byType: Record<string, [number, number]>;  // towerId -> [count, total levels]
+  upcoming?: string;  // the next wave's groups as seen by the bot
 }
 
 for (let i = 0; i < SEEDS.length; i++) {
@@ -79,6 +84,9 @@ for (let i = 0; i < SEEDS.length; i++) {
         cheapestUpgrade: ups.length ? Math.min(...ups) : 0,
         kinds: {},
         byType: {},
+        upcoming: (ctx.upcomingWaves?.[0]?.groups ?? [])
+          .map((g: any) => `${g.count}x${g.creepType}@${(+g.hpScale).toFixed(2)}`).join(' ')
+          + (ctx.upcomingWaves?.[0]?.isBoss ? ' BOSS' : ''),
       };
       for (const t of ctx.placedTowers) {
         const e = cur.byType[t.towerId] ?? (cur.byType[t.towerId] = [0, 0]);
@@ -88,7 +96,9 @@ for (let i = 0; i < SEEDS.length; i++) {
     }
     cur.peakBudget = Math.max(cur.peakBudget, ctx.budget);
     let d = orig(ctx);
-    if (FORCE_FROM > 0 && w >= FORCE_FROM && ctx.betweenWaves && d.kind === 'skip') {
+    const forceSkip = FORCE_FROM > 0 && w >= FORCE_FROM && d.kind === 'skip';
+    const forcePlace = UPGRADE_FROM > 0 && w >= UPGRADE_FROM && d.kind === 'place';
+    if (ctx.betweenWaves && (forceSkip || forcePlace)) {
       let best: any = null; let bestScore = -1;
       for (const t of ctx.placedTowers) {
         if (!(t.upgradeCost > 0 && t.upgradeCost <= ctx.budget)) continue;
