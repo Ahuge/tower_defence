@@ -38,11 +38,65 @@ def test_structured_contract_constants():
     )
     assert env.STRUCTURED_HEAD_DIM == 116
     assert env.STRUCTURED_STATE_DIM == 441
+    assert env.STRUCTURED_STATE_DIM_V2 == 569
+    assert env.STRUCTURED_STATE_DIM_V3 == 578
+    assert env.STRUCTURED_STATE_DIM_V4 == 591
+    assert env.STRUCTURED_STATE_DIM_V5 == 595
+    assert env.STRUCTURED_V4_DIM == 13
     assert env.STRUCTURED_ACTION_HEADS['kind'] == 7
     assert tuple(env.STRUCTURED_ACTION_HEADS) == env.STRUCTURED_HEAD_NAMES
     assert sum(env.STRUCTURED_ACTION_HEADS.values()) == env.STRUCTURED_HEAD_DIM
     assert tuple(env.STRUCTURED_KIND_HEADS) == env.ACTION_KINDS
     print('Structured-v2 contract constants: OK')
+
+
+def test_board_potential_shaping():
+    try:
+        import train_ppo
+    except ImportError as e:
+        print(f'board potential test skipped (torch unavailable: {e})')
+        return
+    # Structured v2 state: per-tower dmgPerCreep is log1p(dmg)/10 at
+    # 441 + 4*i + 1. One tower with dmg=10 in state A, two towers (10 and
+    # 5) in state B.
+    s0 = [0.0] * env.STRUCTURED_STATE_DIM_V2
+    s1 = list(s0)
+    s0[441 + 1] = np.log1p(10.0) / 10.0
+    s1[441 + 1] = np.log1p(10.0) / 10.0
+    s1[441 + 4 + 1] = np.log1p(5.0) / 10.0
+    phi = train_ppo.structured_board_potential(np.array([s0, s1], dtype=np.float32))
+    assert np.isclose(phi[0], np.log1p(10.0), atol=1e-5), phi
+    assert np.isclose(phi[1], np.log1p(15.0), atol=1e-5), phi
+    ep = [{'state': s0, 'reward': 1.0}, {'state': s1, 'reward': 2.0}]
+    train_ppo.add_potential_shaping([ep], gamma=0.9, coef=0.5)
+    exp0 = 1.0 + 0.5 * (0.9 * phi[1] - phi[0])
+    exp1 = 2.0 + 0.5 * (0.0 - phi[1])
+    assert np.isclose(ep[0]['reward'], exp0, atol=1e-5), ep
+    assert np.isclose(ep[1]['reward'], exp1, atol=1e-5), ep
+    # No value block (v1 / legacy) -> zero potential, no reward change.
+    small = [{'state': [0.0] * env.STRUCTURED_STATE_DIM, 'reward': 0.25}]
+    train_ppo.add_potential_shaping([small], gamma=0.99, coef=1.0)
+    assert small[0]['reward'] == 0.25
+    # Learned MLP potential loader: phi = relu(x0) * label_scale.
+    model = {
+        'kind': 'structured_board_potential', 'input_dim': 2,
+        'label_scale': 10.0,
+        'layers': {'w1': [[1.0, 0.0]], 'b1': [0.0],
+                   'w2': [[1.0]], 'b2': [0.0],
+                   'w3': [[1.0]], 'b3': [0.0]},
+    }
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
+        json.dump(model, f)
+        p = f.name
+    phi_fn = train_ppo.load_structured_potential(p)
+    got = phi_fn(np.array([[3.0, 0.0], [0.5, 0.0]], dtype=np.float32))
+    assert np.allclose(got, [30.0, 5.0], atol=1e-5), got
+    ep = [{'state': [3.0, 0.0], 'reward': 0.0},
+          {'state': [0.5, 0.0], 'reward': 0.0}]
+    train_ppo.add_potential_shaping([ep], gamma=0.9, coef=0.5, potential_fn=phi_fn)
+    assert np.isclose(ep[0]['reward'], 0.5 * (0.9 * 5.0 - 30.0), atol=1e-5)
+    assert np.isclose(ep[1]['reward'], 0.5 * (0.0 - 5.0), atol=1e-5)
+    print('board potential shaping: OK')
 
 
 def test_gae_hand_computed():
@@ -452,6 +506,7 @@ def test_structured_policy():
 if __name__ == '__main__':
     test_soft_distillation_loss()
     test_structured_contract_constants()
+    test_board_potential_shaping()
     test_gae_hand_computed()
     test_gae_mid_episode_done()
     test_gae_per_wave()

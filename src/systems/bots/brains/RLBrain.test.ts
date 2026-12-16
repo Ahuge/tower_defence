@@ -14,7 +14,7 @@ import {
   RL_STATE_DIM, RL_STATE_DIM_V3, RL_STATE_DIM_V4, RL_STATE_DIM_V5, RL_STATE_DIM_V6, RL_STATE_DIM_V7, RL_STATE_DIM_V8, RL_ACTION_DIM,
   ARCANE_TOWER_IDS, RL_FACTION_TOWERS, buildSlotsForTowers,
   extractStructuredState, structuredLogProb, sampleStructuredPolicy,
-  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM, RL_STRUCTURED_STATE_DIM_V2, RL_STRUCTURED_STATE_DIM_V3, RL_STRUCTURED_VERSUS_DIM, towerValueFeatures,
+  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM, RL_STRUCTURED_STATE_DIM_V2, RL_STRUCTURED_STATE_DIM_V3, RL_STRUCTURED_STATE_DIM_V4, RL_STRUCTURED_STATE_DIM_V5, RL_STRUCTURED_VERSUS_DIM, towerValueFeatures,
 } from './RLBrain';
 import { MAPS, MapId } from '../../../data/Maps';
 import {
@@ -599,6 +599,87 @@ describe('schema-2 structured policy', () => {
       { ...c.placedTowers[0], col: 7, row: 11 },
     );
     expect(far.cells).toBeLessThan(towerValueFeatures(c, c.placedTowers[0]).cells);
+  });
+
+  it('state v4 appends endless/map context after the v3 state', () => {
+    const c: BotContext = {
+      ...ctx(),
+      wave: 55,
+      matchMode: 'endless',
+      waveCap: 60,
+      mapId: 'fortress',
+    };
+    const v3 = extractStructuredState(c, ARCANE_TOWER_IDS, 3);
+    const v4 = extractStructuredState(c, ARCANE_TOWER_IDS, 4);
+    expect(v4).toHaveLength(RL_STRUCTURED_STATE_DIM_V4);
+    expect(v4.slice(0, RL_STRUCTURED_STATE_DIM_V3)).toEqual(v3);
+    const b = v4.slice(RL_STRUCTURED_STATE_DIM_V3);
+    expect(b[0]).toBeCloseTo(Math.log1p(55) / 6, 6);
+    expect(b[1]).toBe(1);   // endless
+    expect(b[2]).toBeCloseTo(0.6, 6);
+    expect(b[3]).toBe(1);   // mode supplied
+    expect(b[4]).toBe(0);
+    expect(b[5]).toBe(1);   // fortress is map index 1
+    expect(b.slice(6).every(v => v === 0)).toBe(true);
+    // Standard mode knows its total waves; a random map sets the last map bit.
+    const std = extractStructuredState(
+      { ...c, wave: 20, matchMode: 'standard', waveCap: 30, mapId: 'random' },
+      ARCANE_TOWER_IDS, 4,
+    ).slice(RL_STRUCTURED_STATE_DIM_V3);
+    expect(std[1]).toBe(0);
+    expect(std[2]).toBeCloseTo(0.3, 6);
+    expect(std[12]).toBe(1);
+  });
+
+  it('state v5 appends firewall beam features after the v4 state', () => {
+    const fw = {
+      col: 2, row: 4, towerId: 'cyber_firewall', level: 1,
+      upgradeCost: 40, upgradeBranches: [], branchUpgradeCosts: {}, sellValue: 26,
+    };
+    const c: BotContext = {
+      ...ctx(),
+      faction: 'cypherpunk',
+      allPaths: [Array.from({ length: 11 }, (_, col) => ({ col, row: 4 }))],
+      placedTowers: [
+        { ...fw, col: 2 },
+        { ...fw, col: 8 },
+        { ...fw, col: 20, row: 20 },
+      ],
+    };
+    const v4 = extractStructuredState(c, RL_FACTION_TOWERS.cypherpunk, 4);
+    const v5 = extractStructuredState(c, RL_FACTION_TOWERS.cypherpunk, 5);
+    expect(v5).toHaveLength(RL_STRUCTURED_STATE_DIM_V5);
+    expect(v5.slice(0, RL_STRUCTURED_STATE_DIM_V4)).toEqual(v4);
+    const b = v5.slice(RL_STRUCTURED_STATE_DIM_V4);
+    expect(b[0]).toBeCloseTo(1 / 8, 6); // one linked pair
+    expect(b[1]).toBeCloseTo(1 / 8, 6); // one unpaired firewall
+    expect(b[2]).toBeGreaterThan(0);
+    expect(b[3]).toBeGreaterThan(0);
+  });
+
+  it('firewall cell picker links a second firewall across the lane', () => {
+    const grid = new Grid(undefined, 36, 26);
+    const fw = {
+      col: 2, row: 2, towerId: 'cyber_firewall', level: 1,
+      upgradeCost: 40, upgradeBranches: [], branchUpgradeCosts: {}, sellValue: 26,
+    };
+    const c: BotContext = {
+      ...ctx(),
+      faction: 'cypherpunk',
+      grid,
+      allPaths: [[
+        { col: 0, row: 12 }, { col: 1, row: 12 }, { col: 2, row: 12 },
+      ]],
+      candidateCells: [{ col: 2, row: 22 }, { col: 4, row: 22 }],
+      placedTowers: [fw],
+    };
+    const brain = new RLBrain({ faction: 'cypherpunk', useLearnedScorer: false });
+    // (2,22) is directly below the existing firewall across the lane;
+    // (4,22) is in the same zone but its beam misses the short path.
+    const cell = (brain as any).pickFirewallCellInZone(
+      c, { id: 'cyber_firewall' }, 6,
+    );
+    expect(cell).toEqual({ col: 2, row: 22 });
   });
 
   it('state v3 appends a wave-horizon block after the v2 state', () => {

@@ -1,5 +1,54 @@
 # Changelog
 
+## 2026-12-15
+
+### RL Harness Gets Endless Mode, Map/Horizon State, and Firewall Awareness
+
+The RL pipeline now trains and evaluates on the game's Endless mode
+alongside standard fixed-wave matches. The runner and evaluator take
+`--match-mode standard|endless` and a wave cap; hitting the cap is a
+truncation/success rather than a loss. Endless metrics are average,
+median, and max waves reached plus per-map averages (replacing wins as
+the selection metric in endless runs). Live endless baseline (8 games
+per faction, one per map, hard, temperature 1, cap 60): Void 43.9 avg
+waves (4/8 cap), Harmonic 25.8, Cypherpunk 23.9, Infernal 22.9,
+Arcane 22.0, Psionic 21.6, Celestial 21.6, Mechanical 17.0, Nature
+15.6, Aliens 15.5, Military 11.6.
+
+Structured state v4 adds unclamped wave, endless/cap/mode flags and a
+9-dim map one-hot; v5 adds Firewall beam state (linked pairs, unpaired
+Firewalls, beam path coverage and implied DPS). The live CPU driver
+also passes map/mode/cap context to brains. v1-v3 policies remain
+unchanged.
+
+**Firewall (Cypherpunk).** A Firewall has zero base damage and only
+does anything when linked to another Firewall within 8 tiles, so the
+old state/potential (which valued each tower by its own DPS) treated it
+as a zero and the exact-cell picker never tried to pair firewalls
+across the lane. Added `FirewallPlanning`: pair detection matching the
+game's one-partner rule, beam path coverage (sampled within the 0.6
+tile beam radius), marginal coverage for a new Firewall, and board
+features. `pickFirewallCellInZone` now links to an unpaired Firewall
+and maximises beam coverage over the active path, including placements
+on the path (it simulates the reroute and rejects exit-sealing cells);
+the first Firewall is placed nearest the lane. The heuristic board
+potential gets credit for linked beam coverage on v5 states.
+
+Early Cypherpunk endless results: resetting the collapsed `buildTower`
+head plus v5 state and the Firewall-aware potential learned to build
+Firewalls (deterministic sample: 36 Firewalls / 108 Pings vs 2/158 for
+the live policy). Its iter-5 checkpoint beat the starting policy on 80
+paired deterministic endless games, 25.02 vs 24.21 avg waves (+0.81,
+32 better / 31 worse / 17 tied) and peaked at 19.75 path tiles of beam
+coverage. Longer training regressed (24.0 at iter 10, 23.1 at iter 15);
+the checkpoint is not shipped.
+
+Also added `--potential-coef` / `--potential-model` (potential-based
+board-strength shaping, including a learned remaining-waves MLP from
+`train_potential.py`), build-tower entropy/top-share logging (`btop`,
+`bent`), `analyze_structured_rollouts.py`, and
+`reset_structured_head.py`.
+
 ## 2026-12-12
 
 ### Military VS CPU Bot Learns Random Maps

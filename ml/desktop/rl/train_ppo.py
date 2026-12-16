@@ -37,7 +37,10 @@ from env import (ACTION_DIM, ACTION_SAVE, ACTION_UPGRADE, MAX_BUILD_ACTIONS,
                  load_trajectories, state_dim, summary_stats, zone_of_cell)
 from policy import ActorCritic, StructuredActorCritic
 import eval_protocol
-from env import ACTION_KINDS, STRUCTURED_HEAD_DIM
+from env import (ACTION_KINDS, MAX_BUILD_SLOTS, STRUCTURED_HEAD_DIM,
+                 STRUCTURED_HEAD_NAMES, STRUCTURED_STATE_DIM,
+                 STRUCTURED_STATE_DIM_V2, STRUCTURED_STATE_DIM_V3,
+                 STRUCTURED_STATE_DIM_V4, STRUCTURED_STATE_DIM_V5)
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s %(levelname)s %(message)s')
@@ -243,6 +246,91 @@ def flatten(episodes, action_dim_value=ACTION_DIM):
     }
 
 
+def structured_board_potential(states):
+    """Per-state board-strength potential for PBRS.
+
+    Uses the structured state v2+ per-tower value block (32 slots x
+    [cells, log1p(dmgPerCreep)/10, log1p(upgGain)/10, upgValue]):
+    phi = log1p(sum dmgPerCreep) + 0.15*log1p(sum upgGain). Returns an
+    array of shape [N] (zeros for state layouts without the block).
+    """
+    s = np.asarray(states, dtype=np.float32)
+    if s.ndim == 1:
+        s = s[None, :]
+    if s.shape[1] < STRUCTURED_STATE_DIM_V2:
+        return np.zeros(s.shape[0], dtype=np.float32)
+    # The value block is appended after v1; 4 values per 32 slots.
+    off = STRUCTURED_STATE_DIM
+    v = s[:, off:off + 32 * 4].reshape(s.shape[0], 32, 4)
+    dmg = np.expm1(10.0 * np.clip(v[:, :, 1], 0.0, 1.0))
+    upg = np.expm1(10.0 * np.clip(v[:, :, 2], 0.0, 1.0))
+    phi = np.log1p(dmg.sum(axis=1)) + 0.15 * np.log1p(upg.sum(axis=1))
+    if s.shape[1] >= STRUCTURED_STATE_DIM_V5:
+        # v5 appends firewall beam state; a live beam across the lane
+        # has real defensive value (dps + slow) that the v2 damage
+        # block misses because a firewall's own damage is 0.
+        fw = s[:, STRUCTURED_STATE_DIM_V4:STRUCTURED_STATE_DIM_V5]
+        phi = phi + 2.0 * fw[:, 2] + 0.25 * fw[:, 0]
+    return phi.astype(np.float32)
+
+
+def load_structured_potential(path):
+    """Load a JSON MLP written by train_potential.py as callable phi(states).
+
+    Returns predicted remaining waves per state (raw units, not the
+    network's normalised output), matching the scale of the board
+    heuristic potential.
+    """
+    data = json.loads(Path(path).read_text())
+    if data.get('kind') != 'structured_board_potential':
+        raise ValueError(f'{path}: not a structured_board_potential model')
+    L = data['layers']
+    w1 = np.asarray(L['w1'], dtype=np.float32)
+    b1 = np.asarray(L['b1'], dtype=np.float32)
+    w2 = np.asarray(L['w2'], dtype=np.float32)
+    b2 = np.asarray(L['b2'], dtype=np.float32)
+    w3 = np.asarray(L['w3'], dtype=np.float32)
+    b3 = np.asarray(L['b3'], dtype=np.float32)
+    dim = int(data['input_dim'])
+    scale = float(data.get('label_scale', 1.0))
+
+    def phi(states):
+        x = np.asarray(states, dtype=np.float32)
+        if x.ndim == 1:
+            x = x[None, :]
+        x = x[:, :dim]
+        h1 = np.maximum(0.0, x @ w1.T + b1)
+        h2 = np.maximum(0.0, h1 @ w2.T + b2)
+        return ((h2 @ w3.T + b3).reshape(-1) * scale).astype(np.float32)
+
+    return phi
+
+
+def add_potential_shaping(episodes, gamma=0.99, coef=1.0, potential_fn=None):
+    """Add potential-based reward shaping to every step in place.
+
+    r'_t = r_t + coef * (gamma * phi(s_{t+1}) - phi(s_t)), with the
+    terminal state's potential taken as 0. Because the term is a
+    difference of a state potential, the optimal policy is unchanged;
+    it only densifies credit assignment (a placement/upgrade that
+    raises the board potential gets immediate reward).
+    """
+    if coef == 0:
+        return episodes
+    for ep in episodes:
+        if not ep:
+            continue
+        states = np.asarray([st['state'] for st in ep], dtype=np.float32)
+        phi = (potential_fn(states) if potential_fn is not None
+               else structured_board_potential(states))
+        n = len(ep)
+        for t, step in enumerate(ep):
+            next_phi = float(phi[t + 1]) if t + 1 < n else 0.0
+            step['reward'] = float(step.get('reward', 0.0)) + coef * (
+                gamma * next_phi - float(phi[t]))
+    return episodes
+
+
 def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
                entropy_coef, value_coef, target_kl=None, clip_value=True,
                critic_only=False, anchor=None, anchor_coef=0.0):
@@ -358,13 +446,16 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
 
 
 def run_mid_eval(policy_json, faction, difficulty, episodes, runner_path,
-                 traj_dir, workers, map_arg='plains'):
+                 traj_dir, workers, map_arg='plains', match_mode='standard',
+                 max_waves=None):
     """Run a deterministic evaluation on fixed seeds (100..100*episodes)."""
     seeds = [100 * (i + 1) for i in range(episodes)]
     eval_traj = traj_dir / '_mid_eval.jsonl'
     eval_sum = traj_dir / '_mid_eval_summary.json'
     extra = ['--faction', faction, '--map', map_arg, '--deterministic',
              '--seeds', ','.join(str(s) for s in seeds)]
+    if match_mode == 'endless':
+        extra += ['--match-mode', 'endless', '--max-waves', str(max_waves or 60)]
     eps, summary = collect_trajectories(
         policy_json, episodes, difficulty, eval_traj, eval_sum,
         runner_path, extra_args=extra, workers=workers)
@@ -375,6 +466,7 @@ def run_mid_eval(policy_json, faction, difficulty, episodes, runner_path,
         'episodes': st['episodes'],
         'win_rate': st['win_rate'] or 0.0,
         'avg_wave': st['avg_wave'] or 0.0,
+        'median_wave': st.get('median_wave', st['avg_wave'] or 0.0),
         'mean_reward': st['mean_reward'] or 0.0,
     }
 
@@ -417,9 +509,16 @@ def main():
                    help='train a schema-2 factorized policy (StructuredActorCritic, '
                         '441-dim state, kind + argument heads). Ignores --arch and '
                         '--state-version; --pretrain/--init-from-scorer unsupported.')
+    p.add_argument('--structured-state-version', type=int, default=1,
+                   choices=[1, 2, 3, 4, 5],
+                   help='structured state layout for a fresh --structured policy '
+                        '(1=441, 2=569, 3=578, 4=591, 5=595); ignored with --init-policy')
     p.add_argument('--init-policy', default=None,
                    help='schema-2 policy JSON to start from (e.g. the output of '
                         'distill_structured.py); requires --structured')
+    p.add_argument('--eval-start', action='store_true',
+                   help='evaluate the starting policy before iteration 1 when '
+                        'using --eval-protocol (also automatic with --init-policy)')
     p.add_argument('--eval-protocol', action='store_true',
                    help='mid-run evals use eval_protocol.py (the exact '
                         'baseline-<faction>-schema1.json pairing of map and '
@@ -485,6 +584,18 @@ def main():
                    help='trajectory output dir '
                         '(default: trajectories-<faction>)')
     p.add_argument('--difficulty', default='hard')
+    p.add_argument('--match-mode', default='standard',
+                   choices=['standard', 'endless'],
+                   help='standard fixed-wave matches or endless generated scaling '
+                        'waves (episode ends on loss or --max-waves)')
+    p.add_argument('--max-waves', type=int, default=60,
+                   help='safety cap on waves in endless training matches')
+    p.add_argument('--potential-coef', type=float, default=0.0,
+                   help='weight of potential-based board-strength shaping '
+                        '(structured schema-2 states only). 0 disables.')
+    p.add_argument('--potential-model', default=None,
+                   help='JSON MLP from train_potential.py; replaces the '
+                        'heuristic board potential when --potential-coef != 0')
     p.add_argument('--map-sample', action='store_true',
                    help='draw each training episode\'s map at random from --map '
                         '(repeat an id to weight it; "random" = procedural map)')
@@ -541,7 +652,14 @@ def main():
             logger.info('Initialised schema-2 policy from %s (hidden=%s)',
                         args.init_policy, policy.hidden)
         else:
-            policy = StructuredActorCritic(hidden=args.hidden_dim).to(device)
+            sdim = {1: STRUCTURED_STATE_DIM, 2: STRUCTURED_STATE_DIM_V2,
+                    3: STRUCTURED_STATE_DIM_V3,
+                    4: STRUCTURED_STATE_DIM_V4,
+                    5: STRUCTURED_STATE_DIM_V5}[args.structured_state_version]
+            policy = StructuredActorCritic(
+                state_dim=sdim, hidden=args.hidden_dim).to(device)
+            logger.info('Fresh schema-2 policy: state_dim=%d hidden=%d',
+                        sdim, args.hidden_dim)
     else:
         if args.init_policy:
             p.error('--init-policy requires --structured')
@@ -587,6 +705,11 @@ def main():
         anchor = (a_s.to(device), a_h.to(device), a_m.to(device), a_q)
         logger.info('Teacher anchor: %d steps from %s', len(a_s), args.anchor_data)
 
+    potential_fn = None
+    if args.potential_model:
+        potential_fn = load_structured_potential(args.potential_model)
+        logger.info('Loaded potential model %s', args.potential_model)
+
     policy_out = Path(args.policy_out)
     best_policy_out = (Path(args.best_policy_out)
                        if args.best_policy_out
@@ -597,13 +720,26 @@ def main():
     if args.eval_stochastic and not args.eval_protocol:
         p.error('--eval-stochastic requires --eval-protocol')
 
+    def eval_key(ev):
+        if args.match_mode == 'endless':
+            return (round(ev.get('avg_wave', 0.0), 2),
+                    round(ev.get('median_wave', ev.get('avg_wave', 0.0)), 2),
+                    round(ev.get('mean_reward', 0.0), 3))
+        return (ev.get('wins', 0), round(ev.get('avg_wave', 0.0), 2),
+                round(ev.get('mean_reward', 0.0), 3))
+
+    def eval_meta(full):
+        return {k: full[k] for k in (
+            'wins', 'episodes', 'win_rate', 'avg_wave', 'median_wave',
+            'mean_reward', 'per_map', 'per_map_waves', 'std_wins') if k in full}
+
     def protocol_eval():
         full = eval_protocol.evaluate(
             policy_out, args.faction, args.eval_episodes, args.difficulty,
             args.workers or 14, stochastic=args.eval_stochastic,
             temperature=args.eval_temperature,
             repeats=args.eval_repeats if args.eval_stochastic else 1,
-            waves=args.eval_waves)
+            waves=args.eval_waves, match_mode=args.match_mode)
         full['std_wins'] = full['wins']
         if args.eval_random_episodes <= 0:
             return full
@@ -615,7 +751,8 @@ def main():
             seeds=list(range(args.eval_random_seed_start,
                              args.eval_random_seed_start + 100 * n, 100)),
             stochastic=args.eval_stochastic, temperature=args.eval_temperature,
-            repeats=1, maps=['random'], waves=args.eval_waves)
+            repeats=1, maps=['random'], waves=args.eval_waves,
+            match_mode=args.match_mode)
         tot = full['episodes'] + rnd['episodes']
         merged = dict(full)
         merged['wins'] = full['wins'] + rnd['wins']
@@ -624,6 +761,8 @@ def main():
         for k in ('avg_wave', 'mean_reward'):
             merged[k] = (full[k] * full['episodes'] + rnd[k] * rnd['episodes']) / tot
         merged['per_map'] = dict(full['per_map'], **rnd['per_map'])
+        merged['per_map_waves'] = dict(full.get('per_map_waves', {}),
+                                       **rnd.get('per_map_waves', {}))
         merged['std_wins'] = full['wins']
         return merged
 
@@ -631,7 +770,8 @@ def main():
     # new best must stay above (Random-map gains can't buy back losses there).
     guard_std = None
 
-    best_eval_key = (-1, -1.0, float('-inf'))  # (wins, avg_wave, mean_reward)
+    best_eval_key = ((-1.0, -1.0, float('-inf')) if args.match_mode == 'endless'
+                     else (-1, -1.0, float('-inf')))
     if args.resume and best_policy_out.exists():
         # Continue the original run's best-so-far instead of re-evaluating
         # the start policy and forgetting every eval since.
@@ -640,23 +780,20 @@ def main():
             if ev:
                 if guard_std is None and 'std_wins' in ev:
                     guard_std = ev['std_wins']
-                best_eval_key = max(best_eval_key, (ev['wins'], round(ev['avg_wave'], 2),
-                                                    round(ev.get('mean_reward', 0.0), 3)))
+                best_eval_key = max(best_eval_key, eval_key(ev))
         logger.info('Resumed best eval key %s (%s)', best_eval_key, best_policy_out)
-    elif args.init_policy and args.eval_protocol and args.eval_every > 0:
+    elif (args.init_policy or args.eval_start) and args.eval_protocol and args.eval_every > 0:
         # The starting policy is the bar to beat: evaluate it first so the
         # end-of-run "restore best" can never hand back something worse.
         policy.export_json(policy_out)
         full = protocol_eval()
-        best_eval_key = (full['wins'], round(full['avg_wave'], 2),
-                         round(full['mean_reward'], 3))
-        guard_std = full.get('std_wins')
+        best_eval_key = eval_key(full)
+        guard_std = full.get('std_wins') if args.match_mode == 'standard' else None
         shutil.copyfile(policy_out, best_policy_out)
-        history.append({'iteration': start_iter, 'eval': {
-            k: full[k] for k in ('wins', 'episodes', 'win_rate', 'avg_wave',
-                                 'mean_reward', 'per_map', 'std_wins') if k in full}})
-        logger.info('  [EVAL start] det wins=%d/%d avg_wave=%.2f %s',
-                    full['wins'], full['episodes'], full['avg_wave'], full['per_map'])
+        history.append({'iteration': start_iter, 'eval': eval_meta(full)})
+        logger.info('  [EVAL start] det wins=%d/%d avg_wave=%.2f median=%.1f %s',
+                    full['wins'], full['episodes'], full['avg_wave'],
+                    full.get('median_wave', full['avg_wave']), full['per_map'])
     target_kl = args.target_kl if (args.target_kl and args.target_kl > 0) else None
 
     end_iter = args.total_iters if args.total_iters else start_iter + args.iters
@@ -677,7 +814,10 @@ def main():
                 traj_path, summary_path, args.runner,
                 extra_args=['--faction', args.faction,
                             '--map', args.map,
-                            '--state-version', str(args.state_version)]
+                            '--state-version', str(args.state_version),
+                            '--match-mode', args.match_mode]
+                + (['--max-waves', str(args.max_waves)]
+                   if args.match_mode == 'endless' else [])
                 + (['--map-sample'] if args.map_sample else []),
                 workers=args.workers)
         except (FileNotFoundError, RuntimeError) as e:
@@ -687,6 +827,10 @@ def main():
             logger.error('iteration %d: no trajectories collected, skipping', it)
             continue
 
+        if args.potential_coef:
+            add_potential_shaping(episodes, gamma=args.gamma,
+                                  coef=args.potential_coef,
+                                  potential_fn=potential_fn)
         compute_gae(episodes, gamma=args.gamma, lam=args.gae_lambda,
                     wave_gamma=args.wave_gamma, wave_lam=args.wave_lambda)
         batch = flatten(episodes, n_actions)
@@ -716,6 +860,9 @@ def main():
                          critic_only=(it - sched_start) <= args.critic_warmup,
                          anchor=anchor, anchor_coef=anchor_coef)
 
+        build_tower_counts = None
+        build_top_share = None
+        build_entropy = None
         if args.structured:
             # Kind mix: build / wait("save") / upgrade, plus the full counts.
             act_counts = np.bincount(batch['heads'][:, 0], minlength=len(ACTION_KINDS))
@@ -723,6 +870,22 @@ def main():
             build_frac = float(act_counts[ACTION_KINDS.index('build')]) / n_act
             save_frac = float(act_counts[ACTION_KINDS.index('wait')]) / n_act
             upg_frac = float(act_counts[ACTION_KINDS.index('upgrade')]) / n_act
+            # Build-tower-head diagnostics: track collapse to one tower
+            # (the failure mode that made weak factions spam their
+            # cheapest tower through 60+ iterations).
+            bh = batch['heads']
+            is_build = bh[:, 0] == ACTION_KINDS.index('build')
+            ti = STRUCTURED_HEAD_NAMES.index('buildTower')
+            picked = bh[is_build, ti]
+            picked = picked[(picked >= 0) & (picked < MAX_BUILD_SLOTS)]
+            bcounts = np.bincount(picked, minlength=MAX_BUILD_SLOTS).astype(np.float64)
+            build_tower_counts = [int(c) for c in bcounts]
+            btot = float(bcounts.sum())
+            if btot > 0:
+                bp = bcounts / btot
+                build_top_share = float(bp.max())
+                nz = bp[bp > 0]
+                build_entropy = float(-(nz * np.log(nz)).sum())
         else:
             act_counts = np.bincount(batch['actions'], minlength=n_actions)
             n_act = max(int(act_counts.sum()), 1)
@@ -738,7 +901,12 @@ def main():
                'entropy_coef': ent_coef,
                'build_frac': build_frac, 'save_frac': save_frac,
                'upgrade_frac': upg_frac, 'top_action': top_action,
-               'action_counts': act_counts.tolist()}
+               'action_counts': act_counts.tolist(),
+               'potential_coef': args.potential_coef}
+        if args.structured:
+            rec['build_tower_counts'] = build_tower_counts
+            rec['build_tower_top_share'] = build_top_share
+            rec['build_tower_entropy'] = build_entropy
 
         policy.export_json(policy_out)
 
@@ -747,18 +915,18 @@ def main():
             try:
                 if args.eval_protocol:
                     full = protocol_eval()
-                    ev = {k: full[k] for k in ('wins', 'episodes', 'win_rate',
-                                               'avg_wave', 'mean_reward', 'per_map',
-                                               'std_wins') if k in full}
+                    ev = eval_meta(full)
                 else:
                     ev = run_mid_eval(policy_out, args.faction, args.difficulty,
                                       args.eval_episodes, args.runner, traj_dir,
-                                      args.workers, map_arg=args.map)
+                                      args.workers, map_arg=args.map,
+                                      match_mode=args.match_mode,
+                                      max_waves=args.max_waves)
                 rec['eval'] = ev
-                key = (ev['wins'], round(ev['avg_wave'], 2),
-                       round(ev.get('mean_reward', 0.0), 3))
+                key = eval_key(ev)
                 is_best = key > best_eval_key
-                if (is_best and args.eval_guard_frac is not None and guard_std
+                if (is_best and args.match_mode == 'standard'
+                        and args.eval_guard_frac is not None and guard_std
                         and ev.get('std_wins', 0) < args.eval_guard_frac * guard_std):
                     logger.info('  [EVAL iter %d] guard: std wins %d < %.2f x %d, not eligible',
                                 it, ev.get('std_wins', 0), args.eval_guard_frac, guard_std)
@@ -768,25 +936,29 @@ def main():
                     shutil.copyfile(policy_out, best_policy_out)
                 logger.info(
                     '  [EVAL iter %d] det wins=%d/%d (%.1f%%) avg_wave=%.1f '
-                    'mean_reward=%.3f %s %s',
+                    'median=%.1f mean_reward=%.3f %s %s',
                     it, ev['wins'], ev['episodes'], 100.0 * ev['win_rate'],
-                    ev['avg_wave'], ev.get('mean_reward', 0.0), ev.get('per_map', ''),
+                    ev['avg_wave'], ev.get('median_wave', ev['avg_wave']),
+                    ev.get('mean_reward', 0.0), ev.get('per_map', ''),
                     '*** NEW BEST ***' if is_best else '')
             except Exception as e:
                 logger.warning('  [EVAL iter %d] failed: %s', it, e)
 
         history.append(rec)
+        bt = ''
+        if args.structured and build_top_share is not None:
+            bt = ' btop=%.2f bent=%.2f' % (build_top_share, build_entropy or 0.0)
         logger.info(
             'iter %d: mean_reward=%.3f win_rate=%s avg_wave=%.1f '
             'mean_len=%.1f pol_loss=%.4f val_loss=%.4f entropy=%.4f '
             'approx_kl=%.4f clip_frac=%.3f ent_coef=%.4f '
-            'mix(build/save/upg)=%.2f/%.2f/%.2f top=%d',
+            'mix(build/save/upg)=%.2f/%.2f/%.2f top=%d%s',
             it, rec['mean_reward'],
             ('%.3f' % rec['win_rate']) if rec['win_rate'] is not None else 'n/a',
             rec['avg_wave'], rec['mean_length'],
             upd['policy_loss'], upd['value_loss'], upd['entropy'],
             upd['approx_kl'], upd['clip_frac'], ent_coef,
-            build_frac, save_frac, upg_frac, top_action)
+            build_frac, save_frac, upg_frac, top_action, bt)
 
         if it % 5 == 0:
             ckpt_path = save_checkpoint(policy, opt, it, history,
@@ -803,10 +975,8 @@ def main():
     # rather than a potentially over-sharpened final iteration.
     if best_policy_out.exists() and best_eval_key[0] >= 0:
         shutil.copyfile(best_policy_out, policy_out)
-        logger.info(
-            'Restored best eval policy (wins=%d, avg_wave=%.2f, '
-            'mean_reward=%.3f) -> %s',
-            best_eval_key[0], best_eval_key[1], best_eval_key[2], policy_out)
+        logger.info('Restored best eval policy (key=%s) -> %s',
+                    best_eval_key, policy_out)
     else:
         policy.export_json(policy_out)
     logger.info('Done. Final policy: %s', policy_out)

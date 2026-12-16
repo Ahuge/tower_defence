@@ -161,6 +161,9 @@ export class BotAI {
   private upcomingWavesSupplier: (() => WaveDefinition[]) | null = null;
   private versusStateSupplier: (() => VersusPublicState | null) | null = null;
   private betweenWavesSupplier: (() => boolean) | null = null;
+  /** Match-level context passed to brains (map/mode/waveCap). Constant
+   *  for a match; omitted callers leave the state features zeroed. */
+  private matchContext: Pick<BotContext, 'mapId' | 'matchMode' | 'waveCap'> = {};
   /** Suppliers for state that mutates between bot ticks — kept as
    *  closures so the driver doesn't hoard a whole-GameScene reference
    *  (keeps the bot module loosely coupled and easier to test). */
@@ -192,6 +195,11 @@ export class BotAI {
    *  suppliers disables the corresponding decision kind — brains
    *  will see empty `sendOptions` / `frontierOptions` lists and
    *  simply won't pick those decisions. */
+  /** Supply constant match context for horizon/map-conditioned policies. */
+  setMatchContext(ctx: Pick<BotContext, 'mapId' | 'matchMode' | 'waveCap'>): void {
+    this.matchContext = { ...ctx };
+  }
+
   setMetaCallbacks(opts: {
     sendCb?: BotSendCallback | null;
     frontierCb?: BotFrontierCallback | null;
@@ -450,6 +458,7 @@ export class BotAI {
         upcomingWaves: this.upcomingWavesSupplier?.() ?? [],
         versus: this.versusStateSupplier?.() ?? undefined,
         betweenWaves,
+        ...this.matchContext,
       };
 
       const decision = b.brain.decide(ctx);

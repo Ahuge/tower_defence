@@ -62,9 +62,19 @@ function makeEventLog(scene: HeadlessScene): EventLog {
   return new EventLog(scene.asScene(), 0);
 }
 
+/** Optional observers for tooling (timelapse recorders etc.). Called
+ *  synchronously with live objects; must not mutate the sim. */
+export interface MatchHooks {
+  onFrame?: (frame: {
+    simTime: number; wave: number; lives: number; gold: number; betweenWaves: boolean;
+    towers: readonly any[]; creeps: readonly any[];
+  }) => void;
+}
+
 export async function runMatch(
   config: MatchConfig,
   brainOverride?: BotBrain | null,
+  hooks?: MatchHooks,
 ): Promise<MatchResult> {
   const wallStart = Date.now();
   const stepMs = config.stepMs ?? 32;
@@ -72,7 +82,7 @@ export async function runMatch(
   const maxWaves = config.maxWaves ?? 60;
 
   try {
-    return await runMatchInner(config, wallStart, stepMs, maxSimMs, maxWaves, brainOverride ?? null);
+    return await runMatchInner(config, wallStart, stepMs, maxSimMs, maxWaves, brainOverride ?? null, hooks);
   } catch (err) {
     return {
       config,
@@ -94,6 +104,7 @@ export async function runMatch(
 async function runMatchInner(
   config: MatchConfig, wallStart: number, stepMs: number, maxSimMs: number, maxWaves: number,
   brainOverride: BotBrain | null,
+  hooks?: MatchHooks,
 ): Promise<MatchResult> {
   // Seed every Math.random equivalent that flows through
   // `systems/Rng` — same (config, seed) pair now gives the same
@@ -279,6 +290,11 @@ async function runMatchInner(
       // 1-indexed past the current wave, so `waves[currentWave]`
       // is wave N+1 — exactly what we want as "upcoming".
       upcomingWaves: waveMgr.waves.slice(waveMgr.currentWave, waveMgr.currentWave + 3),
+      matchMode: config.matchMode,
+      mapId: config.mapId,
+      waveCap: config.matchMode === 'endless'
+        ? maxWaves
+        : (config.waveCount ?? 30),
     };
   }
 
@@ -310,6 +326,11 @@ async function runMatchInner(
       if (!applied) break;
       brainTicksSinceProgress = 0;
     }
+    const emitFrame = (betweenWaves: boolean) => hooks?.onFrame?.({
+      simTime, wave: currentWave, lives, gold: economy.gold, betweenWaves,
+      towers: towerMgr.towers, creeps: creepMgr.creeps,
+    });
+    if (waveMgr.betweenWaves) emitFrame(true);
 
     // Advance the wave.
     if (!waveMgr.hasMoreWaves() && creepMgr.creeps.length === 0) {
@@ -345,6 +366,7 @@ async function runMatchInner(
 
     simTime += stepMs;
     brainTicksSinceProgress++;
+    emitFrame(false);
 
     // In-wave brain upgrades — occasionally let the brain spend
     // kill gold mid-wave (on upgrades). Cheap: one decide() every 30

@@ -918,6 +918,28 @@ python ml/desktop/rl/eval_rl.py --policy ml/desktop/rl/policy-arcane.json \
 verification only — too slow for real training). Alex's desktop needs
 a CUDA torch install for actual runs.
 
+## Additions (2026-12-15)
+
+- **Endless mode.** `run_episode.mts`, `eval_protocol.py` and
+  `train_ppo.py` accept `--match-mode endless` plus a wave cap. In
+  endless, selection is by avg/median waves reached; reaching the cap
+  is a truncation/success.
+- **Structured state v4/v5.** v4 appends unclamped log-wave, endless
+  flag, wave cap, mode-known flag and a 9-dim map one-hot. v5 appends
+  Cypherpunk Firewall state: linked pairs, unpaired Firewalls, beam
+  path coverage and implied DPS. `widen_structured_state.py --to 4|5`
+  widens older policies with zero weights.
+- **Firewall planning.** `src/systems/bots/learning/FirewallPlanning.ts`
+  + `pickFirewallCellInZone` in `RLBrain.ts` pair Firewalls and score
+  beam coverage across active paths, including on-path placements with
+  reroute simulation.
+- **TD-style shaping / diagnostics.** `--potential-coef` adds
+  potential-based board-strength shaping; `--potential-model` loads a
+  learned remaining-waves potential from `train_potential.py`.
+  `analyze_structured_rollouts.py` reports per-head choice/entropy and
+  `reset_structured_head.py` can zero a collapsed head for exploration
+  experiments.
+
 ## Verification status (2026-11-06)
 
 - TS side: `tsc` clean. Random-policy smoke test (2 episodes):

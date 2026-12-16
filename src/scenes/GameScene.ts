@@ -3012,6 +3012,11 @@ export class GameScene extends Phaser.Scene {
         return refund;
       },
     );
+    this.cpuOpponentAI.setMatchContext({
+      mapId: this.mapId,
+      matchMode: this.matchMode === 'endless' ? 'endless' : 'standard',
+      waveCap: this.matchMode === 'endless' ? 60 : (this.waves?.length ?? this.waveCount ?? 30),
+    });
     this.cpuOpponentAI.addBot(CPU_INDEX, this.versus.cpuFaction as FactionId, candidates, this.versus.cpuBrainId,
       this.versus.cpuPolicy as PolicyWeights | null);
 

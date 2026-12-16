@@ -115,6 +115,14 @@ export interface BotContext {
    *  Driver may omit when wave data isn't readily available;
    *  brains MUST behave correctly when this is empty/undefined. */
   upcomingWaves?: WaveDefinition[];
+  /** Optional match context for horizon/mode-conditioned policies.
+   *  HeadlessMatch always supplies these; live callers may omit them
+   *  (treated as unknown rather than a synthetic default). */
+  matchMode?: 'standard' | 'endless';
+  /** Map id (including 'random' for procedural maps), when known. */
+  mapId?: string;
+  /** Total waves for a standard match, or the safety cap in endless. */
+  waveCap?: number;
 }
 
 /** Catalog entry the driver gives the brain so it can decide what

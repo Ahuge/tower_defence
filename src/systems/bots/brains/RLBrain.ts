@@ -75,6 +75,11 @@ import {
   computeArmyExposure,
 } from '../../learning/BoardEncoder';
 import {
+  DEFAULT_FIREWALL_SPEC, firewallBoardFeatures,
+  firewallCandidateCoverage, firewallLinkSpec,
+  isFirewallTowerId, placedFirewalls,
+} from '../learning/FirewallPlanning';
+import {
   RL_POLICY_SCHEMA_LEGACY, RL_POLICY_SCHEMA_STRUCTURED_V2,
   RL_STRUCTURED_HEAD_DIM, RLPolicySchema,
   RL_ACTION_KINDS, RL_MAX_BUILD_SLOTS, RL_ZONE_DIM as RL_CONTRACT_ZONE_DIM,
@@ -279,8 +284,33 @@ export const RL_STRUCTURED_STATE_DIM_V2 =
  *  Appended at the end so v2 policies widen with zero input weights. */
 export const RL_STRUCTURED_WAVE_DIM = 9;
 export const RL_STRUCTURED_STATE_DIM_V3 = RL_STRUCTURED_STATE_DIM_V2 + RL_STRUCTURED_WAVE_DIM; // 578
-export type RLStructuredStateVersion = 1 | 2 | 3;
+/** Structured state v4: v3 plus wave/mode/map context for endless and
+ *  map-specialised policies. Appended at the end so v3 policies widen
+ *  with zero input weights.
+ *    log1p(wave) / 6                 unclamped wave (endless past 40)
+ *    endless 0/1                     ctx.matchMode === 'endless'
+ *    waveCap / 100                   standard total waves or endless cap
+ *    modeKnown 0/1                   ctx.matchMode was supplied
+ *    map one-hot x 9                 MAP_IDS order (last = 'random')
+ */
+export const RL_STRUCTURED_MAP_IDS = [
+  'crossroads', 'fortress', 'gauntlet', 'islands', 'plains',
+  'serpentine', 'siege', 'spiral', 'random',
+] as const;
+export const RL_STRUCTURED_V4_DIM = 4 + RL_STRUCTURED_MAP_IDS.length; // 13
+export const RL_STRUCTURED_STATE_DIM_V4 = RL_STRUCTURED_STATE_DIM_V3 + RL_STRUCTURED_V4_DIM; // 591
+/** Structured state v5: v4 plus firewall beam state (Cypherpunk):
+ *    linkedPairs / 8, unpairedFirewalls / 8, beamCoverageTiles / 20,
+ *    log1p(beamCoverageTiles x firewallDps) / 10
+ *  Firewall itself has damage 0 so its v2 tower-value entries are all
+ *  zero; these let the policy see when a pair is live and how much of
+ *  the lane its beam covers. */
+export const RL_STRUCTURED_FIREWALL_DIM = 4;
+export const RL_STRUCTURED_STATE_DIM_V5 = RL_STRUCTURED_STATE_DIM_V4 + RL_STRUCTURED_FIREWALL_DIM; // 595
+export type RLStructuredStateVersion = 1 | 2 | 3 | 4 | 5;
 export function structuredStateDim(version: RLStructuredStateVersion): number {
+  if (version === 5) return RL_STRUCTURED_STATE_DIM_V5;
+  if (version === 4) return RL_STRUCTURED_STATE_DIM_V4;
   if (version === 3) return RL_STRUCTURED_STATE_DIM_V3;
   return version === 2 ? RL_STRUCTURED_STATE_DIM_V2 : RL_STRUCTURED_STATE_DIM;
 }
@@ -1337,6 +1367,9 @@ export class RLBrain implements BotBrain {
     tower: TowerType,
     zone: number,
   ): { col: number; row: number } | null {
+    if (isFirewallTowerId(tower.id)) {
+      return this.pickFirewallCellInZone(ctx, tower, zone);
+    }
     const cols = ctx.grid?.cols ?? RL_GRID_COLS;
     const rows = ctx.grid?.rows ?? RL_GRID_ROWS;
     const midRow = Math.floor(rows / 2);
@@ -1600,6 +1633,95 @@ export class RLBrain implements BotBrain {
     return bestCell ?? closestCellToPath(ctx, zone);
   }
 
+  /** Firewall placement: prefer a cell that completes a link whose
+   *  beam covers as much active path as possible. A firewall may sit
+   *  on the lane (it also serves as a maze wall): when the candidate
+   *  blocks a path we reroute and score the beam against the new path,
+   *  rejecting cells that would seal the exit. If there is no unpaired
+   *  partner in range, place the first firewall near the lane so the
+   *  second has a good partner cell to link to. */
+  private pickFirewallCellInZone(
+    ctx: BotContext,
+    tower: TowerType,
+    zone: number,
+  ): { col: number; row: number } | null {
+    const cols = ctx.grid?.cols ?? RL_GRID_COLS;
+    const rows = ctx.grid?.rows ?? RL_GRID_ROWS;
+    const paths = (ctx.allPaths ?? []).filter(
+      (p): p is PathPoint[] => !!p && p.length > 0,
+    );
+    const allCandidates = ctx.candidateCells.filter(c => {
+      const z = zoneOfCell(c.col, c.row, cols, rows);
+      return z === zone;
+    });
+    if (allCandidates.length === 0) return null;
+
+    const perPathSets = paths.map(p => {
+      const s = new Set<string>();
+      for (const pt of p) s.add(`${pt.col},${pt.row}`);
+      return s;
+    });
+    const pathSet = new Set<string>();
+    for (const s of perPathSets) for (const k of s) pathSet.add(k);
+
+    const evalPathsFor = (col: number, row: number): PathPoint[][] | null => {
+      const key = `${col},${row}`;
+      if (!pathSet.has(key) || !ctx.grid) return paths;
+      const rowArr = ctx.grid.cells[row];
+      if (!rowArr) return paths;
+      const orig = rowArr[col];
+      rowArr[col] = CellType.Blocked;
+      try {
+        const out: PathPoint[][] = [];
+        for (let i = 0; i < paths.length; i++) {
+          const p = paths[i];
+          if (!perPathSets[i].has(key)) { out.push(p); continue; }
+          const np = findPath(ctx.grid, p[0], p[p.length - 1]);
+          if (!np) return null;
+          out.push(np);
+        }
+        return out;
+      } finally {
+        rowArr[col] = orig;
+      }
+    };
+
+    const spec = firewallLinkSpec(tower.id) ?? DEFAULT_FIREWALL_SPEC;
+    const existing = placedFirewalls(ctx);
+    let best: { col: number; row: number } = allCandidates[0];
+    let bestScore = -Infinity;
+
+    for (const c of allCandidates) {
+      const evalPaths = evalPathsFor(c.col, c.row);
+      if (!evalPaths) continue; // would seal the exit
+      const cand = { col: c.col, row: c.row };
+      const { partner, coverage } = firewallCandidateCoverage(
+        existing, cand, spec, evalPaths,
+      );
+      let score: number;
+      if (partner) {
+        // Active link: coverage is what matters most; tiny tie-break
+        // toward the shorter beam so other cells stay free.
+        score = coverage * 10 - Math.hypot(c.col - partner.col, c.row - partner.row) * 0.01;
+      } else {
+        // First firewall of a pair: sit next to the (new) lane so the
+        // second firewall can find a high-coverage partner across it.
+        let d = Infinity;
+        for (const p of evalPaths) {
+          for (const pt of p) {
+            d = Math.min(d, (pt.col - c.col) ** 2 + (pt.row - c.row) ** 2);
+          }
+        }
+        score = -d;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    return best;
+  }
+
   /** Cheapest upgradable tower: lowest upgradeCost, tie-break
    *  lowest level. upgradeCost 0 means max level — not upgradable. */
   private cheapestUpgradable(ctx: BotContext): PlacedTower | null {
@@ -1703,7 +1825,7 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       throw new Error(`RLBrain: schema-2 policy ${source} must declare base_state_version 8`);
     }
     const ssv = raw.structured_state_version ?? 1;
-    if (ssv !== 1 && ssv !== 2 && ssv !== 3) {
+    if (ssv !== 1 && ssv !== 2 && ssv !== 3 && ssv !== 4 && ssv !== 5) {
       throw new Error(`RLBrain: schema-2 policy ${source} has unknown structured_state_version ${String(ssv)}`);
     }
     const stateDim = structuredStateDim(ssv);
@@ -2187,7 +2309,7 @@ export function extractStructuredState(
       );
     }
   }
-  if (stateVersion === 3) {
+  if (stateVersion >= 3) {
     state.push(clamp01((ctx.wave ?? 0) / 40));
     for (let k = 0; k < 2; k++) {
       const wd = ctx.upcomingWaves?.[k];
@@ -2200,6 +2322,31 @@ export function extractStructuredState(
       }
       state.push(clamp01(Math.log1p(hp) / 12), clamp01(flying / 10), wd.isBoss ? 1 : 0, clamp01(count / 60));
     }
+  }
+  if (stateVersion >= 4) {
+    const modeKnown = ctx.matchMode !== undefined ? 1 : 0;
+    const endless = ctx.matchMode === 'endless' ? 1 : 0;
+    state.push(
+      clamp01(Math.log1p(Math.max(0, ctx.wave ?? 0)) / 6),
+      endless,
+      clamp01((ctx.waveCap ?? 0) / 100),
+      modeKnown,
+    );
+    const mapIdx = RL_STRUCTURED_MAP_IDS.indexOf(
+      (ctx.mapId ?? '') as typeof RL_STRUCTURED_MAP_IDS[number],
+    );
+    for (let i = 0; i < RL_STRUCTURED_MAP_IDS.length; i++) {
+      state.push(i === mapIdx ? 1 : 0);
+    }
+  }
+  if (stateVersion >= 5) {
+    const fw = firewallBoardFeatures(ctx);
+    state.push(
+      clamp01(fw.pairs / 8),
+      clamp01(fw.unpaired / 8),
+      clamp01(fw.coverage / 20),
+      clamp01(Math.log1p(fw.dpsValue) / 10),
+    );
   }
   return state;
 }

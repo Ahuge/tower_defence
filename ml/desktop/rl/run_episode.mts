@@ -63,6 +63,10 @@ const MAP_ARG = getArg('map') ?? 'plains';
 const MAP_SAMPLE = args.includes('--map-sample');
 // Waves per match (RL_WAVE_COUNT, default 20 = the scored match length).
 const WAVE_COUNT = parseInt(process.env.RL_WAVE_COUNT ?? '20', 10);
+// Match mode: standard (fixed wave count) or endless (generated scaling
+// waves until death, capped at MAX_WAVES for training/eval).
+const MATCH_MODE = (getArg('match-mode') ?? process.env.RL_MATCH_MODE ?? 'standard') as 'standard' | 'endless';
+const MAX_WAVES = parseInt(getArg('max-waves') ?? process.env.RL_MAX_WAVES ?? '60', 10);
 const EPISODES = parseInt(getArg('episodes') ?? '8', 10);
 const DIFFICULTY = (getArg('difficulty') ?? 'hard') as 'hard' | 'normal';
 const OUT = getArg('out') ?? 'ml/desktop/rl/trajectories.jsonl';
@@ -81,7 +85,7 @@ const REWARD_WAVE = parseFloat(process.env.RL_REWARD_WAVE ?? '0.1');
 const REWARD_WAVE_LATE = parseFloat(process.env.RL_REWARD_WAVE_LATE ?? String(REWARD_WAVE));
 const REWARD_LATE_FROM = parseInt(process.env.RL_REWARD_LATE_FROM ?? '20', 10);
 // Schema-2 state layout for policy-less runs (a policy's own version wins).
-const STRUCTURED_STATE_VERSION = parseInt(process.env.RL_STRUCTURED_STATE_VERSION ?? '1', 10) as 1 | 2 | 3;
+const STRUCTURED_STATE_VERSION = parseInt(process.env.RL_STRUCTURED_STATE_VERSION ?? '1', 10) as 1 | 2 | 3 | 4 | 5;
 const REWARD_GOLD_COEF = parseFloat(process.env.RL_REWARD_GOLD_COEF ?? '0.002');
 const REWARD_GOLD_CAP = parseFloat(process.env.RL_REWARD_GOLD_CAP ?? '0.2');
 const REWARD_LIFE_PENALTY = parseFloat(process.env.RL_REWARD_LIFE_PENALTY ?? '0.5');
@@ -107,6 +111,14 @@ if (!(FACTION in RL_FACTION_TOWERS)) {
 
 if (DIFFICULTY !== 'hard' && DIFFICULTY !== 'normal') {
   console.error(`--difficulty must be hard|normal, got ${DIFFICULTY}`);
+  process.exit(1);
+}
+if (MATCH_MODE !== 'standard' && MATCH_MODE !== 'endless') {
+  console.error(`--match-mode must be standard|endless, got ${MATCH_MODE}`);
+  process.exit(1);
+}
+if (MATCH_MODE === 'endless' && (!Number.isFinite(MAX_WAVES) || MAX_WAVES < 1)) {
+  console.error(`--max-waves must be >= 1 for endless, got ${MAX_WAVES}`);
   process.exit(1);
 }
 if (!Number.isFinite(EPISODES) || EPISODES < 1) {
@@ -252,8 +264,9 @@ async function main(): Promise<void> {
 
   const maps = resolveMaps(episodes);
   console.log(
-    `RL run: ${episodes} episode(s), ${FACTION}/${DIFFICULTY}, map=${MAP_ARG}, ` +
-    `policy=${POLICY ?? 'random'}, deterministic=${DETERMINISTIC}`,
+    `RL run: ${episodes} episode(s), ${FACTION}/${DIFFICULTY}, mode=${MATCH_MODE}, ` +
+    `map=${MAP_ARG}, policy=${POLICY ?? 'random'}, deterministic=${DETERMINISTIC}` +
+    (MATCH_MODE === 'endless' ? `, maxWaves=${MAX_WAVES}` : ''),
   );
 
   const summaries: EpisodeSummary[] = [];
@@ -293,16 +306,31 @@ async function main(): Promise<void> {
         // brainId is unused when a brain override is supplied, but
         // MatchConfig requires it.
         brainId: `rl-${FACTION}`,
-        matchMode: 'standard',
-        waveCount: WAVE_COUNT,
+        matchMode: MATCH_MODE,
+        ...(MATCH_MODE === 'endless'
+          ? { maxWaves: MAX_WAVES }
+          : { waveCount: WAVE_COUNT }),
         // Survival-length matches need more sim time than the 30 min default.
-        maxSimMs: WAVE_COUNT > 20 ? 6 * 60 * 60 * 1000 : undefined,
+        maxSimMs: MATCH_MODE === 'endless'
+          ? (process.env.RL_MAX_SIM_MS !== undefined
+            ? parseInt(process.env.RL_MAX_SIM_MS, 10)
+            : 12 * 60 * 60 * 1000)
+          : (WAVE_COUNT > 20 ? 6 * 60 * 60 * 1000 : undefined),
         seed,
       },
       brain,
     );
 
-    const won = result.outcome === 'win';
+    // Endless has no win condition: reaching the safety cap is a
+    // successful truncation; dying before it is a loss. Keep `won`
+    // meaningful so summary_stats/selection work for either mode.
+    const hitCap = MATCH_MODE === 'endless'
+      && result.outcome === 'timeout'
+      && result.waveReached >= MAX_WAVES;
+    const won = MATCH_MODE === 'endless' ? hitCap : result.outcome === 'win';
+    const reportedWave = MATCH_MODE === 'endless'
+      ? Math.min(result.waveReached, MAX_WAVES)
+      : result.waveReached;
     if (won) wins++;
     // Terminal +1/-1 on the last step, mark it done.
     brain.finalize(won);
@@ -339,17 +367,20 @@ async function main(): Promise<void> {
       episode: ep,
       mapId,
       total_reward: totalReward,
-      waveReached: result.waveReached,
+      waveReached: reportedWave,
+      livesRemaining: result.livesRemaining,
+      outcome: result.outcome,
       won,
       steps: steps.length,
       ...(brain.getTrajectory()[0]?.structuredHeads
         ? { downgradedActions: brain.getStructuredStats().downgraded }
         : {}),
     });
+    const waveDenom = MATCH_MODE === 'endless' ? MAX_WAVES : WAVE_COUNT;
     console.log(
       `  ep ${ep} [${mapId}] seed=${seed}: ${won ? 'WON' : result.outcome} ` +
-      `wave ${result.waveReached}/20, steps=${steps.length}, ` +
-      `total_reward=${totalReward.toFixed(3)}`,
+      `wave ${reportedWave}/${waveDenom}, lives=${result.livesRemaining}, ` +
+      `steps=${steps.length}, total_reward=${totalReward.toFixed(3)}`,
     );
   }
 
@@ -357,10 +388,18 @@ async function main(): Promise<void> {
   const avgReward = summaries.reduce((s, e) => s + e.total_reward, 0) / summaries.length;
   const avgSteps = summaries.reduce((s, e) => s + e.steps, 0) / summaries.length;
 
-  writeFileSync(SUMMARY, JSON.stringify({ episodes: summaries }, null, 2));
+  writeFileSync(SUMMARY, JSON.stringify({
+    matchMode: MATCH_MODE,
+    maxWaves: MATCH_MODE === 'endless' ? MAX_WAVES : WAVE_COUNT,
+    episodes: summaries,
+  }, null, 2));
 
   console.log(`\n=== Aggregate (${episodes} episodes) ===`);
-  console.log(`win rate: ${wins}/${episodes} (${((wins / episodes) * 100).toFixed(1)}%)`);
+  if (MATCH_MODE === 'endless') {
+    console.log(`cap reached: ${wins}/${episodes} (${((wins / episodes) * 100).toFixed(1)}%)`);
+  } else {
+    console.log(`win rate: ${wins}/${episodes} (${((wins / episodes) * 100).toFixed(1)}%)`);
+  }
   console.log(`avg wave reached: ${avgWave.toFixed(1)}`);
   console.log(`avg total reward: ${avgReward.toFixed(3)}`);
   console.log(`avg steps/episode: ${avgSteps.toFixed(1)}`);

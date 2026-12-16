@@ -1,14 +1,16 @@
 """Widen a schema-2 policy to a later structured state version.
 
 Each structured state version appends inputs at the end of the previous
-one (see RL_STRUCTURED_STATE_DIM_V2/V3 in RLBrain.ts):
-  v1 441 -> v2 569 (per-tower value block) -> v3 578 (wave-horizon block).
+one (see RL_STRUCTURED_STATE_DIM_V2/V3/V4 in RLBrain.ts):
+  v1 441 -> v2 569 (per-tower value block) -> v3 578 (wave-horizon block)
+  -> v4 591 (unclamped wave, match mode/cap, 9-dim map one-hot)
+  -> v5 595 (firewall linked-pair/beam coverage state).
 This adds matching input columns to actor_in and critic_in, initialised to
 zero, so the widened policy computes exactly what the source policy did
 until training learns to use the new inputs.
 
 Usage:
-    python ml/desktop/rl/widen_structured_state.py IN.json OUT.json [--to 2|3]
+    python ml/desktop/rl/widen_structured_state.py IN.json OUT.json [--to 2|3|4|5]
 """
 import argparse
 import json
@@ -16,9 +18,14 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from env import STRUCTURED_STATE_DIM, STRUCTURED_STATE_DIM_V2, STRUCTURED_STATE_DIM_V3  # noqa: E402
+from env import (  # noqa: E402
+    STRUCTURED_STATE_DIM, STRUCTURED_STATE_DIM_V2, STRUCTURED_STATE_DIM_V3,
+    STRUCTURED_STATE_DIM_V4, STRUCTURED_STATE_DIM_V5,
+)
 
-DIMS = {1: STRUCTURED_STATE_DIM, 2: STRUCTURED_STATE_DIM_V2, 3: STRUCTURED_STATE_DIM_V3}
+DIMS = {1: STRUCTURED_STATE_DIM, 2: STRUCTURED_STATE_DIM_V2,
+        3: STRUCTURED_STATE_DIM_V3, 4: STRUCTURED_STATE_DIM_V4,
+        5: STRUCTURED_STATE_DIM_V5}
 
 
 def widen(d, to=2):

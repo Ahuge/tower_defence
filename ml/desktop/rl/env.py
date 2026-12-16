@@ -194,6 +194,21 @@ STRUCTURED_STATE_DIM_V2 = STRUCTURED_STATE_DIM + MAX_TOWER_TARGETS * STRUCTURED_
 # block (wave/40; next two waves' log total HP, flying, boss, count).
 STRUCTURED_WAVE_DIM = 9
 STRUCTURED_STATE_DIM_V3 = STRUCTURED_STATE_DIM_V2 + STRUCTURED_WAVE_DIM  # 578
+# Structured state v4: v3 plus wave/mode/map context:
+#   log1p(wave)/6, endless 0/1, waveCap/100, modeKnown 0/1,
+#   map one-hot x MAP_IDS (crossroads, fortress, gauntlet, islands, plains,
+#   serpentine, siege, spiral, random).
+STRUCTURED_MAP_IDS = (
+    'crossroads', 'fortress', 'gauntlet', 'islands', 'plains',
+    'serpentine', 'siege', 'spiral', 'random',
+)
+STRUCTURED_V4_DIM = 4 + len(STRUCTURED_MAP_IDS)  # 13
+STRUCTURED_STATE_DIM_V4 = STRUCTURED_STATE_DIM_V3 + STRUCTURED_V4_DIM  # 591
+# Structured state v5: v4 plus firewall beam state (Cypherpunk):
+#   linkedPairs/8, unpairedFirewalls/8, beamCoverageTiles/20,
+#   log1p(beamCoverageTiles * firewallDps)/10.
+STRUCTURED_FIREWALL_DIM = 4
+STRUCTURED_STATE_DIM_V5 = STRUCTURED_STATE_DIM_V4 + STRUCTURED_FIREWALL_DIM  # 595
 
 # Buildable towers per faction, in action order (cost order). The RL
 # policy is faction-agnostic: for tower i, actions
@@ -549,7 +564,10 @@ def summary_stats(summary, fallback=None):
     if isinstance(eps, list) and eps:
         stats['episodes'] = len(eps)
         stats['win_rate'] = float(np.mean([bool(e.get('won', False)) for e in eps]))
-        stats['avg_wave'] = float(np.mean([e.get('waveReached', 0) for e in eps]))
+        waves = [e.get('waveReached', 0) for e in eps]
+        stats['avg_wave'] = float(np.mean(waves))
+        stats['median_wave'] = float(np.median(waves))
+        stats['max_wave'] = int(max(waves))
         stats['mean_reward'] = float(np.mean([e.get('total_reward', 0.0) for e in eps]))
         stats['mean_length'] = float(np.mean([e.get('steps', 0) for e in eps]))
     for key, aliases in [('win_rate', ('winRate',)),
@@ -580,6 +598,8 @@ def episode_stats(episodes):
         'episodes': len(episodes),
         'mean_reward': float(np.mean(rewards)),
         'avg_wave': float(np.mean(waves)),
+        'median_wave': float(np.median(waves)),
+        'max_wave': int(max(waves)) if waves else 0,
         'mean_length': float(np.mean([len(ep) for ep in episodes])),
         'win_rate': wins,
     }

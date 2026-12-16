@@ -248,6 +248,7 @@ from env import (  # noqa: E402
     ACTION_KINDS, MAX_BUILD_SLOTS, STRUCTURED_ACTION_HEADS, STRUCTURED_HEAD_DIM,
     STRUCTURED_HEAD_NAMES, STRUCTURED_HEAD_PARENTS, STRUCTURED_KIND_HEADS,
     STRUCTURED_STATE_DIM, STRUCTURED_STATE_DIM_V2, STRUCTURED_STATE_DIM_V3,
+    STRUCTURED_STATE_DIM_V4, STRUCTURED_STATE_DIM_V5,
 )
 
 
@@ -397,7 +398,12 @@ class StructuredActorCritic(nn.Module):
             'build_slots': MAX_BUILD_SLOTS,
             'base_state_version': 8,
             'state_dim': self.state_dim,
-            'structured_state_version': {STRUCTURED_STATE_DIM_V2: 2, STRUCTURED_STATE_DIM_V3: 3}.get(self.state_dim, 1),
+            'structured_state_version': {
+                STRUCTURED_STATE_DIM_V2: 2,
+                STRUCTURED_STATE_DIM_V3: 3,
+                STRUCTURED_STATE_DIM_V4: 4,
+                STRUCTURED_STATE_DIM_V5: 5,
+            }.get(self.state_dim, 1),
             'hidden': self.hidden,
             'action_dim': self.action_dim,
             'layers': layers,

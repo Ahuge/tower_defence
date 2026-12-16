@@ -23,6 +23,7 @@ import argparse
 import json
 import math
 import os
+import statistics
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -36,7 +37,8 @@ EVAL_SEEDS = list(range(100, 2600, 100))
 
 
 def run_one(i, policy, faction, difficulty, tmp, seeds=EVAL_SEEDS,
-            stochastic=False, temperature=1.0, repeat=0, maps=MAPS, waves=20):
+            stochastic=False, temperature=1.0, repeat=0, maps=MAPS, waves=20,
+            match_mode='standard'):
     m, seed = maps[i % len(maps)], seeds[i % len(seeds)]
     tag = f'r{repeat}ep{i}'
     traj, summ = Path(tmp) / f'{tag}.jsonl', Path(tmp) / f'{tag}.json'
@@ -44,6 +46,8 @@ def run_one(i, policy, faction, difficulty, tmp, seeds=EVAL_SEEDS,
            '--faction', faction, '--difficulty', difficulty, '--map', m,
            '--seeds', str(seed), '--episodes', '1',
            '--out', str(traj), '--summary', str(summ)]
+    if match_mode == 'endless':
+        cmd += ['--match-mode', 'endless', '--max-waves', str(waves)]
     env = dict(os.environ)
     env['RL_WAVE_COUNT'] = str(waves)
     if stochastic:
@@ -67,7 +71,8 @@ def run_one(i, policy, faction, difficulty, tmp, seeds=EVAL_SEEDS,
 
 
 def evaluate(policy, faction, episodes=80, difficulty='hard', workers=14, seeds=EVAL_SEEDS,
-             stochastic=False, temperature=1.0, repeats=1, maps=MAPS, waves=20):
+             stochastic=False, temperature=1.0, repeats=1, maps=MAPS, waves=20,
+             match_mode='standard'):
     """Run the protocol and return the results dict (see module doc)."""
     if repeats > 1 and not stochastic:
         raise ValueError('repeats > 1 only makes sense with stochastic play')
@@ -75,29 +80,37 @@ def evaluate(policy, faction, episodes=80, difficulty='hard', workers=14, seeds=
     jobs = [(r, i) for r in range(repeats) for i in range(episodes)]
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(workers) as ex:
         eps = list(ex.map(lambda ri: run_one(ri[1], policy, faction, difficulty, tmp, seeds,
-                                             stochastic, temperature, ri[0], maps, waves),
+                                             stochastic, temperature, ri[0], maps, waves,
+                                             match_mode),
                          jobs))
     n = len(eps)
     wins = sum(e['won'] for e in eps)
     per_repeat = [sum(e['won'] for e in eps if e['repeat'] == r) for r in range(repeats)]
     p = wins / n
     per_map = {}
+    per_map_waves = {}
     for m in maps:
         me = [e for e in eps if e['mapId'] == m]
         if me:
             per_map[m] = f"{sum(e['won'] for e in me)}/{len(me)}"
+            per_map_waves[m] = sum(e['waveReached'] for e in me) / len(me)
+    waves_reached = [e['waveReached'] for e in eps]
     return {
         'policy': str(policy), 'faction': faction,
-        'difficulty': difficulty, 'episodes': n, 'deterministic': not stochastic,
+        'difficulty': difficulty, 'match_mode': match_mode,
+        'episodes': n, 'deterministic': not stochastic,
         'temperature': temperature if stochastic else None, 'repeats': repeats,
         'maps': list(maps), 'waves': waves,
         'wins': wins, 'win_rate': p, 'win_rate_stderr': math.sqrt(p * (1 - p) / n),
         'wins_per_repeat': per_repeat,
-        'avg_wave': sum(e['waveReached'] for e in eps) / n,
+        'avg_wave': sum(waves_reached) / n,
+        'median_wave': float(statistics.median(waves_reached)),
+        'max_wave': max(waves_reached) if waves_reached else 0,
         'mean_reward': sum(e['totalReward'] for e in eps) / n,
         'mean_episode_length': sum(e['steps'] for e in eps) / n,
         'downgraded_actions': sum(e['downgradedActions'] for e in eps),
         'per_map': per_map,
+        'per_map_waves': per_map_waves,
         'episodes_detail': eps,
     }
 
@@ -124,13 +137,16 @@ def main():
                    help='comma-separated map ids instead of the 8 standard maps '
                         '(e.g. "random": the procedural map, generated from each seed)')
     p.add_argument('--waves', type=int, default=20,
-                   help='waves per match (20 = the scored length; more = survival)')
+                   help='waves per match (20 = the scored length; more = survival). '
+                        'For --match-mode endless this is the simulation cap.')
+    p.add_argument('--match-mode', default='standard', choices=['standard', 'endless'],
+                   help='standard fixed-wave match or endless scaling waves')
     args = p.parse_args()
     seeds = list(range(args.seed_start, args.seed_start + 100 * args.n_seeds, 100))
     maps = args.maps.split(',') if args.maps else MAPS
     out = evaluate(args.policy, args.faction, args.episodes, args.difficulty,
                    args.workers, seeds, args.stochastic, args.temperature, args.repeats,
-                   maps, args.waves)
+                   maps, args.waves, args.match_mode)
     out['seeds'] = seeds
     out['policy'] = str(args.policy)
     if args.out:
