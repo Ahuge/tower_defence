@@ -922,10 +922,12 @@ a CUDA torch install for actual runs.
 
 - **Entity/pointer architecture.** `--entity-pointer` selects
   `EntityPointerActorCritic`: state v6 (787 dims) includes tower
-  definitions and tower positions; build/tower/frontier tokens feed
+  definitions and tower positions; build/tower/frontier/zone tokens feed
   pointer heads for `buildTower`/`upgradeTarget`/`sellTarget`/
-  `manageTarget`. Action contract/masks are unchanged. Python/TS parity
-  is pinned by `entity-pointer-parity.json`; `convert_to_entity_pointer.py`
+  `manageTarget`, with `buildZone` a conditional candidate pointer over
+  zone tokens (tower density, coverage, maze, exposure, topology,
+  synergy). Action contract/masks are unchanged. Python/TS parity is
+  pinned by `entity-pointer-parity.json`; `convert_to_entity_pointer.py`
   warm-starts from an old schema-2 policy.
 
 ## Additions (2026-12-15)

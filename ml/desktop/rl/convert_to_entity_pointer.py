@@ -41,7 +41,7 @@ def main():
         nsd[f'{name}.weight'] = w
         nsd[f'{name}.bias'] = b
     for h in STRUCTURED_HEAD_NAMES:
-        if h in EntityPointerActorCritic.POINTER_HEADS:
+        if h in EntityPointerActorCritic.POINTER_HEADS or h == 'buildZone':
             continue
         nsd[f'heads.{h}.weight'] = osd[f'heads.{h}.weight']
         nsd[f'heads.{h}.bias'] = osd[f'heads.{h}.bias']

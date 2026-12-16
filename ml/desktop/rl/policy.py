@@ -453,6 +453,7 @@ _BUILD_TOKEN_DIM = STRUCTURED_BUILD_SLOT_DIM + STRUCTURED_TOWER_DEF_DIM  # 19
 _TOWER_TOKEN_DIM = (STRUCTURED_TOWER_SLOT_DIM + 4 +
                     STRUCTURED_TOWER_POS_DIM + STRUCTURED_TOWER_DEF_DIM)  # 29
 _FRONTIER_TOKEN_DIM = STRUCTURED_FRONTIER_SLOT_DIM  # 8
+_ZONE_TOKEN_DIM = 8  # per-zone spatial/maze/exposure/topology/aura features
 _POINTER_HEADS = ('buildTower', 'upgradeTarget', 'sellTarget', 'manageTarget')
 _POINTER_TOKEN_GROUP = {
     'buildTower': 'build',
@@ -504,9 +505,13 @@ class EntityPointerActorCritic(StructuredActorCritic):
         self.build_token = _ortho_linear(_BUILD_TOKEN_DIM, d)
         self.tower_token = _ortho_linear(_TOWER_TOKEN_DIM, d)
         self.frontier_token = _ortho_linear(_FRONTIER_TOKEN_DIM, d)
+        self.zone_token = _ortho_linear(_ZONE_TOKEN_DIM, d)
         heads = {}
         for h in STRUCTURED_HEAD_NAMES:
-            if h in self.POINTER_HEADS:
+            if h == 'buildZone':
+                # conditional candidate pointer: query from [global, tower token]
+                heads[h] = _ortho_linear(2 * d, d, gain=math.sqrt(2.0))
+            elif h in self.POINTER_HEADS:
                 # query projection d -> d; token keys are the tokens
                 heads[h] = _ortho_linear(d, d, gain=math.sqrt(2.0))
             else:
@@ -558,7 +563,17 @@ class EntityPointerActorCritic(StructuredActorCritic):
                             _V6_FRONTIER_START + MAX_OWNED_FRONTIER * _FRONTIER_TOKEN_DIM
                             ].reshape(B, MAX_OWNED_FRONTIER, _FRONTIER_TOKEN_DIM)
         front_tok = torch.tanh(self.frontier_token(front_feat))
-        tokens = {'build': build_tok, 'tower': tower_tok, 'frontier': front_tok}
+        # Base v8 zone features at 8 build slots: 5 spatial (18..22),
+        # 24 zone spatial (23..46), 12 maze (47..58), 12 exposure
+        # (59..70), 24 topology (71..94), 4 aura (95..98), 24 synergy
+        # (99..122). One 8-dim token per zone, in the canonical order.
+        z = lambda lo: state[:, lo:lo + 12]
+        zone_feat = torch.stack([
+            z(23), z(35), z(47), z(59), z(71), z(83), z(99), z(111),
+        ], dim=-1)
+        zone_tok = torch.tanh(self.zone_token(zone_feat))
+        tokens = {'build': build_tok, 'tower': tower_tok,
+                  'frontier': front_tok, 'zone': zone_tok}
         return a2, value, tokens
 
     def trunk(self, state):
@@ -566,6 +581,18 @@ class EntityPointerActorCritic(StructuredActorCritic):
         return features, value
 
     def head_logits(self, head, features, parent_idx=None, tokens=None):
+        if head == 'buildZone':
+            if tokens is None:
+                raise ValueError('EntityPointerActorCritic: buildZone needs tokens')
+            B = features.shape[0]
+            if parent_idx is None:
+                parent_tok = torch.zeros_like(features)
+            else:
+                idx = parent_idx.clamp(min=0, max=tokens['build'].shape[1] - 1)
+                parent_tok = tokens['build'][torch.arange(B, device=features.device), idx]
+                parent_tok = parent_tok * (parent_idx >= 0).unsqueeze(-1).to(features.dtype)
+            q = torch.tanh(self.heads[head](torch.cat([features, parent_tok], dim=-1)))
+            return torch.einsum('bd,bnd->bn', q, tokens['zone']) / math.sqrt(features.shape[-1])
         if head in self.POINTER_HEADS:
             if tokens is None:
                 raise ValueError(f'EntityPointerActorCritic: {head} needs tokens')
@@ -618,11 +645,9 @@ class EntityPointerActorCritic(StructuredActorCritic):
             layers[f'{name}_b'] = sd[f'{name}.bias'].tolist()
         layers['value_w'] = sd['value_head.weight'].tolist()
         layers['value_b'] = sd['value_head.bias'].tolist()
-        for name, key in (('build_token', 'build_token'),
-                          ('tower_token', 'tower_token'),
-                          ('frontier_token', 'frontier_token')):
-            layers[f'{key}_w'] = sd[f'{name}.weight'].tolist()
-            layers[f'{key}_b'] = sd[f'{name}.bias'].tolist()
+        for key in ('build_token', 'tower_token', 'frontier_token', 'zone_token'):
+            layers[f'{key}_w'] = sd[f'{key}.weight'].tolist()
+            layers[f'{key}_b'] = sd[f'{key}.bias'].tolist()
         for h in STRUCTURED_HEAD_NAMES:
             layers[f'{head_layer_name(h)}_w'] = sd[f'heads.{h}.weight'].tolist()
             layers[f'{head_layer_name(h)}_b'] = sd[f'heads.{h}.bias'].tolist()
@@ -659,7 +684,7 @@ class EntityPointerActorCritic(StructuredActorCritic):
             sd[f'{name}.bias'] = torch.tensor(L[f'{name}_b'])
         sd['value_head.weight'] = torch.tensor(L['value_w'])
         sd['value_head.bias'] = torch.tensor(L['value_b'])
-        for key in ('build_token', 'tower_token', 'frontier_token'):
+        for key in ('build_token', 'tower_token', 'frontier_token', 'zone_token'):
             sd[f'{key}.weight'] = torch.tensor(L[f'{key}_w'])
             sd[f'{key}.bias'] = torch.tensor(L[f'{key}_b'])
         for h in STRUCTURED_HEAD_NAMES:

@@ -338,6 +338,7 @@ export const RL_STRUCTURED_TOWER_TOKEN_DIM =
   RL_STRUCTURED_TOWER_SLOT_DIM + RL_STRUCTURED_TOWER_VALUE_DIM +
   RL_STRUCTURED_TOWER_POS_DIM + RL_STRUCTURED_TOWER_DEF_DIM; // 29
 export const RL_STRUCTURED_FRONTIER_TOKEN_DIM = RL_STRUCTURED_FRONTIER_SLOT_DIM; // 8
+export const RL_STRUCTURED_ZONE_TOKEN_DIM = 8;
 /** Heads that become pointer/query heads in the entity_pointer arch. */
 export const ENTITY_POINTER_HEADS: ReadonlySet<RLHeadName> = new Set<RLHeadName>([
   'buildTower', 'upgradeTarget', 'sellTarget', 'manageTarget',
@@ -789,6 +790,7 @@ export interface PolicyWeights {
     build_token_w?: number[][]; build_token_b?: number[];
     tower_token_w?: number[][]; tower_token_b?: number[];
     frontier_token_w?: number[][]; frontier_token_b?: number[];
+    zone_token_w?: number[][]; zone_token_b?: number[];
     value_w: number[][];
     value_b: number[];
   };
@@ -1935,8 +1937,11 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       check('build_token', H, RL_STRUCTURED_BUILD_TOKEN_DIM);
       check('tower_token', H, RL_STRUCTURED_TOWER_TOKEN_DIM);
       check('frontier_token', H, RL_STRUCTURED_FRONTIER_TOKEN_DIM);
+      check('zone_token', H, RL_STRUCTURED_ZONE_TOKEN_DIM);
       for (const head of RL_HEAD_NAMES) {
-        if (ENTITY_POINTER_HEADS.has(head)) {
+        if (head === 'buildZone') {
+          check(structuredHeadLayer(head), H, 2 * H); // [global, tower-token] query
+        } else if (ENTITY_POINTER_HEADS.has(head)) {
           check(structuredHeadLayer(head), H, H); // query projection
         } else {
           check(structuredHeadLayer(head), RL_HEAD_SIZES[head], structuredHeadInputDim(head, H));
@@ -2519,6 +2524,7 @@ export interface EntityPointerTokens {
   build: number[][];
   tower: number[][];
   frontier: number[][];
+  zone: number[][];
 }
 
 const V6_BUILD_START = RL_STRUCTURED_BASE_DIM;
@@ -2576,7 +2582,16 @@ function encodeEntityPointerTokens(
     for (let k = 0; k < RL_STRUCTURED_FRONTIER_SLOT_DIM; k++) x.push(state[fs + k] ?? 0);
     frontier.push(matvecTanh(fw, fb, x));
   }
-  return { build, tower, frontier };
+
+  const zone: number[][] = [];
+  const zw = L.zone_token_w!;
+  const zb = L.zone_token_b!;
+  const zoneSlices = [23, 35, 47, 59, 71, 83, 99, 111];
+  for (let z = 0; z < RL_ZONE_DIM; z++) {
+    const x = zoneSlices.map(lo => state[lo + z] ?? 0);
+    zone.push(matvecTanh(zw, zb, x));
+  }
+  return { build, tower, frontier, zone };
 }
 
 /** Actor trunk features and critic value for a schema-2 policy. */
@@ -2614,6 +2629,22 @@ export function structuredHeadLogits(
 ): number[] {
   const L = p.layers as unknown as Record<string, number[][] | number[]>;
   const name = structuredHeadLayer(head);
+  if (p.arch === 'entity_pointer' && head === 'buildZone') {
+    if (!tokens) throw new Error('structuredHeadLogits: buildZone needs entity tokens');
+    const parentTok = parentIdx >= 0 && parentIdx < tokens.build.length
+      ? tokens.build[parentIdx]
+      : new Array<number>(features.length).fill(0);
+    const q = matvecTanh(
+      L[`${name}_w`] as number[][], L[`${name}_b`] as number[],
+      [...features, ...parentTok],
+    );
+    const invRoot = 1 / Math.sqrt(features.length);
+    return tokens.zone.map(k => {
+      let s = 0;
+      for (let i = 0; i < q.length; i++) s += q[i] * k[i];
+      return s * invRoot;
+    });
+  }
   if (p.arch === 'entity_pointer' && ENTITY_POINTER_HEADS.has(head)) {
     if (!tokens) throw new Error(`structuredHeadLogits: ${head} needs entity tokens`);
     const q = matvecTanh(L[`${name}_w`] as number[][], L[`${name}_b`] as number[], features);
