@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-12-16
+
+### Entity/Pointer Schema-2 Policy Architecture (Stage 1)
+
+Added a second schema-2 architecture, `entity_pointer`, while keeping the
+existing factorized contract, masks and trajectory format unchanged.
+Structured state v6 (787 dims) appends each roster tower's definition
+vector to the build slots (cost, damage, range, fire rate, DPS, ultimate,
+role one-hot, firewall/mobile/slow/aura flags) and exact positions for the
+32 placed-tower slots. The new policy parses state into build, tower and
+frontier tokens: `buildTower`, `upgradeTarget`, `sellTarget` and
+`manageTarget` are pointer queries over token encodings instead of fixed
+linear heads; `kind`, `buildZone`, `branch`, send/frontier and
+`manage_action` stay linear parent-conditioned heads. Tower definitions
+and token encoders are shared foundations for later cross-faction
+training.
+
+Added `--entity-pointer` to `train_ppo.py`, a state-v6/v6-policy parity
+fixture (`entity-pointer-parity.json`), a Python/TS parity test, and
+`convert_to_entity_pointer.py` to warm-start the new architecture from an
+existing schema-2 policy (actor/critic/value and non-pointer heads copied;
+tokens and pointer heads fresh). A first Cypherpunk endless pilot from a
+converted old policy improved from 18.55 avg waves at start to 22.5 at
+iteration 5, but had not converged when stopped at iteration 5; no
+policy is shipped.
+
 ## 2026-12-15
 
 ### RL Harness Gets Endless Mode, Map/Horizon State, and Firewall Awareness

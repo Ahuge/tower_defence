@@ -245,10 +245,15 @@ class ActorCritic(nn.Module):
 # ---------------------------------------------------------------------------
 
 from env import (  # noqa: E402
-    ACTION_KINDS, MAX_BUILD_SLOTS, STRUCTURED_ACTION_HEADS, STRUCTURED_HEAD_DIM,
-    STRUCTURED_HEAD_NAMES, STRUCTURED_HEAD_PARENTS, STRUCTURED_KIND_HEADS,
-    STRUCTURED_STATE_DIM, STRUCTURED_STATE_DIM_V2, STRUCTURED_STATE_DIM_V3,
-    STRUCTURED_STATE_DIM_V4, STRUCTURED_STATE_DIM_V5,
+    ACTION_KINDS, MAX_BUILD_ACTIONS, MAX_BUILD_SLOTS, MAX_TOWER_TARGETS,
+    MAX_OWNED_FRONTIER, STRUCTURED_ACTION_HEADS, STRUCTURED_BUILD_SLOT_DIM,
+    STRUCTURED_BUILD_SLOTS, STRUCTURED_FRONTIER_SLOT_DIM,
+    STRUCTURED_HEAD_DIM, STRUCTURED_HEAD_NAMES, STRUCTURED_HEAD_PARENTS,
+    STRUCTURED_KIND_HEADS, STRUCTURED_STATE_DIM, STRUCTURED_STATE_DIM_V2,
+    STRUCTURED_STATE_DIM_V3, STRUCTURED_STATE_DIM_V4,
+    STRUCTURED_STATE_DIM_V5, STRUCTURED_STATE_DIM_V6,
+    STRUCTURED_TOWER_DEF_DIM, STRUCTURED_TOWER_POS_DIM,
+    STRUCTURED_TOWER_SLOT_DIM, STRUCTURED_VERSUS_DIM, STATE_DIM_V8,
 )
 
 
@@ -436,10 +441,241 @@ class StructuredActorCritic(nn.Module):
         return model
 
 
+_V6_BASE = STATE_DIM_V8 + (STRUCTURED_BUILD_SLOTS - MAX_BUILD_ACTIONS)  # 123
+_V6_BUILD_START = _V6_BASE
+_V6_TOWER_START = _V6_BUILD_START + STRUCTURED_BUILD_SLOTS * STRUCTURED_BUILD_SLOT_DIM
+_V6_FRONTIER_START = _V6_TOWER_START + MAX_TOWER_TARGETS * STRUCTURED_TOWER_SLOT_DIM
+_V6_VERSUS_START = _V6_FRONTIER_START + MAX_OWNED_FRONTIER * STRUCTURED_FRONTIER_SLOT_DIM
+_V6_VALUE_START = _V6_VERSUS_START + STRUCTURED_VERSUS_DIM
+_V6_DEF_START = STRUCTURED_STATE_DIM_V5
+_V6_POS_START = _V6_DEF_START + STRUCTURED_BUILD_SLOTS * STRUCTURED_TOWER_DEF_DIM
+_BUILD_TOKEN_DIM = STRUCTURED_BUILD_SLOT_DIM + STRUCTURED_TOWER_DEF_DIM  # 19
+_TOWER_TOKEN_DIM = (STRUCTURED_TOWER_SLOT_DIM + 4 +
+                    STRUCTURED_TOWER_POS_DIM + STRUCTURED_TOWER_DEF_DIM)  # 29
+_FRONTIER_TOKEN_DIM = STRUCTURED_FRONTIER_SLOT_DIM  # 8
+_POINTER_HEADS = ('buildTower', 'upgradeTarget', 'sellTarget', 'manageTarget')
+_POINTER_TOKEN_GROUP = {
+    'buildTower': 'build',
+    'upgradeTarget': 'tower',
+    'sellTarget': 'tower',
+    'manageTarget': 'frontier',
+}
+
+
+class EntityPointerActorCritic(StructuredActorCritic):
+    """Schema-2 entity/pointer policy (stage 1).
+
+    Keeps the exact same factorized action contract/masks as
+    StructuredActorCritic, but changes how head logits are produced:
+
+    - The board state (v6) is parsed into build-slot, placed-tower and
+      frontier tokens. Build tokens carry the roster's tower-definition
+      vector; tower tokens carry their slot/value/position features plus
+      the definition looked up from the roster index.
+    - buildTower, upgradeTarget, sellTarget and manageTarget are pointer
+      heads: a query from the global actor features attends (dot product)
+      over the token encodings instead of a fixed linear layer over state.
+    - Other heads keep their linear parent-conditioned form.
+
+    All token math is mirrored by RLBrain.ts for live/headless parity.
+    """
+
+    arch = 'entity_pointer'
+    POINTER_HEADS = _POINTER_HEADS
+
+    def __init__(self, state_dim=STRUCTURED_STATE_DIM_V6, hidden=128):
+        nn.Module.__init__(self)
+        if state_dim != STRUCTURED_STATE_DIM_V6:
+            raise ValueError(
+                f'EntityPointerActorCritic expects state_dim {STRUCTURED_STATE_DIM_V6}, got {state_dim}')
+        if isinstance(hidden, (list, tuple)):
+            hidden = hidden[0]
+        self.state_dim = state_dim
+        self.hidden = [hidden, hidden]
+        self.action_dim = STRUCTURED_HEAD_DIM
+        d = hidden
+        self.actor_in = _ortho_linear(state_dim, d)
+        self.actor_res1 = _ortho_linear(d, d)
+        self.actor_res2 = _ortho_linear(d, d)
+        self.critic_in = _ortho_linear(state_dim, d)
+        self.critic_res1 = _ortho_linear(d, d)
+        self.critic_res2 = _ortho_linear(d, d)
+        self.value_head = _ortho_linear(d, 1, gain=1.0)
+        self.build_token = _ortho_linear(_BUILD_TOKEN_DIM, d)
+        self.tower_token = _ortho_linear(_TOWER_TOKEN_DIM, d)
+        self.frontier_token = _ortho_linear(_FRONTIER_TOKEN_DIM, d)
+        heads = {}
+        for h in STRUCTURED_HEAD_NAMES:
+            if h in self.POINTER_HEADS:
+                # query projection d -> d; token keys are the tokens
+                heads[h] = _ortho_linear(d, d, gain=math.sqrt(2.0))
+            else:
+                parent = STRUCTURED_HEAD_PARENTS.get(h)
+                in_dim = d + (STRUCTURED_ACTION_HEADS[parent] if parent else 0)
+                heads[h] = _ortho_linear(in_dim, STRUCTURED_ACTION_HEADS[h], gain=0.01)
+        self.heads = nn.ModuleDict(heads)
+        with torch.no_grad():
+            self.heads['kind'].bias.copy_(torch.tensor(
+                [KIND_PRIOR_LOGITS[k] for k in ACTION_KINDS]))
+
+    def _encode(self, state):
+        B = state.shape[0]
+        d = self.hidden[0]
+        a0 = torch.tanh(self.actor_in(state))
+        a1 = a0 + torch.tanh(self.actor_res1(a0))
+        a2 = a1 + torch.tanh(self.actor_res2(a1))
+        c0 = torch.tanh(self.critic_in(state))
+        c1 = c0 + torch.tanh(self.critic_res1(c0))
+        c2 = c1 + torch.tanh(self.critic_res2(c1))
+        value = self.value_head(c2).squeeze(-1)
+
+        build_feat = state[:, _V6_BUILD_START:
+                             _V6_BUILD_START + MAX_BUILD_SLOTS * STRUCTURED_BUILD_SLOT_DIM
+                             ].reshape(B, MAX_BUILD_SLOTS, STRUCTURED_BUILD_SLOT_DIM)
+        defs = state[:, _V6_DEF_START:
+                      _V6_DEF_START + MAX_BUILD_SLOTS * STRUCTURED_TOWER_DEF_DIM
+                      ].reshape(B, MAX_BUILD_SLOTS, STRUCTURED_TOWER_DEF_DIM)
+        build_x = torch.cat([build_feat, defs], dim=-1)
+        build_tok = torch.tanh(self.build_token(build_x))
+
+        tower_feat = state[:, _V6_TOWER_START:
+                            _V6_TOWER_START + MAX_TOWER_TARGETS * STRUCTURED_TOWER_SLOT_DIM
+                            ].reshape(B, MAX_TOWER_TARGETS, STRUCTURED_TOWER_SLOT_DIM)
+        tval = state[:, _V6_VALUE_START:
+                      _V6_VALUE_START + MAX_TOWER_TARGETS * 4
+                      ].reshape(B, MAX_TOWER_TARGETS, 4)
+        tpos = state[:, _V6_POS_START:
+                      _V6_POS_START + MAX_TOWER_TARGETS * STRUCTURED_TOWER_POS_DIM
+                      ].reshape(B, MAX_TOWER_TARGETS, STRUCTURED_TOWER_POS_DIM)
+        roster = torch.round(tower_feat[:, :, 1] * MAX_BUILD_SLOTS).long() - 1
+        roster = roster.clamp(min=0, max=MAX_BUILD_SLOTS - 1)
+        gather_idx = roster.unsqueeze(-1).expand(-1, -1, STRUCTURED_TOWER_DEF_DIM)
+        tdef = torch.gather(defs, 1, gather_idx)
+        tower_x = torch.cat([tower_feat, tval, tpos, tdef], dim=-1)
+        tower_tok = torch.tanh(self.tower_token(tower_x))
+
+        front_feat = state[:, _V6_FRONTIER_START:
+                            _V6_FRONTIER_START + MAX_OWNED_FRONTIER * _FRONTIER_TOKEN_DIM
+                            ].reshape(B, MAX_OWNED_FRONTIER, _FRONTIER_TOKEN_DIM)
+        front_tok = torch.tanh(self.frontier_token(front_feat))
+        tokens = {'build': build_tok, 'tower': tower_tok, 'frontier': front_tok}
+        return a2, value, tokens
+
+    def trunk(self, state):
+        features, value, _ = self._encode(state)
+        return features, value
+
+    def head_logits(self, head, features, parent_idx=None, tokens=None):
+        if head in self.POINTER_HEADS:
+            if tokens is None:
+                raise ValueError(f'EntityPointerActorCritic: {head} needs tokens')
+            q = torch.tanh(self.heads[head](features))
+            tok = tokens[_POINTER_TOKEN_GROUP[head]]
+            return torch.einsum('bd,bnd->bn', q, tok) / math.sqrt(features.shape[-1])
+        parent = STRUCTURED_HEAD_PARENTS.get(head)
+        x = features
+        if parent:
+            n = STRUCTURED_ACTION_HEADS[parent]
+            idx = parent_idx.clamp(min=0)
+            one_hot = nn.functional.one_hot(idx, n).to(features.dtype)
+            one_hot = one_hot * (parent_idx >= 0).unsqueeze(-1).to(features.dtype)
+            x = torch.cat([features, one_hot], dim=-1)
+        return self.heads[head](x)
+
+    def evaluate(self, state, heads_idx, masks):
+        features, value, tokens = self._encode(state)
+        kind_idx = heads_idx[:, 0]
+        uses = _KIND_USES.to(state.device)[kind_idx]
+        logprob = torch.zeros(state.shape[0], device=state.device)
+        entropy = torch.zeros(state.shape[0], device=state.device)
+        for j, h in enumerate(STRUCTURED_HEAD_NAMES):
+            used = uses[:, j]
+            if not bool(used.any()):
+                continue
+            lo, hi = HEAD_OFFSETS[h]
+            m = masks[:, lo:hi]
+            m = torch.where(used.unsqueeze(-1), m, torch.ones_like(m))
+            parent = STRUCTURED_HEAD_PARENTS.get(h)
+            parent_idx = (heads_idx[:, STRUCTURED_HEAD_NAMES.index(parent)]
+                          if parent else None)
+            logits = self.head_logits(h, features, parent_idx, tokens)
+            logits = logits.masked_fill(m == 0, -1e9)
+            lsm = torch.log_softmax(logits, dim=-1)
+            idx = heads_idx[:, j].clamp(min=0)
+            lp = lsm.gather(1, idx.unsqueeze(1)).squeeze(1)
+            ent = -(lsm.exp() * lsm).sum(-1)
+            usedf = used.to(lsm.dtype)
+            logprob = logprob + lp * usedf
+            entropy = entropy + ent * usedf
+        return logprob, entropy, value
+
+    def export_json(self, path):
+        sd = self.state_dict()
+        layers = {}
+        for name in ('actor_in', 'actor_res1', 'actor_res2',
+                     'critic_in', 'critic_res1', 'critic_res2'):
+            layers[f'{name}_w'] = sd[f'{name}.weight'].tolist()
+            layers[f'{name}_b'] = sd[f'{name}.bias'].tolist()
+        layers['value_w'] = sd['value_head.weight'].tolist()
+        layers['value_b'] = sd['value_head.bias'].tolist()
+        for name, key in (('build_token', 'build_token'),
+                          ('tower_token', 'tower_token'),
+                          ('frontier_token', 'frontier_token')):
+            layers[f'{key}_w'] = sd[f'{name}.weight'].tolist()
+            layers[f'{key}_b'] = sd[f'{name}.bias'].tolist()
+        for h in STRUCTURED_HEAD_NAMES:
+            layers[f'{head_layer_name(h)}_w'] = sd[f'heads.{h}.weight'].tolist()
+            layers[f'{head_layer_name(h)}_b'] = sd[f'heads.{h}.bias'].tolist()
+        out = {
+            'policySchema': 2,
+            'actionContract': 'factorized-v2',
+            'arch': self.arch,
+            'build_slots': MAX_BUILD_SLOTS,
+            'base_state_version': 8,
+            'state_dim': self.state_dim,
+            'structured_state_version': 6,
+            'hidden': self.hidden,
+            'action_dim': self.action_dim,
+            'layers': layers,
+        }
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, 'w') as f:
+            json.dump(out, f)
+        return path
+
+    @classmethod
+    def load_json(cls, path):
+        with open(path) as f:
+            data = json.load(f)
+        if data.get('policySchema') != 2 or data.get('arch') != cls.arch:
+            raise ValueError(f'{path}: not an entity_pointer schema-2 policy')
+        model = cls(state_dim=data['state_dim'], hidden=data['hidden'])
+        L = data['layers']
+        sd = {}
+        for name in ('actor_in', 'actor_res1', 'actor_res2',
+                     'critic_in', 'critic_res1', 'critic_res2'):
+            sd[f'{name}.weight'] = torch.tensor(L[f'{name}_w'])
+            sd[f'{name}.bias'] = torch.tensor(L[f'{name}_b'])
+        sd['value_head.weight'] = torch.tensor(L['value_w'])
+        sd['value_head.bias'] = torch.tensor(L['value_b'])
+        for key in ('build_token', 'tower_token', 'frontier_token'):
+            sd[f'{key}.weight'] = torch.tensor(L[f'{key}_w'])
+            sd[f'{key}.bias'] = torch.tensor(L[f'{key}_b'])
+        for h in STRUCTURED_HEAD_NAMES:
+            sd[f'heads.{h}.weight'] = torch.tensor(L[f'{head_layer_name(h)}_w'])
+            sd[f'heads.{h}.bias'] = torch.tensor(L[f'{head_layer_name(h)}_b'])
+        model.load_state_dict(sd)
+        return model
+
+
 def load_any_policy(path):
-    """Load a policy JSON of either schema."""
+    """Load a policy JSON of either schema/architecture."""
     with open(path) as f:
-        schema = json.load(f).get('policySchema', 1)
+        data = json.load(f)
+    schema = data.get('policySchema', 1)
     if schema == 2:
+        if data.get('arch') == EntityPointerActorCritic.arch:
+            return EntityPointerActorCritic.load_json(path)
         return StructuredActorCritic.load_json(path)
     return ActorCritic.load_json(path)

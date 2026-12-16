@@ -918,6 +918,16 @@ python ml/desktop/rl/eval_rl.py --policy ml/desktop/rl/policy-arcane.json \
 verification only — too slow for real training). Alex's desktop needs
 a CUDA torch install for actual runs.
 
+## Additions (2026-12-16)
+
+- **Entity/pointer architecture.** `--entity-pointer` selects
+  `EntityPointerActorCritic`: state v6 (787 dims) includes tower
+  definitions and tower positions; build/tower/frontier tokens feed
+  pointer heads for `buildTower`/`upgradeTarget`/`sellTarget`/
+  `manageTarget`. Action contract/masks are unchanged. Python/TS parity
+  is pinned by `entity-pointer-parity.json`; `convert_to_entity_pointer.py`
+  warm-starts from an old schema-2 policy.
+
 ## Additions (2026-12-15)
 
 - **Endless mode.** `run_episode.mts`, `eval_protocol.py` and

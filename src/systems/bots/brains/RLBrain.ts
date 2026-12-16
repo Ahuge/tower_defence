@@ -307,12 +307,77 @@ export const RL_STRUCTURED_STATE_DIM_V4 = RL_STRUCTURED_STATE_DIM_V3 + RL_STRUCT
  *  the lane its beam covers. */
 export const RL_STRUCTURED_FIREWALL_DIM = 4;
 export const RL_STRUCTURED_STATE_DIM_V5 = RL_STRUCTURED_STATE_DIM_V4 + RL_STRUCTURED_FIREWALL_DIM; // 595
-export type RLStructuredStateVersion = 1 | 2 | 3 | 4 | 5;
+/** Structured state v6: v5 plus raw tower-definition features for the
+ *  8 build slots (8 x 16) and exact tower positions for the 32 tower
+ *  slots (32 x 2). The entity/pointer policy consumes these directly:
+ *  tower tokens carry a definition embedding (cost, damage, range,
+ *  fire rate, DPS, ultimate, role one-hot, firewall/mobile/slow/aura
+ *  flags) and column/row; build tokens carry their roster definition.
+ *  Order of a definition vector (16):
+ *    0 cost/1000, 1 damage/200, 2 range/20, 3 fireRate/3000,
+ *    4 dps/200, 5 ultimate 0/1,
+ *    6..11 role one-hot [wall, dps-single, dps-splash, slow, aura, utility],
+ *    12 firewall_link, 13 mobile_unit, 14 slow_on_hit, 15 aura role.
+ */
+export const RL_TOWER_ROLES = [
+  'wall', 'dps-single', 'dps-splash', 'slow', 'aura', 'utility',
+] as const;
+export const RL_STRUCTURED_TOWER_DEF_DIM = 16;
+export const RL_STRUCTURED_TOWER_POS_DIM = 2;
+export const RL_STRUCTURED_DEF_BLOCK_DIM =
+  RL_STRUCTURED_BUILD_SLOTS * RL_STRUCTURED_TOWER_DEF_DIM; // 128
+export const RL_STRUCTURED_POS_BLOCK_DIM =
+  RL_MAX_TOWER_TARGETS * RL_STRUCTURED_TOWER_POS_DIM; // 64
+export const RL_STRUCTURED_STATE_DIM_V6 =
+  RL_STRUCTURED_STATE_DIM_V5 +
+  RL_STRUCTURED_DEF_BLOCK_DIM +
+  RL_STRUCTURED_POS_BLOCK_DIM; // 787
+export const RL_STRUCTURED_BUILD_TOKEN_DIM =
+  RL_STRUCTURED_BUILD_SLOT_DIM + RL_STRUCTURED_TOWER_DEF_DIM; // 19
+export const RL_STRUCTURED_TOWER_TOKEN_DIM =
+  RL_STRUCTURED_TOWER_SLOT_DIM + RL_STRUCTURED_TOWER_VALUE_DIM +
+  RL_STRUCTURED_TOWER_POS_DIM + RL_STRUCTURED_TOWER_DEF_DIM; // 29
+export const RL_STRUCTURED_FRONTIER_TOKEN_DIM = RL_STRUCTURED_FRONTIER_SLOT_DIM; // 8
+/** Heads that become pointer/query heads in the entity_pointer arch. */
+export const ENTITY_POINTER_HEADS: ReadonlySet<RLHeadName> = new Set<RLHeadName>([
+  'buildTower', 'upgradeTarget', 'sellTarget', 'manageTarget',
+]);
+export type RLStructuredStateVersion = 1 | 2 | 3 | 4 | 5 | 6;
 export function structuredStateDim(version: RLStructuredStateVersion): number {
+  if (version === 6) return RL_STRUCTURED_STATE_DIM_V6;
   if (version === 5) return RL_STRUCTURED_STATE_DIM_V5;
   if (version === 4) return RL_STRUCTURED_STATE_DIM_V4;
   if (version === 3) return RL_STRUCTURED_STATE_DIM_V3;
   return version === 2 ? RL_STRUCTURED_STATE_DIM_V2 : RL_STRUCTURED_STATE_DIM;
+}
+
+/** Fixed tower-definition feature vector for the state v6 build block.
+ *  Shared by the TS policy and mirrored dimensionally in Python. */
+export function towerDefinitionFeatures(towerId?: string): number[] {
+  const zeros = new Array<number>(RL_STRUCTURED_TOWER_DEF_DIM).fill(0);
+  if (!towerId) return zeros;
+  const def = TOWER_TYPES[towerId];
+  if (!def) return zeros;
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  const dps = def.damage > 0
+    ? def.damage / Math.max(0.05, (def.fireRate || 1000) / 1000)
+    : 0;
+  const role = getTowerRole(def);
+  const traits = def.traits ?? [];
+  const hasTraitId = (id: string) => traits.some((tr: any) => tr.id === id) ? 1 : 0;
+  return [
+    clamp01(def.cost / 1000),
+    clamp01(def.damage / 200),
+    clamp01(def.range / 20),
+    clamp01((def.fireRate || 0) / 3000),
+    clamp01(dps / 200),
+    def.ultimate ? 1 : 0,
+    ...RL_TOWER_ROLES.map(r => r === role ? 1 : 0),
+    hasTraitId('firewall_link'),
+    hasTraitId('mobile_unit'),
+    hasTraitId('slow_on_hit'),
+    role === 'aura' ? 1 : 0,
+  ];
 }
 /** Legacy 9-action space: actions 0-6 build, 7 save, 8 upgrade. */
 export const RL_ACTION_DIM_V1 = 9;
@@ -683,7 +748,7 @@ export interface PolicyWeights {
   /** Schema 2 metadata. Legacy files continue to derive these from dims. */
   build_slots?: number;
   base_state_version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-  arch?: 'shared' | 'decoupled_res' | 'decoupled_res_factorized';
+  arch?: 'shared' | 'decoupled_res' | 'decoupled_res_factorized' | 'entity_pointer';
   state_dim: number;
   hidden: number[];
   action_dim: number;
@@ -720,6 +785,10 @@ export interface PolicyWeights {
     head_frontier_buy_w?: number[][]; head_frontier_buy_b?: number[];
     head_manage_target_w?: number[][]; head_manage_target_b?: number[];
     head_manage_action_w?: number[][]; head_manage_action_b?: number[];
+    // Entity/pointer token encoders (schema-2 entity_pointer architecture)
+    build_token_w?: number[][]; build_token_b?: number[];
+    tower_token_w?: number[][]; tower_token_b?: number[];
+    frontier_token_w?: number[][]; frontier_token_b?: number[];
     value_w: number[][];
     value_b: number[];
   };
@@ -1825,7 +1894,7 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       throw new Error(`RLBrain: schema-2 policy ${source} must declare base_state_version 8`);
     }
     const ssv = raw.structured_state_version ?? 1;
-    if (ssv !== 1 && ssv !== 2 && ssv !== 3 && ssv !== 4 && ssv !== 5) {
+    if (ssv !== 1 && ssv !== 2 && ssv !== 3 && ssv !== 4 && ssv !== 5 && ssv !== 6) {
       throw new Error(`RLBrain: schema-2 policy ${source} has unknown structured_state_version ${String(ssv)}`);
     }
     const stateDim = structuredStateDim(ssv);
@@ -1835,8 +1904,15 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
         `expected ${stateDim} (structured_state_version ${ssv})`,
       );
     }
-    if (raw.arch !== 'decoupled_res_factorized') {
-      throw new Error(`RLBrain: schema-2 policy ${source} must use arch 'decoupled_res_factorized'`);
+    const isEntityPointer = raw.arch === 'entity_pointer';
+    if (!isEntityPointer && raw.arch !== 'decoupled_res_factorized') {
+      throw new Error(`RLBrain: schema-2 policy ${source} must use arch 'decoupled_res_factorized' or 'entity_pointer'`);
+    }
+    if (isEntityPointer && ssv !== 6) {
+      throw new Error(`RLBrain: entity_pointer policy ${source} must use structured_state_version 6`);
+    }
+    if (!isEntityPointer && ssv === 6) {
+      throw new Error(`RLBrain: structured state v6 requires arch 'entity_pointer'`);
     }
     if (!raw.layers) throw new Error(`RLBrain: policy ${source} missing layers`);
     const L = raw.layers as unknown as Record<string, number[][] | number[] | undefined>;
@@ -1855,8 +1931,21 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       check(`${trunk}_res2`, H, H);
     }
     check('value', 1, H);
-    for (const head of RL_HEAD_NAMES) {
-      check(structuredHeadLayer(head), RL_HEAD_SIZES[head], structuredHeadInputDim(head, H));
+    if (isEntityPointer) {
+      check('build_token', H, RL_STRUCTURED_BUILD_TOKEN_DIM);
+      check('tower_token', H, RL_STRUCTURED_TOWER_TOKEN_DIM);
+      check('frontier_token', H, RL_STRUCTURED_FRONTIER_TOKEN_DIM);
+      for (const head of RL_HEAD_NAMES) {
+        if (ENTITY_POINTER_HEADS.has(head)) {
+          check(structuredHeadLayer(head), H, H); // query projection
+        } else {
+          check(structuredHeadLayer(head), RL_HEAD_SIZES[head], structuredHeadInputDim(head, H));
+        }
+      }
+    } else {
+      for (const head of RL_HEAD_NAMES) {
+        check(structuredHeadLayer(head), RL_HEAD_SIZES[head], structuredHeadInputDim(head, H));
+      }
     }
     return raw;
   }
@@ -2348,6 +2437,19 @@ export function extractStructuredState(
       clamp01(Math.log1p(fw.dpsValue) / 10),
     );
   }
+  if (stateVersion >= 6) {
+    for (let i = 0; i < RL_STRUCTURED_BUILD_SLOTS; i++) {
+      state.push(...towerDefinitionFeatures(towerIds[i]));
+    }
+    for (let i = 0; i < RL_MAX_TOWER_TARGETS; i++) {
+      const t = towers[i];
+      if (!t) { state.push(0, 0); continue; }
+      state.push(
+        clamp01(t.col / Math.max(1, gridCols - 1)),
+        clamp01(t.row / Math.max(1, gridRows - 1)),
+      );
+    }
+  }
   return state;
 }
 
@@ -2413,11 +2515,75 @@ export function structuredHeadInputDim(head: RLHeadName, hidden: number): number
   return hidden + (parent ? RL_HEAD_SIZES[parent] : 0);
 }
 
+export interface EntityPointerTokens {
+  build: number[][];
+  tower: number[][];
+  frontier: number[][];
+}
+
+const V6_BUILD_START = RL_STRUCTURED_BASE_DIM;
+const V6_TOWER_START =
+  V6_BUILD_START + RL_STRUCTURED_BUILD_SLOTS * RL_STRUCTURED_BUILD_SLOT_DIM;
+const V6_FRONTIER_START =
+  V6_TOWER_START + RL_MAX_TOWER_TARGETS * RL_STRUCTURED_TOWER_SLOT_DIM;
+const V6_VALUE_START =
+  V6_FRONTIER_START + RL_MAX_OWNED_FRONTIER * RL_STRUCTURED_FRONTIER_SLOT_DIM +
+  RL_STRUCTURED_VERSUS_DIM;
+const V6_DEF_START = RL_STRUCTURED_STATE_DIM_V5;
+const V6_POS_START =
+  V6_DEF_START + RL_STRUCTURED_BUILD_SLOTS * RL_STRUCTURED_TOWER_DEF_DIM;
+
+function encodeEntityPointerTokens(
+  L: PolicyWeights['layers'],
+  state: number[],
+): EntityPointerTokens {
+  const build: number[][] = [];
+  const bw = L.build_token_w!;
+  const bb = L.build_token_b!;
+  for (let i = 0; i < RL_STRUCTURED_BUILD_SLOTS; i++) {
+    const x: number[] = [];
+    const bs = V6_BUILD_START + i * RL_STRUCTURED_BUILD_SLOT_DIM;
+    for (let k = 0; k < RL_STRUCTURED_BUILD_SLOT_DIM; k++) x.push(state[bs + k] ?? 0);
+    const ds = V6_DEF_START + i * RL_STRUCTURED_TOWER_DEF_DIM;
+    for (let k = 0; k < RL_STRUCTURED_TOWER_DEF_DIM; k++) x.push(state[ds + k] ?? 0);
+    build.push(matvecTanh(bw, bb, x));
+  }
+
+  const tower: number[][] = [];
+  const tw = L.tower_token_w!;
+  const tb = L.tower_token_b!;
+  for (let i = 0; i < RL_MAX_TOWER_TARGETS; i++) {
+    const x: number[] = [];
+    const ts = V6_TOWER_START + i * RL_STRUCTURED_TOWER_SLOT_DIM;
+    for (let k = 0; k < RL_STRUCTURED_TOWER_SLOT_DIM; k++) x.push(state[ts + k] ?? 0);
+    const rosterRaw = Math.round((state[ts + 1] ?? 0) * RL_STRUCTURED_BUILD_SLOTS) - 1;
+    const roster = Math.max(0, Math.min(RL_STRUCTURED_BUILD_SLOTS - 1, rosterRaw));
+    const vs = V6_VALUE_START + i * RL_STRUCTURED_TOWER_VALUE_DIM;
+    for (let k = 0; k < RL_STRUCTURED_TOWER_VALUE_DIM; k++) x.push(state[vs + k] ?? 0);
+    const ps = V6_POS_START + i * RL_STRUCTURED_TOWER_POS_DIM;
+    for (let k = 0; k < RL_STRUCTURED_TOWER_POS_DIM; k++) x.push(state[ps + k] ?? 0);
+    const ds = V6_DEF_START + roster * RL_STRUCTURED_TOWER_DEF_DIM;
+    for (let k = 0; k < RL_STRUCTURED_TOWER_DEF_DIM; k++) x.push(state[ds + k] ?? 0);
+    tower.push(matvecTanh(tw, tb, x));
+  }
+
+  const frontier: number[][] = [];
+  const fw = L.frontier_token_w!;
+  const fb = L.frontier_token_b!;
+  for (let i = 0; i < RL_MAX_OWNED_FRONTIER; i++) {
+    const x: number[] = [];
+    const fs = V6_FRONTIER_START + i * RL_STRUCTURED_FRONTIER_SLOT_DIM;
+    for (let k = 0; k < RL_STRUCTURED_FRONTIER_SLOT_DIM; k++) x.push(state[fs + k] ?? 0);
+    frontier.push(matvecTanh(fw, fb, x));
+  }
+  return { build, tower, frontier };
+}
+
 /** Actor trunk features and critic value for a schema-2 policy. */
 export function forwardStructuredTrunk(
   p: PolicyWeights,
   state: number[],
-): { features: number[]; value: number } {
+): { features: number[]; value: number; tokens?: EntityPointerTokens } {
   const L = p.layers;
   const a0 = matvecTanh(L.actor_in_w!, L.actor_in_b!, state);
   const a1 = vecAdd(a0, matvecTanh(L.actor_res1_w!, L.actor_res1_b!, a0));
@@ -2425,19 +2591,42 @@ export function forwardStructuredTrunk(
   const c0 = matvecTanh(L.critic_in_w!, L.critic_in_b!, state);
   const c1 = vecAdd(c0, matvecTanh(L.critic_res1_w!, L.critic_res1_b!, c0));
   const c2 = vecAdd(c1, matvecTanh(L.critic_res2_w!, L.critic_res2_b!, c1));
-  return { features: a2, value: matvec(L.value_w, L.value_b, c2)[0] };
+  const tokens = p.arch === 'entity_pointer'
+    ? encodeEntityPointerTokens(L, state)
+    : undefined;
+  return {
+    features: a2,
+    value: matvec(L.value_w, L.value_b, c2)[0],
+    ...(tokens ? { tokens } : {}),
+  };
 }
 
 /** Raw (unmasked) logits of one head. `parentIdx` is the parent head's
- *  chosen index for conditioned heads (ignored otherwise). */
+ *  chosen index for conditioned heads (ignored otherwise). For the
+ *  entity_pointer architecture the four entity heads are pointer queries
+ *  over token encodings instead of linear layers over state. */
 export function structuredHeadLogits(
   p: PolicyWeights,
   head: RLHeadName,
   features: number[],
   parentIdx = -1,
+  tokens?: EntityPointerTokens,
 ): number[] {
   const L = p.layers as unknown as Record<string, number[][] | number[]>;
   const name = structuredHeadLayer(head);
+  if (p.arch === 'entity_pointer' && ENTITY_POINTER_HEADS.has(head)) {
+    if (!tokens) throw new Error(`structuredHeadLogits: ${head} needs entity tokens`);
+    const q = matvecTanh(L[`${name}_w`] as number[][], L[`${name}_b`] as number[], features);
+    const keys = head === 'buildTower'
+      ? tokens.build
+      : head === 'manageTarget' ? tokens.frontier : tokens.tower;
+    const invRoot = 1 / Math.sqrt(features.length);
+    return keys.map(k => {
+      let s = 0;
+      for (let i = 0; i < q.length; i++) s += q[i] * k[i];
+      return s * invRoot;
+    });
+  }
   const parent = RL_HEAD_PARENTS[head];
   let input = features;
   if (parent) {
@@ -2485,7 +2674,7 @@ export function sampleStructuredPolicy(
       throw new Error(`sampleStructuredPolicy: head ${head} has an empty mask`);
     }
     const logits = trunk
-      ? structuredHeadLogits(policy!, head, trunk.features, parentIdx)
+      ? structuredHeadLogits(policy!, head, trunk.features, parentIdx, trunk.tokens)
       : new Array<number>(RL_HEAD_SIZES[head]).fill(0);
     const logp = maskedLogSoftmax(logits, mask);
     let idx = -1;
@@ -2694,7 +2883,7 @@ export function structuredLogProb(
   flatMask: readonly number[],
   heads: readonly number[],
 ): { logprob: number; value: number } {
-  const { features, value } = forwardStructuredTrunk(policy, state);
+  const { features, value, tokens } = forwardStructuredTrunk(policy, state);
   let offset = 0;
   let logprob = 0;
   const kind = RL_ACTION_KINDS[heads[0]];
@@ -2705,7 +2894,7 @@ export function structuredLogProb(
     if (used.has(head)) {
       const parent = RL_HEAD_PARENTS[head];
       const parentIdx = parent ? heads[RL_HEAD_NAMES.indexOf(parent)] : -1;
-      const logits = structuredHeadLogits(policy, head, features, parentIdx);
+      const logits = structuredHeadLogits(policy, head, features, parentIdx, tokens);
       logprob += maskedLogSoftmax(logits, flatMask.slice(offset, offset + size))[heads[j]];
     }
     offset += size;

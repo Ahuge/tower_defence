@@ -209,6 +209,16 @@ STRUCTURED_STATE_DIM_V4 = STRUCTURED_STATE_DIM_V3 + STRUCTURED_V4_DIM  # 591
 #   log1p(beamCoverageTiles * firewallDps)/10.
 STRUCTURED_FIREWALL_DIM = 4
 STRUCTURED_STATE_DIM_V5 = STRUCTURED_STATE_DIM_V4 + STRUCTURED_FIREWALL_DIM  # 595
+# Structured state v6: v5 plus tower-definition block for the 8 build
+# slots (8 x 16) and exact tower positions for the 32 tower slots
+# (32 x 2). Used by the entity/pointer architecture.
+STRUCTURED_TOWER_DEF_DIM = 16
+STRUCTURED_TOWER_POS_DIM = 2
+STRUCTURED_STATE_DIM_V6 = (
+    STRUCTURED_STATE_DIM_V5
+    + MAX_BUILD_SLOTS * STRUCTURED_TOWER_DEF_DIM
+    + MAX_TOWER_TARGETS * STRUCTURED_TOWER_POS_DIM
+)  # 787
 
 # Buildable towers per faction, in action order (cost order). The RL
 # policy is faction-agnostic: for tower i, actions

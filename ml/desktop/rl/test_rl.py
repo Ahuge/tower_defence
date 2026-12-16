@@ -42,6 +42,7 @@ def test_structured_contract_constants():
     assert env.STRUCTURED_STATE_DIM_V3 == 578
     assert env.STRUCTURED_STATE_DIM_V4 == 591
     assert env.STRUCTURED_STATE_DIM_V5 == 595
+    assert env.STRUCTURED_STATE_DIM_V6 == 787
     assert env.STRUCTURED_V4_DIM == 13
     assert env.STRUCTURED_ACTION_HEADS['kind'] == 7
     assert tuple(env.STRUCTURED_ACTION_HEADS) == env.STRUCTURED_HEAD_NAMES
@@ -408,6 +409,52 @@ def test_soft_distillation_loss():
     print('soft distillation loss: OK')
 
 
+def test_entity_pointer_policy():
+    try:
+        import torch
+    except ImportError:
+        print('entity pointer policy: SKIPPED (no torch)')
+        return
+    from policy import EntityPointerActorCritic, HEAD_OFFSETS, load_any_policy
+    from train_ppo import ppo_update
+    torch.manual_seed(0)
+    m = EntityPointerActorCritic(hidden=16)
+    B = 6
+    states = torch.rand(B, env.STRUCTURED_STATE_DIM_V6)
+    masks = torch.zeros(B, env.STRUCTURED_HEAD_DIM)
+    heads = torch.full((B, len(env.STRUCTURED_HEAD_NAMES)), -1, dtype=torch.long)
+    for b in range(B):
+        kind = env.ACTION_KINDS[b % len(env.ACTION_KINDS)]
+        heads[b, 0] = env.ACTION_KINDS.index(kind)
+        masks[b, HEAD_OFFSETS['kind'][0] + heads[b, 0]] = 1
+        for h in env.STRUCTURED_KIND_HEADS[kind]:
+            lo, hi = HEAD_OFFSETS[h]
+            masks[b, lo:hi] = 1
+            heads[b, env.STRUCTURED_HEAD_NAMES.index(h)] = (hi - lo) - 1
+    lp, ent, v = m.evaluate(states, heads, masks)
+    assert lp.shape == (B,) and ent.shape == (B,) and v.shape == (B,)
+    assert torch.isfinite(lp).all() and torch.isfinite(ent).all()
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / 'ep.json'
+        m.export_json(path)
+        m2 = load_any_policy(path)
+        assert isinstance(m2, EntityPointerActorCritic)
+        lp2, _, v2 = m2.evaluate(states, heads, masks)
+        assert torch.allclose(lp, lp2, atol=1e-5) and torch.allclose(v, v2, atol=1e-5)
+    batch = {
+        'states': states.numpy(), 'heads': heads.numpy(),
+        'actions': np.zeros(B, dtype=np.int64),
+        'old_logprobs': lp.detach().numpy(), 'old_values': v.detach().numpy(),
+        'masks': masks.numpy(),
+        'advantages': np.linspace(-1, 1, B).astype(np.float32),
+        'returns': np.ones(B, dtype=np.float32),
+    }
+    stats = ppo_update(m, torch.optim.Adam(m.parameters(), lr=1e-3), batch,
+                       torch.device('cpu'), 0.2, 1, 4, 0.01, 0.5)
+    assert all(np.isfinite(x) for x in stats.values())
+    print('entity/pointer schema-2 policy: OK')
+
+
 def test_structured_policy():
     try:
         import torch
@@ -517,5 +564,6 @@ if __name__ == '__main__':
     test_init_from_scorer_shape_mismatch()
     test_split_work_map_distribution()
     test_per_faction_action_and_state_dims()
+    test_entity_pointer_policy()
     test_structured_policy()
     print('ALL TESTS DONE')

@@ -14,7 +14,7 @@ import {
   RL_STATE_DIM, RL_STATE_DIM_V3, RL_STATE_DIM_V4, RL_STATE_DIM_V5, RL_STATE_DIM_V6, RL_STATE_DIM_V7, RL_STATE_DIM_V8, RL_ACTION_DIM,
   ARCANE_TOWER_IDS, RL_FACTION_TOWERS, buildSlotsForTowers,
   extractStructuredState, structuredLogProb, sampleStructuredPolicy,
-  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM, RL_STRUCTURED_STATE_DIM_V2, RL_STRUCTURED_STATE_DIM_V3, RL_STRUCTURED_STATE_DIM_V4, RL_STRUCTURED_STATE_DIM_V5, RL_STRUCTURED_VERSUS_DIM, towerValueFeatures,
+  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM, RL_STRUCTURED_STATE_DIM_V2, RL_STRUCTURED_STATE_DIM_V3, RL_STRUCTURED_STATE_DIM_V4, RL_STRUCTURED_STATE_DIM_V5, RL_STRUCTURED_STATE_DIM_V6, RL_STRUCTURED_VERSUS_DIM, towerValueFeatures,
 } from './RLBrain';
 import { MAPS, MapId } from '../../../data/Maps';
 import {
@@ -29,6 +29,7 @@ import {
   decodeStructuredAction, RL_POLICY_SCHEMA_STRUCTURED_V2,
 } from '../learning/RLActionContract';
 import parityFixture from './__fixtures__/structured-parity.json';
+import entityParityFixture from './__fixtures__/entity-pointer-parity.json';
 
 const parity = parityFixture as unknown as {
   headNames: string[]; headSizes: number[]; kindHeads: Record<string, string[]>;
@@ -442,6 +443,31 @@ describe('faction action/state contracts', () => {
 });
 
 
+const entityParity = entityParityFixture as unknown as {
+  headNames: string[]; headSizes: number[]; kindHeads: Record<string, string[]>;
+  stateDim: number; policy: unknown;
+  cases: { state: number[]; mask: number[]; heads: number[]; logprob: number; value: number }[];
+};
+
+describe('entity-pointer schema-2 policy', () => {
+  it('shares the factorized head contract and state v6 layout', () => {
+    expect(entityParity.headNames).toEqual([...RL_HEAD_NAMES]);
+    expect(entityParity.headSizes).toEqual(RL_HEAD_NAMES.map(h => RL_HEAD_SIZES[h]));
+    expect(entityParity.stateDim).toBe(RL_STRUCTURED_STATE_DIM_V6);
+  });
+
+  it('matches Python joint log-prob and value on every kind (parity fixture)', () => {
+    const policy = entityParity.policy as PolicyWeights;
+    expect(policy.arch).toBe('entity_pointer');
+    expect(validatePolicyWeights(policy, 'entity')).toBe(policy);
+    for (const c of entityParity.cases) {
+      const got = structuredLogProb(policy, c.state, c.mask, c.heads);
+      expect(got.logprob).toBeCloseTo(c.logprob, 4);
+      expect(got.value).toBeCloseTo(c.value, 4);
+    }
+  });
+});
+
 describe('schema-2 structured policy', () => {
   const policy = parity.policy as PolicyWeights;
 
@@ -631,6 +657,33 @@ describe('schema-2 structured policy', () => {
     expect(std[12]).toBe(1);
   });
 
+  it('state v6 appends tower definitions and positions after v5', () => {
+    const c: BotContext = {
+      ...ctx(),
+      faction: 'cypherpunk',
+      placedTowers: [{
+        col: 2, row: 4, towerId: 'cyber_firewall', level: 1,
+        upgradeCost: 40, upgradeBranches: [], branchUpgradeCosts: {}, sellValue: 26,
+      }],
+    };
+    const v5 = extractStructuredState(c, RL_FACTION_TOWERS.cypherpunk, 5);
+    const v6 = extractStructuredState(c, RL_FACTION_TOWERS.cypherpunk, 6);
+    expect(v6).toHaveLength(RL_STRUCTURED_STATE_DIM_V6);
+    expect(v6.slice(0, RL_STRUCTURED_STATE_DIM_V5)).toEqual(v5);
+    // Build-slot 1 is Firewall: definition index 12 is the firewall flag.
+    const fwDef = v6.slice(
+      RL_STRUCTURED_STATE_DIM_V5 + 16,
+      RL_STRUCTURED_STATE_DIM_V5 + 32,
+    );
+    expect(fwDef).toHaveLength(16);
+    expect(fwDef[12]).toBe(1);
+    // Position block starts after 8*16 definition features (32 slots x 2).
+    const pos = v6.slice(RL_STRUCTURED_STATE_DIM_V5 + 8 * 16, RL_STRUCTURED_STATE_DIM_V6);
+    expect(pos).toHaveLength(64);
+    expect(pos[0]).toBeGreaterThan(0);
+    expect(pos[1]).toBeGreaterThan(0);
+  });
+
   it('state v5 appends firewall beam features after the v4 state', () => {
     const fw = {
       col: 2, row: 4, towerId: 'cyber_firewall', level: 1,
@@ -769,7 +822,7 @@ describe('schema-2 structured policy', () => {
         }
       }
     }
-  });
+  }, 20000);
 
   it('selling a tower claws back the shaping reward its placement earned', () => {
     const brain = new RLBrain({

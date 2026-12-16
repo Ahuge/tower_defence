@@ -35,12 +35,14 @@ from env import (ACTION_DIM, ACTION_SAVE, ACTION_UPGRADE, MAX_BUILD_ACTIONS,
                  action_save, action_upgrade, build_slots, build_towers,
                  collect_trajectories, compute_gae, episode_stats,
                  load_trajectories, state_dim, summary_stats, zone_of_cell)
-from policy import ActorCritic, StructuredActorCritic
+from policy import (ActorCritic, EntityPointerActorCritic, StructuredActorCritic,
+                    load_any_policy)
 import eval_protocol
 from env import (ACTION_KINDS, MAX_BUILD_SLOTS, STRUCTURED_HEAD_DIM,
                  STRUCTURED_HEAD_NAMES, STRUCTURED_STATE_DIM,
                  STRUCTURED_STATE_DIM_V2, STRUCTURED_STATE_DIM_V3,
-                 STRUCTURED_STATE_DIM_V4, STRUCTURED_STATE_DIM_V5)
+                 STRUCTURED_STATE_DIM_V4, STRUCTURED_STATE_DIM_V5,
+                 STRUCTURED_STATE_DIM_V6)
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s %(levelname)s %(message)s')
@@ -509,10 +511,14 @@ def main():
                    help='train a schema-2 factorized policy (StructuredActorCritic, '
                         '441-dim state, kind + argument heads). Ignores --arch and '
                         '--state-version; --pretrain/--init-from-scorer unsupported.')
+    p.add_argument('--entity-pointer', action='store_true',
+                   help='use the entity/pointer schema-2 architecture (state v6, '
+                        'tower/build/frontier token encoders + pointer heads); '
+                        'requires --structured')
     p.add_argument('--structured-state-version', type=int, default=1,
-                   choices=[1, 2, 3, 4, 5],
+                   choices=[1, 2, 3, 4, 5, 6],
                    help='structured state layout for a fresh --structured policy '
-                        '(1=441, 2=569, 3=578, 4=591, 5=595); ignored with --init-policy')
+                        '(1=441, 2=569, 3=578, 4=591, 5=595, 6=787); ignored with --init-policy')
     p.add_argument('--init-policy', default=None,
                    help='schema-2 policy JSON to start from (e.g. the output of '
                         'distill_structured.py); requires --structured')
@@ -629,6 +635,9 @@ def main():
         args.traj_dir = str(Path(__file__).parent
                             / f'trajectories-{args.faction}')
 
+    if args.entity_pointer and not args.structured:
+        p.error('--entity-pointer requires --structured')
+
     if args.device == 'auto':
         device = torch.device('cpu')
         logger.info('Device: cpu (auto)')
@@ -645,21 +654,43 @@ def main():
     if args.structured:
         if args.pretrain or args.init_from_scorer:
             p.error('--structured does not support --pretrain/--init-from-scorer yet')
-        args.state_version = 8
-        n_actions = STRUCTURED_HEAD_DIM
-        if args.init_policy:
-            policy = StructuredActorCritic.load_json(args.init_policy).to(device)
-            logger.info('Initialised schema-2 policy from %s (hidden=%s)',
-                        args.init_policy, policy.hidden)
+        if args.entity_pointer:
+            if args.anchor_data:
+                p.error('--anchor-data is not supported with --entity-pointer')
+            args.state_version = 8
+            n_actions = STRUCTURED_HEAD_DIM
+            if args.init_policy:
+                policy = load_any_policy(args.init_policy).to(device)
+                if not isinstance(policy, EntityPointerActorCritic):
+                    p.error('--init-policy must be an entity_pointer policy with --entity-pointer')
+                logger.info('Initialised entity/pointer policy from %s (hidden=%s)',
+                            args.init_policy, policy.hidden)
+            else:
+                policy = EntityPointerActorCritic(
+                    state_dim=STRUCTURED_STATE_DIM_V6,
+                    hidden=args.hidden_dim).to(device)
+                logger.info('Fresh entity/pointer policy: state_dim=%d hidden=%d',
+                            STRUCTURED_STATE_DIM_V6, args.hidden_dim)
         else:
-            sdim = {1: STRUCTURED_STATE_DIM, 2: STRUCTURED_STATE_DIM_V2,
-                    3: STRUCTURED_STATE_DIM_V3,
-                    4: STRUCTURED_STATE_DIM_V4,
-                    5: STRUCTURED_STATE_DIM_V5}[args.structured_state_version]
-            policy = StructuredActorCritic(
-                state_dim=sdim, hidden=args.hidden_dim).to(device)
-            logger.info('Fresh schema-2 policy: state_dim=%d hidden=%d',
-                        sdim, args.hidden_dim)
+            if args.structured_state_version == 6:
+                p.error('state v6 requires --entity-pointer')
+            args.state_version = 8
+            n_actions = STRUCTURED_HEAD_DIM
+            if args.init_policy:
+                policy = load_any_policy(args.init_policy).to(device)
+                if not isinstance(policy, StructuredActorCritic) or isinstance(policy, EntityPointerActorCritic):
+                    p.error('--init-policy must be a structured (non-entity) policy')
+                logger.info('Initialised schema-2 policy from %s (hidden=%s)',
+                            args.init_policy, policy.hidden)
+            else:
+                sdim = {1: STRUCTURED_STATE_DIM, 2: STRUCTURED_STATE_DIM_V2,
+                        3: STRUCTURED_STATE_DIM_V3,
+                        4: STRUCTURED_STATE_DIM_V4,
+                        5: STRUCTURED_STATE_DIM_V5}[args.structured_state_version]
+                policy = StructuredActorCritic(
+                    state_dim=sdim, hidden=args.hidden_dim).to(device)
+                logger.info('Fresh schema-2 policy: state_dim=%d hidden=%d',
+                            sdim, args.hidden_dim)
     else:
         if args.init_policy:
             p.error('--init-policy requires --structured')

@@ -4,7 +4,8 @@ Each structured state version appends inputs at the end of the previous
 one (see RL_STRUCTURED_STATE_DIM_V2/V3/V4 in RLBrain.ts):
   v1 441 -> v2 569 (per-tower value block) -> v3 578 (wave-horizon block)
   -> v4 591 (unclamped wave, match mode/cap, 9-dim map one-hot)
-  -> v5 595 (firewall linked-pair/beam coverage state).
+  -> v5 595 (firewall linked-pair/beam coverage state)
+  -> v6 787 (tower definitions for the 8 build slots + exact positions).
 This adds matching input columns to actor_in and critic_in, initialised to
 zero, so the widened policy computes exactly what the source policy did
 until training learns to use the new inputs.
@@ -21,11 +22,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from env import (  # noqa: E402
     STRUCTURED_STATE_DIM, STRUCTURED_STATE_DIM_V2, STRUCTURED_STATE_DIM_V3,
     STRUCTURED_STATE_DIM_V4, STRUCTURED_STATE_DIM_V5,
+    STRUCTURED_STATE_DIM_V6,
 )
 
 DIMS = {1: STRUCTURED_STATE_DIM, 2: STRUCTURED_STATE_DIM_V2,
         3: STRUCTURED_STATE_DIM_V3, 4: STRUCTURED_STATE_DIM_V4,
-        5: STRUCTURED_STATE_DIM_V5}
+        5: STRUCTURED_STATE_DIM_V5, 6: STRUCTURED_STATE_DIM_V6}
 
 
 def widen(d, to=2):
