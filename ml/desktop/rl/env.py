@@ -219,6 +219,10 @@ STRUCTURED_STATE_DIM_V6 = (
     + MAX_BUILD_SLOTS * STRUCTURED_TOWER_DEF_DIM
     + MAX_TOWER_TARGETS * STRUCTURED_TOWER_POS_DIM
 )  # 787
+# grid4 cell-placement feature bank: 4 shortlisted cells x 9 geometric
+# features (state vector stays v6; features travel per build step).
+STRUCTURED_PLACEMENT_CELL_FEATURES = 9
+STRUCTURED_PLACEMENT_CELL_SLOTS = 4
 
 # Buildable towers per faction, in action order (cost order). The RL
 # policy is faction-agnostic: for tower i, actions

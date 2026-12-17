@@ -252,6 +252,7 @@ from env import (  # noqa: E402
     STRUCTURED_KIND_HEADS, STRUCTURED_STATE_DIM, STRUCTURED_STATE_DIM_V2,
     STRUCTURED_STATE_DIM_V3, STRUCTURED_STATE_DIM_V4,
     STRUCTURED_STATE_DIM_V5, STRUCTURED_STATE_DIM_V6,
+    STRUCTURED_PLACEMENT_CELL_FEATURES, STRUCTURED_PLACEMENT_CELL_SLOTS,
     STRUCTURED_TOWER_DEF_DIM, STRUCTURED_TOWER_POS_DIM,
     STRUCTURED_TOWER_SLOT_DIM, STRUCTURED_VERSUS_DIM, STATE_DIM_V8,
 )
@@ -456,6 +457,7 @@ _V6_VERSUS_START = _V6_FRONTIER_START + MAX_OWNED_FRONTIER * STRUCTURED_FRONTIER
 _V6_VALUE_START = _V6_VERSUS_START + STRUCTURED_VERSUS_DIM
 _V6_DEF_START = STRUCTURED_STATE_DIM_V5
 _V6_POS_START = _V6_DEF_START + STRUCTURED_BUILD_SLOTS * STRUCTURED_TOWER_DEF_DIM
+_CELL_TOKEN_DIM = STRUCTURED_PLACEMENT_CELL_FEATURES  # 9
 _BUILD_TOKEN_DIM = STRUCTURED_BUILD_SLOT_DIM + STRUCTURED_TOWER_DEF_DIM  # 19
 _TOWER_TOKEN_DIM = (STRUCTURED_TOWER_SLOT_DIM + 4 +
                     STRUCTURED_TOWER_POS_DIM + STRUCTURED_TOWER_DEF_DIM)  # 29
@@ -491,13 +493,16 @@ class EntityPointerActorCritic(StructuredActorCritic):
     arch = 'entity_pointer'
     POINTER_HEADS = _POINTER_HEADS
 
-    def __init__(self, state_dim=STRUCTURED_STATE_DIM_V6, hidden=128, placement=None):
+    def __init__(self, state_dim=None, hidden=128, placement=None):
         nn.Module.__init__(self)
+        if placement not in (None, 'topk4', 'grid4'):
+            raise ValueError(f'unknown placement {placement!r}')
+        if state_dim is None:
+            state_dim = STRUCTURED_STATE_DIM_V6
         if state_dim != STRUCTURED_STATE_DIM_V6:
             raise ValueError(
-                f'EntityPointerActorCritic expects state_dim {STRUCTURED_STATE_DIM_V6}, got {state_dim}')
-        if placement not in (None, 'topk4'):
-            raise ValueError(f'unknown placement {placement!r}')
+                f'EntityPointerActorCritic expects state_dim {STRUCTURED_STATE_DIM_V6}, '
+                f'got {state_dim}')
         if isinstance(hidden, (list, tuple)):
             hidden = hidden[0]
         self.state_dim = state_dim
@@ -516,6 +521,10 @@ class EntityPointerActorCritic(StructuredActorCritic):
         self.tower_token = _ortho_linear(_TOWER_TOKEN_DIM, d)
         self.frontier_token = _ortho_linear(_FRONTIER_TOKEN_DIM, d)
         self.zone_token = _ortho_linear(_ZONE_TOKEN_DIM, d)
+        if self.placement == 'grid4':
+            self.cell_token = _ortho_linear(_CELL_TOKEN_DIM, d)
+            self.cell_head = _ortho_linear(3 * d, d, gain=math.sqrt(2.0))
+            self.cell_bias = nn.Parameter(torch.tensor([4.0, 0.0, 0.0, 0.0]))
         heads = {}
         for h in STRUCTURED_HEAD_NAMES:
             if h == 'buildZone':
@@ -590,6 +599,25 @@ class EntityPointerActorCritic(StructuredActorCritic):
         features, value, _ = self._encode(state)
         return features, value
 
+    def cell_logits(self, features, tokens, tower_idx, zone_idx, cell_features):
+        """Score the four shortlisted cells for a build action.
+
+        Query = tanh(cell_head([global, build-tower token, zone token])),
+        keys = tanh(cell_token(cell_features)) [B, 4, 9], dot-product
+        scaled by sqrt(d), plus the learned per-slot cell bias. Mirrors
+        structuredGridCellLogits in RLBrain.ts (pinned by parity fixture).
+        """
+        B = features.shape[0]
+        d = features.shape[-1]
+        tower_idx = tower_idx.clamp(min=0, max=tokens['build'].shape[1] - 1)
+        zone_idx = zone_idx.clamp(min=0, max=tokens['zone'].shape[1] - 1)
+        tower_tok = tokens['build'][torch.arange(B, device=features.device), tower_idx]
+        zone_tok = tokens['zone'][torch.arange(B, device=features.device), zone_idx]
+        q = torch.tanh(self.cell_head(torch.cat(
+            [features, tower_tok, zone_tok], dim=-1)))
+        keys = torch.tanh(self.cell_token(cell_features))
+        return torch.einsum('bd,bnd->bn', q, keys) / math.sqrt(d) + self.cell_bias
+
     def head_logits(self, head, features, parent_idx=None, tokens=None):
         if head == 'buildZone':
             if tokens is None:
@@ -619,10 +647,22 @@ class EntityPointerActorCritic(StructuredActorCritic):
             x = torch.cat([features, one_hot], dim=-1)
         return self.heads[head](x)
 
-    def evaluate(self, state, heads_idx, masks):
+    def evaluate(self, state, heads_idx, masks, cell_features=None):
         features, value, tokens = self._encode(state)
+        if self.placement == 'grid4':
+            if cell_features is None:
+                cell_features = torch.zeros(
+                    state.shape[0], STRUCTURED_PLACEMENT_CELL_SLOTS,
+                    STRUCTURED_PLACEMENT_CELL_FEATURES,
+                    device=state.device, dtype=state.dtype)
+            else:
+                cell_features = cell_features.to(device=state.device,
+                                                 dtype=state.dtype).reshape(
+                    state.shape[0], STRUCTURED_PLACEMENT_CELL_SLOTS,
+                    STRUCTURED_PLACEMENT_CELL_FEATURES)
         kind_idx = heads_idx[:, 0]
-        uses_table = _KIND_USES_TOPK if self.placement == 'topk4' else _KIND_USES
+        uses_table = (_KIND_USES_TOPK
+                      if self.placement in ('topk4', 'grid4') else _KIND_USES)
         uses = uses_table.to(state.device)[kind_idx]
         logprob = torch.zeros(state.shape[0], device=state.device)
         entropy = torch.zeros(state.shape[0], device=state.device)
@@ -641,7 +681,16 @@ class EntityPointerActorCritic(StructuredActorCritic):
                 z_idx = heads_idx[:, STRUCTURED_HEAD_NAMES.index('buildZone')]
                 u_idx = heads_idx[:, STRUCTURED_HEAD_NAMES.index('upgradeTarget')]
                 parent_idx = torch.where(is_build, z_idx, u_idx)
-            logits = self.head_logits(h, features, parent_idx, tokens)
+            if self.placement == 'grid4' and h == 'branch':
+                is_build = kind_idx == ACTION_KINDS.index('build')
+                normal = self.head_logits(h, features, parent_idx, tokens)
+                t_idx = heads_idx[:, STRUCTURED_HEAD_NAMES.index('buildTower')]
+                z_idx = heads_idx[:, STRUCTURED_HEAD_NAMES.index('buildZone')]
+                cell = self.cell_logits(features, tokens, t_idx, z_idx,
+                                        cell_features)
+                logits = torch.where(is_build.unsqueeze(-1), cell, normal)
+            else:
+                logits = self.head_logits(h, features, parent_idx, tokens)
             logits = logits.masked_fill(m == 0, -1e9)
             lsm = torch.log_softmax(logits, dim=-1)
             idx = heads_idx[:, j].clamp(min=0)
@@ -664,6 +713,11 @@ class EntityPointerActorCritic(StructuredActorCritic):
         for key in ('build_token', 'tower_token', 'frontier_token', 'zone_token'):
             layers[f'{key}_w'] = sd[f'{key}.weight'].tolist()
             layers[f'{key}_b'] = sd[f'{key}.bias'].tolist()
+        if self.placement == 'grid4':
+            for key in ('cell_token', 'cell_head'):
+                layers[f'{key}_w'] = sd[f'{key}.weight'].tolist()
+                layers[f'{key}_b'] = sd[f'{key}.bias'].tolist()
+            layers['cell_bias'] = sd['cell_bias'].tolist()
         for h in STRUCTURED_HEAD_NAMES:
             layers[f'{head_layer_name(h)}_w'] = sd[f'heads.{h}.weight'].tolist()
             layers[f'{head_layer_name(h)}_b'] = sd[f'heads.{h}.bias'].tolist()
@@ -705,6 +759,11 @@ class EntityPointerActorCritic(StructuredActorCritic):
         for key in ('build_token', 'tower_token', 'frontier_token', 'zone_token'):
             sd[f'{key}.weight'] = torch.tensor(L[f'{key}_w'])
             sd[f'{key}.bias'] = torch.tensor(L[f'{key}_b'])
+        if data.get('placement') == 'grid4':
+            for key in ('cell_token', 'cell_head'):
+                sd[f'{key}.weight'] = torch.tensor(L[f'{key}_w'])
+                sd[f'{key}.bias'] = torch.tensor(L[f'{key}_b'])
+            sd['cell_bias'] = torch.tensor(L['cell_bias'])
         for h in STRUCTURED_HEAD_NAMES:
             sd[f'heads.{h}.weight'] = torch.tensor(L[f'{head_layer_name(h)}_w'])
             sd[f'heads.{h}.bias'] = torch.tensor(L[f'{head_layer_name(h)}_b'])

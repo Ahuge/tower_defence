@@ -455,6 +455,63 @@ def test_entity_pointer_policy():
     print('entity/pointer schema-2 policy: OK')
 
 
+def test_entity_pointer_grid4_policy():
+    try:
+        import torch
+    except ImportError:
+        print('entity pointer grid4 policy: SKIPPED (no torch)')
+        return
+    from policy import EntityPointerActorCritic, HEAD_OFFSETS, load_any_policy
+    from train_ppo import ppo_update
+    torch.manual_seed(0)
+    m = EntityPointerActorCritic(hidden=16, placement='grid4')
+    B = 6
+    states = torch.rand(B, env.STRUCTURED_STATE_DIM_V6)
+    masks = torch.zeros(B, env.STRUCTURED_HEAD_DIM)
+    heads = torch.full((B, len(env.STRUCTURED_HEAD_NAMES)), -1, dtype=torch.long)
+    names = env.STRUCTURED_HEAD_NAMES
+    cell_features = torch.rand(B, 4, 9)
+    for b in range(B):
+        kind = env.ACTION_KINDS[b % len(env.ACTION_KINDS)]
+        heads[b, 0] = env.ACTION_KINDS.index(kind)
+        masks[b, HEAD_OFFSETS['kind'][0] + heads[b, 0]] = 1
+        used = list(env.STRUCTURED_KIND_HEADS[kind])
+        if kind == 'build':
+            used.append('branch')
+        for h in used:
+            lo, hi = HEAD_OFFSETS[h]
+            masks[b, lo:hi] = 1
+            heads[b, names.index(h)] = (hi - lo) - 1
+    lp, ent, v = m.evaluate(states, heads, masks, cell_features=cell_features)
+    assert lp.shape == (B,) and ent.shape == (B,) and v.shape == (B,)
+    assert torch.isfinite(lp).all() and torch.isfinite(ent).all()
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / 'grid4.json'
+        m.export_json(path)
+        data = json.loads(path.read_text())
+        assert data['placement'] == 'grid4'
+        assert data['structured_state_version'] == 6
+        assert data['state_dim'] == env.STRUCTURED_STATE_DIM_V6
+        m2 = load_any_policy(path)
+        assert isinstance(m2, EntityPointerActorCritic)
+        lp2, _, v2 = m2.evaluate(states, heads, masks, cell_features=cell_features)
+        assert torch.allclose(lp, lp2, atol=1e-5) and torch.allclose(v, v2, atol=1e-5)
+    batch = {
+        'states': states.numpy(), 'heads': heads.numpy(),
+        'actions': np.zeros(B, dtype=np.int64),
+        'old_logprobs': lp.detach().numpy(), 'old_values': v.detach().numpy(),
+        'masks': masks.numpy(),
+        'cell_features': cell_features.numpy(),
+        'advantages': np.linspace(-1, 1, B).astype(np.float32),
+        'returns': np.ones(B, dtype=np.float32),
+    }
+    # lr_final etc not needed; just make sure finite stats on grid4 batch
+    stats = ppo_update(m, torch.optim.Adam(m.parameters(), lr=1e-3), batch,
+                       torch.device('cpu'), 0.2, 1, 4, 0.01, 0.5)
+    assert all(np.isfinite(x) for x in stats.values())
+    print('entity/pointer grid4 policy: OK')
+
+
 def test_structured_policy():
     try:
         import torch
@@ -565,5 +622,6 @@ if __name__ == '__main__':
     test_split_work_map_distribution()
     test_per_faction_action_and_state_dims()
     test_entity_pointer_policy()
+    test_entity_pointer_grid4_policy()
     test_structured_policy()
     print('ALL TESTS DONE')

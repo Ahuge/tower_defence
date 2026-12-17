@@ -14,7 +14,7 @@ from pathlib import Path
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from env import STRUCTURED_HEAD_NAMES, STRUCTURED_STATE_DIM_V6  # noqa: E402
+from env import STRUCTURED_HEAD_NAMES  # noqa: E402
 from policy import (EntityPointerActorCritic, StructuredActorCritic,  # noqa: E402
                     load_any_policy)
 
@@ -23,8 +23,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('src')
     p.add_argument('dst')
-    p.add_argument('--placement', default=None, choices=['topk4'],
-                   help='enable the learned 4-cell shortlist placement head')
+    p.add_argument('--placement', default=None, choices=['topk4', 'grid4'],
+                   help='enable learned cell placement (topk4: 4-cell hand '
+                        'shortlist via branch head; grid4: 4-cell hand '
+                        'shortlist scored by a geometry-feature cell head)')
     a = p.parse_args()
     old = load_any_policy(a.src)
     if not isinstance(old, StructuredActorCritic) or isinstance(old, EntityPointerActorCritic):
@@ -57,7 +59,7 @@ def main():
             new.heads['branch'].bias.copy_(torch.tensor([6.0, 0.0, 0.0, 0.0]))
     new.export_json(a.dst)
     print(f'{a.dst}: entity_pointer from {a.src} '
-          f'(old state {old.state_dim} -> {STRUCTURED_STATE_DIM_V6}, '
+          f'(old state {old.state_dim} -> {new.state_dim}, '
           f'pointer heads + token encoders freshly initialised)')
 
 

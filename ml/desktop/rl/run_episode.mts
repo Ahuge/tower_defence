@@ -357,6 +357,7 @@ async function main(): Promise<void> {
           mask: s.mask,
           done: s.done,
           ...(s.structuredHeads ? { heads: s.structuredHeads } : {}),
+          ...(s.cellFeatures ? { cellFeatures: s.cellFeatures.map(round6) } : {}),
         }) + '\n',
       );
     }

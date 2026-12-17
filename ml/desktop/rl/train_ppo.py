@@ -220,12 +220,19 @@ def flatten(episodes, action_dim_value=ACTION_DIM):
         [], [], [], [], [], [], []
     )
     heads = []
+    cell_features = []
+    has_cell_features = False
     for ep in episodes:
         for s in ep:
             states.append(s['state'])
             actions.append(s['action'])
             if 'heads' in s:
                 heads.append(s['heads'])
+            if 'cellFeatures' in s:
+                has_cell_features = True
+                cell_features.append(s['cellFeatures'])
+            else:
+                cell_features.append([0.0] * (4 * 9))
             old_logprobs.append(s['logprob'])
             old_values.append(s.get('value', 0.0))
             masks.append(s.get('mask', [1] * action_dim_value))
@@ -236,8 +243,12 @@ def flatten(episodes, action_dim_value=ACTION_DIM):
         if len(heads) != len(states):
             raise ValueError('flatten: mixed schema-1 and schema-2 steps in one batch')
         out_heads = {'heads': np.array(heads, dtype=np.int64)}
+    out_cells = {}
+    if has_cell_features:
+        out_cells = {'cell_features': np.array(cell_features, dtype=np.float32)}
     return {
         **out_heads,
+        **out_cells,
         'states': np.array(states, dtype=np.float32),
         'actions': np.array(actions, dtype=np.int64),
         'old_logprobs': np.array(old_logprobs, dtype=np.float32),
@@ -354,6 +365,9 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
     structured = isinstance(policy, StructuredActorCritic)
     if structured:
         heads = torch.tensor(batch['heads'], device=device)
+    cell_features = None
+    if structured and batch.get('cell_features') is not None:
+        cell_features = torch.tensor(batch['cell_features'], device=device)
     n = len(states)
 
     stats = {'policy_loss': 0.0, 'value_loss': 0.0, 'entropy': 0.0,
@@ -366,8 +380,11 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
         for i in range(0, n, minibatch):
             idx = perm[i:i + minibatch]
             if structured:
+                eval_kwargs = {}
+                if cell_features is not None and getattr(policy, 'placement', None) == 'grid4':
+                    eval_kwargs['cell_features'] = cell_features[idx]
                 new_logprobs, ent, v_pred = policy.evaluate(
-                    states[idx], heads[idx], masks[idx])
+                    states[idx], heads[idx], masks[idx], **eval_kwargs)
                 entropy = ent.mean()
             else:
                 logits, value = policy(states[idx], masks[idx])
@@ -515,9 +532,10 @@ def main():
                    help='use the entity/pointer schema-2 architecture (state v6, '
                         'tower/build/frontier token encoders + pointer heads); '
                         'requires --structured')
-    p.add_argument('--placement', default=None, choices=['topk4'],
+    p.add_argument('--placement', default=None, choices=['topk4', 'grid4'],
                    help='entity_pointer placement mode: topk4 reuses branch head as '
-                        'learned 4-cell shortlist choice after buildZone')
+                        'learned 4-cell shortlist choice after buildZone; grid4 '
+                        'scores state-v7 candidate cells with a conditioned head')
     p.add_argument('--structured-state-version', type=int, default=1,
                    choices=[1, 2, 3, 4, 5, 6],
                    help='structured state layout for a fresh --structured policy '
@@ -669,12 +687,13 @@ def main():
                 logger.info('Initialised entity/pointer policy from %s (hidden=%s)',
                             args.init_policy, policy.hidden)
             else:
+                fresh_dim = STRUCTURED_STATE_DIM_V6
                 policy = EntityPointerActorCritic(
-                    state_dim=STRUCTURED_STATE_DIM_V6,
+                    state_dim=fresh_dim,
                     hidden=args.hidden_dim,
                     placement=args.placement).to(device)
                 logger.info('Fresh entity/pointer policy: state_dim=%d hidden=%d placement=%s',
-                            STRUCTURED_STATE_DIM_V6, args.hidden_dim, args.placement)
+                            fresh_dim, args.hidden_dim, args.placement)
         else:
             if args.structured_state_version == 6:
                 p.error('state v6 requires --entity-pointer')

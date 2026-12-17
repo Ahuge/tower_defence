@@ -31,6 +31,7 @@ import {
 import parityFixture from './__fixtures__/structured-parity.json';
 import entityParityFixture from './__fixtures__/entity-pointer-parity.json';
 import entityTopkParityFixture from './__fixtures__/entity-pointer-topk-parity.json';
+import entityGridParityFixture from './__fixtures__/entity-pointer-grid4-parity.json';
 
 const parity = parityFixture as unknown as {
   headNames: string[]; headSizes: number[]; kindHeads: Record<string, string[]>;
@@ -486,6 +487,62 @@ describe('entity-pointer topk4 placement contract', () => {
       expect(got.logprob).toBeCloseTo(c.logprob, 4);
       expect(got.value).toBeCloseTo(c.value, 4);
     }
+  });
+});
+
+const entityGridParity = entityGridParityFixture as unknown as {
+  headNames: string[]; headSizes: number[]; kindHeads: Record<string, string[]>;
+  stateDim: number; policy: unknown;
+  cases: { state: number[]; mask: number[]; heads: number[]; logprob: number; value: number; cellFeatures?: number[] }[];
+};
+
+describe('entity-pointer grid4 placement contract', () => {
+  const policy = entityGridParity.policy as PolicyWeights;
+
+  it('validates as state-v6 entity_pointer grid4', () => {
+    expect(policy.arch).toBe('entity_pointer');
+    expect(policy.placement).toBe('grid4');
+    expect(policy.structured_state_version).toBe(6);
+    expect(policy.state_dim).toBe(RL_STRUCTURED_STATE_DIM_V6);
+    expect(validatePolicyWeights(policy, 'entity-grid4')).toBe(policy);
+  });
+
+  it('matches Python joint log-prob and value for build cell-pointer cases', () => {
+    for (const c of entityGridParity.cases) {
+      const got = structuredLogProb(policy, c.state, c.mask, c.heads, c.cellFeatures);
+      expect(got.logprob).toBeCloseTo(c.logprob, 4);
+      expect(got.value).toBeCloseTo(c.value, 4);
+    }
+  });
+
+  it('samples shortlist cells and replays the same log-prob in RLBrain', () => {
+    // Force kind=build (index 0) so the grid4 cell head path is exercised
+    // regardless of the random fixture trunk's kind preference.
+    const buildPolicy = JSON.parse(JSON.stringify(policy)) as PolicyWeights;
+    buildPolicy.layers.head_kind_b = [20, -5, -5, -5, -5, -5, -5];
+    const brain = new RLBrain({
+      policyJSON: buildPolicy, useLearnedScorer: false, recordTrajectory: true,
+      policySeed: 1, temperature: 1,
+    });
+    for (let i = 0; i < 8; i++) brain.decide(ctx());
+    const steps = brain.getTrajectory();
+    expect(steps.length).toBe(8);
+    let builds = 0;
+    for (const step of steps) {
+      expect(step.state).toHaveLength(RL_STRUCTURED_STATE_DIM_V6);
+      const replay = structuredLogProb(
+        buildPolicy, step.state, step.mask, step.structuredHeads!, step.cellFeatures,
+      );
+      expect(step.logprob).toBeCloseTo(replay.logprob, 7);
+      expect(step.value).toBeCloseTo(replay.value, 7);
+      if (RL_ACTION_KINDS[step.structuredHeads![0]] === 'build') {
+        builds++;
+        expect(step.cellFeatures).toHaveLength(36);
+        const branchIdx = RL_HEAD_NAMES.indexOf('branch');
+        expect(step.structuredHeads![branchIdx]).toBeLessThan(4);
+      }
+    }
+    expect(builds).toBeGreaterThan(0);
   });
 });
 

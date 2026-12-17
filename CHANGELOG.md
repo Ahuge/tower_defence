@@ -26,6 +26,34 @@ no policy is shipped. The shortlist is still hand-ranked without
 candidate-cell features; the next step is a board/grid encoder feeding
 the candidate scorer.
 
+### Entity-Pointer Grid4 Cell-Feature Placement Head
+
+Added `placement: "grid4"` to the entity/pointer policy: the build
+branch head now scores the same four hand-shortlisted cells from
+`pickCellInZone` / the Firewall picker using the candidate's geometry
+features, conditioned on the chosen tower and zone. `PlacementFeatures.ts`
+builds a fixed 4 x 9 bank (presence, col, row, path proximity, path cells
+in range 3 and 6, nearby towers, Firewall beam coverage with an unpaired
+Firewall, on-path flag) for the shortlisted cells; the bank travels with
+each build trajectory step (`cellFeatures`) so Python PPO can recompute the
+exact conditional cell log-prob. The policy gains `cell_token` (9 -> H),
+`cell_head` (3H -> H query over global + tower token + zone token) and a
+learned 4-slot `cell_bias` (initialised toward the hand scorer's top cell).
+`convert_to_entity_pointer.py --placement grid4` and
+`train_ppo.py --placement grid4` enable it; Python/TS parity is pinned by
+`entity-pointer-grid4-parity.json`.
+
+An earlier variant that used a tower-independent geometric top-4 shortlist
+in state v7 started at 5.51 and only reached 11.2 avg waves; it was
+replaced by the per-action shortlist feature bank above. With the feature
+bank, the Cypherpunk endless pilot started at 9.25 avg waves (80-game
+eval) and reached **21.7 avg waves at iter 5** (median 25.5), then 20.6
+at iter 10 (best iter5 restored). It learns cell deviations more often
+than `topk4` (~5% vs ~1% of build steps) and reaches the topk4-level
+score faster, but is still below the candidate-zone model (22.1) and old
+flat-MLP (~25); no policy is shipped. A lower-LR continuation from the
+iter5 checkpoint scored 20.4 at iter5 and was stopped.
+
 ## 2026-12-16
 
 ### Entity/Pointer Schema-2 Policy Architecture (Stage 1)

@@ -927,6 +927,17 @@ a CUDA torch install for actual runs.
   available slots. `convert_to_entity_pointer.py --placement topk4` and
   `train_ppo.py --placement topk4` enable it; parity is pinned by
   `entity-pointer-topk-parity.json`.
+- **Grid4 cell-feature placement head.** `placement: "grid4"` keeps the
+  same hand-scorer 4-cell shortlist but scores the shortlisted cells with
+  a learned pointer head over a 4x9 candidate feature bank
+  (`PlacementFeatures.ts`: presence, col, row, path proximity, path cells
+  in range 3/6, nearby towers, Firewall beam coverage with an unpaired
+  Firewall, on-path flag). The cell features travel with each build
+  trajectory step (`cellFeatures`), the query is conditioned on global
+  actor features + build-tower token + zone token, and a learned per-slot
+  `cell_bias` starts biased to the hand scorer's top cell. Training
+  passes the feature bank through `flatten`/`ppo_update`; parity is
+  pinned by `entity-pointer-grid4-parity.json`.
 
 ## Additions (2026-12-16)
 

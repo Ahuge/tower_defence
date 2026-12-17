@@ -30,7 +30,8 @@ def build_fixture(name, placement, seed):
     with torch.no_grad():
         for n, p in model.named_parameters():
             if n.startswith(('heads', 'build_token', 'tower_token',
-                             'frontier_token', 'zone_token')):
+                             'frontier_token', 'zone_token', 'cell_token',
+                             'cell_head')) or n == 'cell_bias':
                 p.normal_(0, 0.5)
     out = FIX_DIR / name
     tmp = out.with_suffix('.policy.tmp.json')
@@ -55,19 +56,34 @@ def build_fixture(name, placement, seed):
             heads = [-1] * len(STRUCTURED_HEAD_NAMES)
             heads[0] = kind_i
             used = list(STRUCTURED_KIND_HEADS[kind])
-            if placement == 'topk4' and kind == 'build':
+            if placement in ('topk4', 'grid4') and kind == 'build':
                 used.append('branch')
             for h in used:
                 lo, hi = HEAD_OFFSETS[h]
                 valid = [i for i in range(hi - lo) if mask[lo + i] == 1]
                 heads[STRUCTURED_HEAD_NAMES.index(h)] = rng.choice(valid)
-            with torch.no_grad():
-                lp, ent, v = model.evaluate(
-                    torch.tensor([state], dtype=torch.float64),
-                    torch.tensor([heads], dtype=torch.long),
-                    torch.tensor([mask], dtype=torch.float64))
-            cases.append({'state': state, 'mask': mask, 'heads': heads,
-                          'logprob': float(lp[0]), 'value': float(v[0])})
+            cell_features = None
+            if placement == 'grid4':
+                cell_features = [[rng.random() for _ in range(9)]
+                                 for _ in range(4)]
+                cf_t = torch.tensor([cell_features], dtype=torch.float64)
+                with torch.no_grad():
+                    lp, ent, v = model.evaluate(
+                        torch.tensor([state], dtype=torch.float64),
+                        torch.tensor([heads], dtype=torch.long),
+                        torch.tensor([mask], dtype=torch.float64),
+                        cell_features=cf_t)
+            else:
+                with torch.no_grad():
+                    lp, ent, v = model.evaluate(
+                        torch.tensor([state], dtype=torch.float64),
+                        torch.tensor([heads], dtype=torch.long),
+                        torch.tensor([mask], dtype=torch.float64))
+            case = {'state': state, 'mask': mask, 'heads': heads,
+                    'logprob': float(lp[0]), 'value': float(v[0])}
+            if cell_features is not None:
+                case['cellFeatures'] = [x for row in cell_features for x in row]
+            cases.append(case)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({
         'headNames': list(STRUCTURED_HEAD_NAMES),
@@ -83,6 +99,7 @@ def build_fixture(name, placement, seed):
 def main():
     build_fixture('entity-pointer-parity.json', None, 7)
     build_fixture('entity-pointer-topk-parity.json', 'topk4', 8)
+    build_fixture('entity-pointer-grid4-parity.json', 'grid4', 9)
 
 
 if __name__ == '__main__':

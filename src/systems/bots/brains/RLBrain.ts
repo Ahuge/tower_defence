@@ -80,6 +80,10 @@ import {
   isFirewallTowerId, placedFirewalls,
 } from '../learning/FirewallPlanning';
 import {
+  cellFeatureVectorForCells,
+  PLACEMENT_CELL_FEATURES, PLACEMENT_CELL_SLOTS,
+} from '../learning/PlacementFeatures';
+import {
   RL_POLICY_SCHEMA_LEGACY, RL_POLICY_SCHEMA_STRUCTURED_V2,
   RL_STRUCTURED_HEAD_DIM, RLPolicySchema,
   RL_ACTION_KINDS, RL_MAX_BUILD_SLOTS, RL_ZONE_DIM as RL_CONTRACT_ZONE_DIM,
@@ -332,6 +336,8 @@ export const RL_STRUCTURED_STATE_DIM_V6 =
   RL_STRUCTURED_STATE_DIM_V5 +
   RL_STRUCTURED_DEF_BLOCK_DIM +
   RL_STRUCTURED_POS_BLOCK_DIM; // 787
+/** Candidate-cell feature bank used by the grid4 placement head. */
+export const RL_STRUCTURED_CELL_TOKEN_DIM = PLACEMENT_CELL_FEATURES; // 9
 export const RL_STRUCTURED_BUILD_TOKEN_DIM =
   RL_STRUCTURED_BUILD_SLOT_DIM + RL_STRUCTURED_TOWER_DEF_DIM; // 19
 export const RL_STRUCTURED_TOWER_TOKEN_DIM =
@@ -646,6 +652,8 @@ export interface TrajectoryStep {
   structuredHeads?: number[];
   /** Schema-2: decoded action (debug only; structuredHeads is canonical). */
   structuredAction?: StructuredRLAction;
+  /** Schema-2 grid4: 4 x 9 candidate-cell feature bank for a build step. */
+  cellFeatures?: number[];
 }
 
 export interface RLBrainOptions {
@@ -747,8 +755,10 @@ export interface PolicyWeights {
    *  per-tower value block, 569 dims). */
   structured_state_version?: RLStructuredStateVersion;
   /** Entity-pointer placement mode. 'topk4' reuses the 4-wide branch
-   *  head as a cell shortlist choice after buildTower + buildZone. */
-  placement?: 'topk4';
+   *  head as a cell shortlist choice after buildTower + buildZone;
+   *  'grid4' scores the chosen shortlist cells' geometry features with a
+   *  learned cell pointer head conditioned on tower + zone. */
+  placement?: 'topk4' | 'grid4';
   /** Schema 2 metadata. Legacy files continue to derive these from dims. */
   build_slots?: number;
   base_state_version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -794,6 +804,10 @@ export interface PolicyWeights {
     tower_token_w?: number[][]; tower_token_b?: number[];
     frontier_token_w?: number[][]; frontier_token_b?: number[];
     zone_token_w?: number[][]; zone_token_b?: number[];
+    // grid4 cell-placement encoder + query head
+    cell_token_w?: number[][]; cell_token_b?: number[];
+    cell_head_w?: number[][]; cell_head_b?: number[];
+    cell_bias?: number[];
     value_w: number[][];
     value_b: number[];
   };
@@ -1165,8 +1179,11 @@ export class RLBrain implements BotBrain {
     }
 
     const policy = this.policy as PolicyWeights | null;
+    const gridCell = policy?.placement === 'grid4';
     const topkCell = policy?.placement === 'topk4';
+    const cellPlacement = gridCell || topkCell;
     const shortlistCache = new Map<string, { col: number; row: number }[]>();
+    const cellFeatureCache = new Map<string, number[]>();
     const cellInfoFor = (towerSlot: number, zone: number): { col: number; row: number }[] => {
       const key = `${towerSlot},${zone}`;
       let list = shortlistCache.get(key);
@@ -1178,6 +1195,15 @@ export class RLBrain implements BotBrain {
       }
       return list;
     };
+    const cellFeaturesFor = (towerSlot: number, zone: number): number[] => {
+      const key = `${towerSlot},${zone}`;
+      let feats = cellFeatureCache.get(key);
+      if (!feats) {
+        feats = cellFeatureVectorForCells(ctx, cellInfoFor(towerSlot, zone));
+        cellFeatureCache.set(key, feats);
+      }
+      return feats;
+    };
     const sample = sampleStructuredPolicy(
       policy, state, masks,
       (head, parentIdx) => {
@@ -1188,18 +1214,22 @@ export class RLBrain implements BotBrain {
       this.deterministic,
       this.temperature,
       this.policyRng,
-      topkCell
+      cellPlacement
         ? {
             cellMaskFor: (towerSlot, zone) => {
               const list = cellInfoFor(towerSlot, zone);
               return [0, 1, 2, 3].map(i => (i < list.length ? 1 : 0));
             },
+            gridCellFeaturesFor: gridCell ? cellFeaturesFor : undefined,
           }
         : undefined,
     );
     const action = decodeStructuredAction(sample.heads);
+    const buildCellFeatures = gridCell && action.kind === 'build'
+      ? cellFeaturesFor(action.towerSlot, action.zone)
+      : undefined;
     let resolved: BotDecision | null;
-    if (topkCell && action.kind === 'build') {
+    if (cellPlacement && action.kind === 'build') {
       const towerId = this.towerIds[action.towerSlot];
       const tower = towerId ? TOWER_TYPES[towerId] : undefined;
       const list = cellInfoFor(action.towerSlot, action.zone);
@@ -1269,6 +1299,7 @@ export class RLBrain implements BotBrain {
         done: false,
         structuredHeads: sample.heads,
         structuredAction: action,
+        ...(buildCellFeatures ? { cellFeatures: buildCellFeatures } : {}),
       };
       this.trajectory.push(step);
       this.window.push({ step, spent });
@@ -1984,11 +2015,11 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
     if (!isEntityPointer && ssv === 6) {
       throw new Error(`RLBrain: structured state v6 requires arch 'entity_pointer'`);
     }
-    if (raw.placement !== undefined && raw.placement !== 'topk4') {
+    if (raw.placement !== undefined && raw.placement !== 'topk4' && raw.placement !== 'grid4') {
       throw new Error(`RLBrain: policy ${source} has unknown placement ${String(raw.placement)}`);
     }
-    if (raw.placement === 'topk4' && !isEntityPointer) {
-      throw new Error(`RLBrain: placement 'topk4' requires arch 'entity_pointer'`);
+    if (raw.placement !== undefined && !isEntityPointer) {
+      throw new Error(`RLBrain: placement '${raw.placement}' requires arch 'entity_pointer'`);
     }
     if (!raw.layers) throw new Error(`RLBrain: policy ${source} missing layers`);
     const L = raw.layers as unknown as Record<string, number[][] | number[] | undefined>;
@@ -2012,6 +2043,14 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       check('tower_token', H, RL_STRUCTURED_TOWER_TOKEN_DIM);
       check('frontier_token', H, RL_STRUCTURED_FRONTIER_TOKEN_DIM);
       check('zone_token', H, RL_STRUCTURED_ZONE_TOKEN_DIM);
+      if (raw.placement === 'grid4') {
+        check('cell_token', H, RL_STRUCTURED_CELL_TOKEN_DIM);
+        check('cell_head', H, 3 * H);
+        const cb = L.cell_bias;
+        if (!Array.isArray(cb) || cb.length !== PLACEMENT_CELL_SLOTS) {
+          throw new Error(`RLBrain: policy ${source} has invalid cell_bias (want ${PLACEMENT_CELL_SLOTS})`);
+        }
+      }
       for (const head of RL_HEAD_NAMES) {
         if (head === 'buildZone') {
           check(structuredHeadLayer(head), H, 2 * H); // [global, tower-token] query
@@ -2742,6 +2781,46 @@ export function structuredHeadLogits(
   return matvec(L[`${name}_w`] as number[][], L[`${name}_b`] as number[], input);
 }
 
+/** grid4 placement head logits: four candidate-cell feature vectors
+ *  (4 x 9) scored by a query from [global features, build-tower token,
+ *  zone token] plus the learned per-slot cell bias. Mirrors
+ *  EntityPointerActorCritic.cell_logits in policy.py. */
+export function structuredGridCellLogits(
+  p: PolicyWeights,
+  features: number[],
+  tokens: EntityPointerTokens,
+  towerSlot: number,
+  zoneIdx: number,
+  cellFeatures: readonly number[],
+): number[] {
+  const L = p.layers as unknown as Record<string, number[][] | number[]>;
+  const cw = L.cell_token_w as number[][];
+  const cbf = L.cell_token_b as number[];
+  if (!cw || !cbf) throw new Error('structuredGridCellLogits: missing cell_token layers');
+  const zero = new Array<number>(features.length).fill(0);
+  const towerTok = towerSlot >= 0 && towerSlot < tokens.build.length
+    ? tokens.build[towerSlot] : zero;
+  const zoneTok = zoneIdx >= 0 && zoneIdx < tokens.zone.length
+    ? tokens.zone[zoneIdx] : zero;
+  const q = matvecTanh(
+    L.cell_head_w as number[][], L.cell_head_b as number[],
+    [...features, ...towerTok, ...zoneTok],
+  );
+  const invRoot = 1 / Math.sqrt(features.length);
+  const bias = (L.cell_bias as number[]) ?? [0, 0, 0, 0];
+  return [0, 1, 2, 3].map(s => {
+    const feat: number[] = [];
+    const base = s * PLACEMENT_CELL_FEATURES;
+    for (let k = 0; k < PLACEMENT_CELL_FEATURES; k++) {
+      feat.push(cellFeatures[base + k] ?? 0);
+    }
+    const key = matvecTanh(cw, cbf, feat);
+    let sum = 0;
+    for (let i = 0; i < q.length; i++) sum += q[i] * key[i];
+    return sum * invRoot + (bias[s] ?? 0);
+  });
+}
+
 function maskedLogSoftmax(logits: number[], mask: readonly number[]): number[] {
   let max = -Infinity;
   for (let i = 0; i < logits.length; i++) if (mask[i] === 1 && logits[i] > max) max = logits[i];
@@ -2768,21 +2847,30 @@ export function sampleStructuredPolicy(
   deterministic: boolean,
   temperature = 1,
   rand: () => number = rng,
-  opts?: { cellMaskFor?: (towerSlot: number, zone: number) => number[] },
+  opts?: {
+    cellMaskFor?: (towerSlot: number, zone: number) => number[];
+    gridCellFeaturesFor?: (towerSlot: number, zone: number) => number[];
+  },
 ): { heads: number[]; logprob: number; value: number; flatMask: number[] } {
   const trunk = policy ? forwardStructuredTrunk(policy, state) : null;
   const heads = new Array<number>(RL_HEAD_NAMES.length).fill(-1);
   const used: Record<RLHeadName, number[]> = { ...masks };
-  const useCell = policy?.placement === 'topk4';
+  const useCell = policy?.placement === 'topk4' || policy?.placement === 'grid4';
+  const useGrid = policy?.placement === 'grid4';
   let logprob = 0;
 
-  const pick = (head: RLHeadName, mask: number[], parentIdx: number): number => {
+  const pick = (
+    head: RLHeadName,
+    mask: number[],
+    parentIdx: number,
+    logitsOverride?: number[],
+  ): number => {
     if (!mask.some(m => m === 1)) {
       throw new Error(`sampleStructuredPolicy: head ${head} has an empty mask`);
     }
-    const logits = trunk
+    const logits = logitsOverride ?? (trunk
       ? structuredHeadLogits(policy!, head, trunk.features, parentIdx, trunk.tokens)
-      : new Array<number>(RL_HEAD_SIZES[head]).fill(0);
+      : new Array<number>(RL_HEAD_SIZES[head]).fill(0));
     const logp = maskedLogSoftmax(logits, mask);
     let idx = -1;
     if (deterministic) {
@@ -2811,7 +2899,16 @@ export function sampleStructuredPolicy(
     const cellMask = opts?.cellMaskFor
       ? opts.cellMaskFor(towerIdx, zoneIdx)
       : masks.branch;
-    pick('branch', cellMask, zoneIdx);
+    const cellFeatures = useGrid
+      ? (opts?.gridCellFeaturesFor?.(towerIdx, zoneIdx)
+        ?? new Array<number>(PLACEMENT_CELL_SLOTS * PLACEMENT_CELL_FEATURES).fill(0))
+      : [];
+    const cellLogits = useGrid && trunk && trunk.tokens
+      ? structuredGridCellLogits(
+          policy!, trunk.features, trunk.tokens, towerIdx, zoneIdx, cellFeatures,
+        )
+      : undefined;
+    pick('branch', cellMask, zoneIdx, cellLogits);
   } else {
     for (const head of RL_KIND_HEADS[kind]) {
       const parent = RL_HEAD_PARENTS[head];
@@ -2999,12 +3096,13 @@ export function structuredLogProb(
   state: number[],
   flatMask: readonly number[],
   heads: readonly number[],
+  cellFeatures?: readonly number[],
 ): { logprob: number; value: number } {
   const { features, value, tokens } = forwardStructuredTrunk(policy, state);
   let offset = 0;
   let logprob = 0;
   const kind = RL_ACTION_KINDS[heads[0]];
-  const useCell = policy.placement === 'topk4';
+  const useCell = policy.placement === 'topk4' || policy.placement === 'grid4';
   const used = new Set<RLHeadName>(['kind', ...RL_KIND_HEADS[kind]]);
   if (useCell && kind === 'build') used.add('branch');
   for (let j = 0; j < RL_HEAD_NAMES.length; j++) {
@@ -3013,12 +3111,24 @@ export function structuredLogProb(
     if (used.has(head)) {
       const parent = RL_HEAD_PARENTS[head];
       let parentIdx = parent ? heads[RL_HEAD_NAMES.indexOf(parent)] : -1;
-      if (useCell && head === 'branch') {
-        parentIdx = kind === 'build'
-          ? heads[RL_HEAD_NAMES.indexOf('buildZone')]
-          : heads[RL_HEAD_NAMES.indexOf('upgradeTarget')];
+      let logits: number[];
+      if (policy.placement === 'grid4' && head === 'branch' && kind === 'build') {
+        if (!cellFeatures) {
+          throw new Error('structuredLogProb: grid4 build log-prob needs cellFeatures');
+        }
+        const towerIdx = heads[RL_HEAD_NAMES.indexOf('buildTower')];
+        const zoneIdx = heads[RL_HEAD_NAMES.indexOf('buildZone')];
+        logits = structuredGridCellLogits(
+          policy, features, tokens!, towerIdx, zoneIdx, cellFeatures,
+        );
+      } else {
+        if (policy.placement === 'topk4' && head === 'branch') {
+          parentIdx = kind === 'build'
+            ? heads[RL_HEAD_NAMES.indexOf('buildZone')]
+            : heads[RL_HEAD_NAMES.indexOf('upgradeTarget')];
+        }
+        logits = structuredHeadLogits(policy, head, features, parentIdx, tokens);
       }
-      const logits = structuredHeadLogits(policy, head, features, parentIdx, tokens);
       logprob += maskedLogSoftmax(logits, flatMask.slice(offset, offset + size))[heads[j]];
     }
     offset += size;
