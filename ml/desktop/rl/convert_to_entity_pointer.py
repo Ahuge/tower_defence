@@ -23,11 +23,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('src')
     p.add_argument('dst')
+    p.add_argument('--placement', default=None, choices=['topk4'],
+                   help='enable the learned 4-cell shortlist placement head')
     a = p.parse_args()
     old = load_any_policy(a.src)
     if not isinstance(old, StructuredActorCritic) or isinstance(old, EntityPointerActorCritic):
         raise SystemExit('source must be a non-entity schema-2 policy')
-    new = EntityPointerActorCritic(hidden=old.hidden[0])
+    new = EntityPointerActorCritic(hidden=old.hidden[0], placement=a.placement)
     osd = old.state_dict()
     nsd = new.state_dict()
     for name in ('actor_in', 'actor_res1', 'actor_res2',
@@ -46,6 +48,13 @@ def main():
         nsd[f'heads.{h}.weight'] = osd[f'heads.{h}.weight']
         nsd[f'heads.{h}.bias'] = osd[f'heads.{h}.bias']
     new.load_state_dict(nsd)
+    if a.placement == 'topk4':
+        # The branch head is reused as the 4-cell shortlist head for builds;
+        # start it strongly on the hand-scorer's top cell (slot 0) so the
+        # converted policy has the old placement until RL learns otherwise.
+        with torch.no_grad():
+            new.heads['branch'].weight.zero_()
+            new.heads['branch'].bias.copy_(torch.tensor([6.0, 0.0, 0.0, 0.0]))
     new.export_json(a.dst)
     print(f'{a.dst}: entity_pointer from {a.src} '
           f'(old state {old.state_dim} -> {STRUCTURED_STATE_DIM_V6}, '

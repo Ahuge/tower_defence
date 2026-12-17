@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-12-17
+
+### Entity-Pointer Top-K Cell Placement Head
+
+The entity/pointer architecture can now choose among a ranked shortlist
+of exact placement cells for build actions. With `placement: "topk4"` on
+an `entity_pointer` policy, the 4-wide `branch` head is reused as the
+cell-choice head after `buildTower` + `buildZone`; the branch mask
+segment records which shortlist slots exist. `pickCellInZone` (and the
+Firewall picker) now retain the top four cells by the existing hand
+scorer, and `pickCellCandidatesInZone` exposes them; slot 0 is the old
+best cell, so setting the branch bias to favour slot 0 preserves the old
+placement until RL learns deviations. The action contract, action_dim
+and trajectory format stay compatible; Python/TS parity is pinned by a
+new `entity-pointer-topk-parity.json` fixture.
+
+Training support: `convert_to_entity_pointer.py --placement topk4`,
+`train_ppo.py --placement topk4` for fresh policies, and a shortlist
+cache in `RLBrain` so sampling and execution use the same cells.
+Cypherpunk endless pilot: converted policy started at 7.05 avg waves
+(80-game eval), improved to 15.2 at iter 5 and 21.7 at iter 10; this is
+still below the candidate-zone model (22.1) and old flat-MLP (~25), and
+no policy is shipped. The shortlist is still hand-ranked without
+candidate-cell features; the next step is a board/grid encoder feeding
+the candidate scorer.
+
 ## 2026-12-16
 
 ### Entity/Pointer Schema-2 Policy Architecture (Stage 1)

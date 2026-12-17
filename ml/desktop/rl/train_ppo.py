@@ -515,6 +515,9 @@ def main():
                    help='use the entity/pointer schema-2 architecture (state v6, '
                         'tower/build/frontier token encoders + pointer heads); '
                         'requires --structured')
+    p.add_argument('--placement', default=None, choices=['topk4'],
+                   help='entity_pointer placement mode: topk4 reuses branch head as '
+                        'learned 4-cell shortlist choice after buildZone')
     p.add_argument('--structured-state-version', type=int, default=1,
                    choices=[1, 2, 3, 4, 5, 6],
                    help='structured state layout for a fresh --structured policy '
@@ -668,9 +671,10 @@ def main():
             else:
                 policy = EntityPointerActorCritic(
                     state_dim=STRUCTURED_STATE_DIM_V6,
-                    hidden=args.hidden_dim).to(device)
-                logger.info('Fresh entity/pointer policy: state_dim=%d hidden=%d',
-                            STRUCTURED_STATE_DIM_V6, args.hidden_dim)
+                    hidden=args.hidden_dim,
+                    placement=args.placement).to(device)
+                logger.info('Fresh entity/pointer policy: state_dim=%d hidden=%d placement=%s',
+                            STRUCTURED_STATE_DIM_V6, args.hidden_dim, args.placement)
         else:
             if args.structured_state_version == 6:
                 p.error('state v6 requires --entity-pointer')

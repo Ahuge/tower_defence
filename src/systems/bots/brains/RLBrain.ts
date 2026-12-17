@@ -746,6 +746,9 @@ export interface PolicyWeights {
   /** Schema-2 state layout version (missing = 1, 441 dims; 2 adds the
    *  per-tower value block, 569 dims). */
   structured_state_version?: RLStructuredStateVersion;
+  /** Entity-pointer placement mode. 'topk4' reuses the 4-wide branch
+   *  head as a cell shortlist choice after buildTower + buildZone. */
+  placement?: 'topk4';
   /** Schema 2 metadata. Legacy files continue to derive these from dims. */
   build_slots?: number;
   base_state_version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -900,6 +903,8 @@ export class RLBrain implements BotBrain {
   private warnedNoScorer = false;
   /** Lazily computed once per match from the map's grid & initial creep paths. */
   private dynamicScaffold: DynamicZoneScaffold | null = null;
+  /** Top cell candidates from the most recent pickCellInZone call. */
+  private lastCellCandidates: { col: number; row: number }[] = [];
   private rewardWave: number;
   private rewardWaveLate: number;
   private rewardLateFrom: number;
@@ -1160,6 +1165,19 @@ export class RLBrain implements BotBrain {
     }
 
     const policy = this.policy as PolicyWeights | null;
+    const topkCell = policy?.placement === 'topk4';
+    const shortlistCache = new Map<string, { col: number; row: number }[]>();
+    const cellInfoFor = (towerSlot: number, zone: number): { col: number; row: number }[] => {
+      const key = `${towerSlot},${zone}`;
+      let list = shortlistCache.get(key);
+      if (!list) {
+        const towerId = this.towerIds[towerSlot];
+        const tower = towerId ? TOWER_TYPES[towerId] : undefined;
+        list = tower ? this.pickCellCandidatesInZone(ctx, tower, zone) : [];
+        shortlistCache.set(key, list);
+      }
+      return list;
+    };
     const sample = sampleStructuredPolicy(
       policy, state, masks,
       (head, parentIdx) => {
@@ -1170,12 +1188,32 @@ export class RLBrain implements BotBrain {
       this.deterministic,
       this.temperature,
       this.policyRng,
+      topkCell
+        ? {
+            cellMaskFor: (towerSlot, zone) => {
+              const list = cellInfoFor(towerSlot, zone);
+              return [0, 1, 2, 3].map(i => (i < list.length ? 1 : 0));
+            },
+          }
+        : undefined,
     );
     const action = decodeStructuredAction(sample.heads);
-    const resolved = resolveStructuredAction(ctx, action, {
-      towerIds: this.towerIds,
-      pickBuildCell: (c, tower, zone) => this.pickCellInZone(c, tower, zone),
-    });
+    let resolved: BotDecision | null;
+    if (topkCell && action.kind === 'build') {
+      const towerId = this.towerIds[action.towerSlot];
+      const tower = towerId ? TOWER_TYPES[towerId] : undefined;
+      const list = cellInfoFor(action.towerSlot, action.zone);
+      const cellSlot = sample.heads[RL_HEAD_NAMES.indexOf('branch')];
+      const cell = list[cellSlot];
+      resolved = tower && ctx.budget >= tower.cost && cell
+        ? { kind: 'place', col: cell.col, row: cell.row, type: tower }
+        : null;
+    } else {
+      resolved = resolveStructuredAction(ctx, action, {
+        towerIds: this.towerIds,
+        pickBuildCell: (c, tower, zone) => this.pickCellInZone(c, tower, zone),
+      });
+    }
     this.structuredStats.decisions++;
     if (!resolved) this.structuredStats.downgraded++;
     const decision: BotDecision = resolved ?? { kind: 'skip' };
@@ -1438,6 +1476,7 @@ export class RLBrain implements BotBrain {
     tower: TowerType,
     zone: number,
   ): { col: number; row: number } | null {
+    this.lastCellCandidates = [];
     if (isFirewallTowerId(tower.id)) {
       return this.pickFirewallCellInZone(ctx, tower, zone);
     }
@@ -1454,9 +1493,11 @@ export class RLBrain implements BotBrain {
         const learned = this.scorer.scorerFn?.(
           ctx, tower, 0.0, c => zoneOfCell(c.col, c.row, cols, rows) === zone,
         );
-        if (learned) return learned;
+        if (learned) { this.lastCellCandidates = [learned]; return learned; }
       }
-      return closestCellToPath(ctx, zone);
+      const fallback = closestCellToPath(ctx, zone);
+      this.lastCellCandidates = fallback ? [fallback] : [];
+      return fallback;
     }
 
     // Lazily derive the geometry-aware serpentine scaffold once per match from
@@ -1479,7 +1520,10 @@ export class RLBrain implements BotBrain {
       }
       return false;
     });
-    if (zoneCells.length === 0) return null;
+    if (zoneCells.length === 0) {
+      this.lastCellCandidates = [];
+      return null;
+    }
 
     const baseLen = paths.reduce((s, p) => s + p.length, 0);
     const baseArmyExp = computeArmyExposure(ctx, paths);
@@ -1577,6 +1621,7 @@ export class RLBrain implements BotBrain {
 
     let bestCell: { col: number; row: number } | null = null;
     let bestScore = -Infinity;
+    const rankedCells: { cell: { col: number; row: number }; score: number }[] = [];
 
     for (const c of zoneCells) {
       const key = `${c.col},${c.row}`;
@@ -1695,13 +1740,31 @@ export class RLBrain implements BotBrain {
         synergy +
         0.25 * learnedScore;
 
+      rankedCells.push({ cell: { col: c.col, row: c.row }, score: totalScore });
       if (totalScore > bestScore) {
         bestScore = totalScore;
         bestCell = c;
       }
     }
 
-    return bestCell ?? closestCellToPath(ctx, zone);
+    rankedCells.sort((a, b) => b.score - a.score);
+    this.lastCellCandidates = rankedCells.slice(0, 4).map(r => r.cell);
+    if (bestCell) return bestCell;
+    const fallback = closestCellToPath(ctx, zone);
+    this.lastCellCandidates = fallback ? [fallback] : [];
+    return fallback;
+  }
+
+  /** Up to four ranked candidate cells for the chosen (tower, zone).
+   *  Slot 0 is the hand-scorer's best cell; the learned placement head
+   *  may choose any of the shortlist. */
+  private pickCellCandidatesInZone(
+    ctx: BotContext,
+    tower: TowerType,
+    zone: number,
+  ): { col: number; row: number }[] {
+    this.pickCellInZone(ctx, tower, zone);
+    return this.lastCellCandidates.slice();
   }
 
   /** Firewall placement: prefer a cell that completes a link whose
@@ -1761,6 +1824,7 @@ export class RLBrain implements BotBrain {
     const existing = placedFirewalls(ctx);
     let best: { col: number; row: number } = allCandidates[0];
     let bestScore = -Infinity;
+    const rankedCells: { cell: { col: number; row: number }; score: number }[] = [];
 
     for (const c of allCandidates) {
       const evalPaths = evalPathsFor(c.col, c.row);
@@ -1785,11 +1849,15 @@ export class RLBrain implements BotBrain {
         }
         score = -d;
       }
+      rankedCells.push({ cell: { col: c.col, row: c.row }, score });
       if (score > bestScore) {
         bestScore = score;
         best = c;
       }
     }
+    rankedCells.sort((a, b) => b.score - a.score);
+    this.lastCellCandidates = rankedCells.slice(0, 4).map(r => r.cell);
+    if (this.lastCellCandidates.length === 0) this.lastCellCandidates = [best];
     return best;
   }
 
@@ -1915,6 +1983,12 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
     }
     if (!isEntityPointer && ssv === 6) {
       throw new Error(`RLBrain: structured state v6 requires arch 'entity_pointer'`);
+    }
+    if (raw.placement !== undefined && raw.placement !== 'topk4') {
+      throw new Error(`RLBrain: policy ${source} has unknown placement ${String(raw.placement)}`);
+    }
+    if (raw.placement === 'topk4' && !isEntityPointer) {
+      throw new Error(`RLBrain: placement 'topk4' requires arch 'entity_pointer'`);
     }
     if (!raw.layers) throw new Error(`RLBrain: policy ${source} missing layers`);
     const L = raw.layers as unknown as Record<string, number[][] | number[] | undefined>;
@@ -2694,10 +2768,12 @@ export function sampleStructuredPolicy(
   deterministic: boolean,
   temperature = 1,
   rand: () => number = rng,
+  opts?: { cellMaskFor?: (towerSlot: number, zone: number) => number[] },
 ): { heads: number[]; logprob: number; value: number; flatMask: number[] } {
   const trunk = policy ? forwardStructuredTrunk(policy, state) : null;
   const heads = new Array<number>(RL_HEAD_NAMES.length).fill(-1);
   const used: Record<RLHeadName, number[]> = { ...masks };
+  const useCell = policy?.placement === 'topk4';
   let logprob = 0;
 
   const pick = (head: RLHeadName, mask: number[], parentIdx: number): number => {
@@ -2728,10 +2804,20 @@ export function sampleStructuredPolicy(
   };
 
   const kindIdx = pick('kind', masks.kind, -1);
-  for (const head of RL_KIND_HEADS[RL_ACTION_KINDS[kindIdx]]) {
-    const parent = RL_HEAD_PARENTS[head];
-    const parentIdx = parent ? heads[RL_HEAD_NAMES.indexOf(parent)] : -1;
-    pick(head, maskFor(head, parentIdx), parentIdx);
+  const kind = RL_ACTION_KINDS[kindIdx];
+  if (useCell && kind === 'build') {
+    const towerIdx = pick('buildTower', maskFor('buildTower', -1), -1);
+    const zoneIdx = pick('buildZone', maskFor('buildZone', towerIdx), towerIdx);
+    const cellMask = opts?.cellMaskFor
+      ? opts.cellMaskFor(towerIdx, zoneIdx)
+      : masks.branch;
+    pick('branch', cellMask, zoneIdx);
+  } else {
+    for (const head of RL_KIND_HEADS[kind]) {
+      const parent = RL_HEAD_PARENTS[head];
+      const parentIdx = parent ? heads[RL_HEAD_NAMES.indexOf(parent)] : -1;
+      pick(head, maskFor(head, parentIdx), parentIdx);
+    }
   }
 
   const flatMask: number[] = [];
@@ -2918,13 +3004,20 @@ export function structuredLogProb(
   let offset = 0;
   let logprob = 0;
   const kind = RL_ACTION_KINDS[heads[0]];
+  const useCell = policy.placement === 'topk4';
   const used = new Set<RLHeadName>(['kind', ...RL_KIND_HEADS[kind]]);
+  if (useCell && kind === 'build') used.add('branch');
   for (let j = 0; j < RL_HEAD_NAMES.length; j++) {
     const head = RL_HEAD_NAMES[j];
     const size = RL_HEAD_SIZES[head];
     if (used.has(head)) {
       const parent = RL_HEAD_PARENTS[head];
-      const parentIdx = parent ? heads[RL_HEAD_NAMES.indexOf(parent)] : -1;
+      let parentIdx = parent ? heads[RL_HEAD_NAMES.indexOf(parent)] : -1;
+      if (useCell && head === 'branch') {
+        parentIdx = kind === 'build'
+          ? heads[RL_HEAD_NAMES.indexOf('buildZone')]
+          : heads[RL_HEAD_NAMES.indexOf('upgradeTarget')];
+      }
       const logits = structuredHeadLogits(policy, head, features, parentIdx, tokens);
       logprob += maskedLogSoftmax(logits, flatMask.slice(offset, offset + size))[heads[j]];
     }

@@ -287,6 +287,13 @@ _KIND_USES = torch.tensor([
     [h == 'kind' or h in STRUCTURED_KIND_HEADS[k] for h in STRUCTURED_HEAD_NAMES]
     for k in ACTION_KINDS
 ], dtype=torch.bool)
+# Cell-placement variant: for kind=build, the branch head (4-wide) is
+# reused as a shortlist cell choice after buildZone.
+_KIND_USES_TOPK = torch.tensor([
+    [h == 'kind' or h in STRUCTURED_KIND_HEADS[k] or (k == 'build' and h == 'branch')
+     for h in STRUCTURED_HEAD_NAMES]
+    for k in ACTION_KINDS
+], dtype=torch.bool)
 
 
 class StructuredActorCritic(nn.Module):
@@ -484,16 +491,19 @@ class EntityPointerActorCritic(StructuredActorCritic):
     arch = 'entity_pointer'
     POINTER_HEADS = _POINTER_HEADS
 
-    def __init__(self, state_dim=STRUCTURED_STATE_DIM_V6, hidden=128):
+    def __init__(self, state_dim=STRUCTURED_STATE_DIM_V6, hidden=128, placement=None):
         nn.Module.__init__(self)
         if state_dim != STRUCTURED_STATE_DIM_V6:
             raise ValueError(
                 f'EntityPointerActorCritic expects state_dim {STRUCTURED_STATE_DIM_V6}, got {state_dim}')
+        if placement not in (None, 'topk4'):
+            raise ValueError(f'unknown placement {placement!r}')
         if isinstance(hidden, (list, tuple)):
             hidden = hidden[0]
         self.state_dim = state_dim
         self.hidden = [hidden, hidden]
         self.action_dim = STRUCTURED_HEAD_DIM
+        self.placement = placement
         d = hidden
         self.actor_in = _ortho_linear(state_dim, d)
         self.actor_res1 = _ortho_linear(d, d)
@@ -612,7 +622,8 @@ class EntityPointerActorCritic(StructuredActorCritic):
     def evaluate(self, state, heads_idx, masks):
         features, value, tokens = self._encode(state)
         kind_idx = heads_idx[:, 0]
-        uses = _KIND_USES.to(state.device)[kind_idx]
+        uses_table = _KIND_USES_TOPK if self.placement == 'topk4' else _KIND_USES
+        uses = uses_table.to(state.device)[kind_idx]
         logprob = torch.zeros(state.shape[0], device=state.device)
         entropy = torch.zeros(state.shape[0], device=state.device)
         for j, h in enumerate(STRUCTURED_HEAD_NAMES):
@@ -625,6 +636,11 @@ class EntityPointerActorCritic(StructuredActorCritic):
             parent = STRUCTURED_HEAD_PARENTS.get(h)
             parent_idx = (heads_idx[:, STRUCTURED_HEAD_NAMES.index(parent)]
                           if parent else None)
+            if self.placement == 'topk4' and h == 'branch':
+                is_build = kind_idx == ACTION_KINDS.index('build')
+                z_idx = heads_idx[:, STRUCTURED_HEAD_NAMES.index('buildZone')]
+                u_idx = heads_idx[:, STRUCTURED_HEAD_NAMES.index('upgradeTarget')]
+                parent_idx = torch.where(is_build, z_idx, u_idx)
             logits = self.head_logits(h, features, parent_idx, tokens)
             logits = logits.masked_fill(m == 0, -1e9)
             lsm = torch.log_softmax(logits, dim=-1)
@@ -659,6 +675,7 @@ class EntityPointerActorCritic(StructuredActorCritic):
             'base_state_version': 8,
             'state_dim': self.state_dim,
             'structured_state_version': 6,
+            **({'placement': self.placement} if self.placement else {}),
             'hidden': self.hidden,
             'action_dim': self.action_dim,
             'layers': layers,
@@ -675,7 +692,8 @@ class EntityPointerActorCritic(StructuredActorCritic):
             data = json.load(f)
         if data.get('policySchema') != 2 or data.get('arch') != cls.arch:
             raise ValueError(f'{path}: not an entity_pointer schema-2 policy')
-        model = cls(state_dim=data['state_dim'], hidden=data['hidden'])
+        model = cls(state_dim=data['state_dim'], hidden=data['hidden'],
+                    placement=data.get('placement'))
         L = data['layers']
         sd = {}
         for name in ('actor_in', 'actor_res1', 'actor_res2',

@@ -30,6 +30,7 @@ import {
 } from '../learning/RLActionContract';
 import parityFixture from './__fixtures__/structured-parity.json';
 import entityParityFixture from './__fixtures__/entity-pointer-parity.json';
+import entityTopkParityFixture from './__fixtures__/entity-pointer-topk-parity.json';
 
 const parity = parityFixture as unknown as {
   headNames: string[]; headSizes: number[]; kindHeads: Record<string, string[]>;
@@ -461,6 +462,26 @@ describe('entity-pointer schema-2 policy', () => {
     expect(policy.arch).toBe('entity_pointer');
     expect(validatePolicyWeights(policy, 'entity')).toBe(policy);
     for (const c of entityParity.cases) {
+      const got = structuredLogProb(policy, c.state, c.mask, c.heads);
+      expect(got.logprob).toBeCloseTo(c.logprob, 4);
+      expect(got.value).toBeCloseTo(c.value, 4);
+    }
+  });
+});
+
+const entityTopkParity = entityTopkParityFixture as unknown as {
+  headNames: string[]; headSizes: number[]; kindHeads: Record<string, string[]>;
+  stateDim: number; policy: unknown;
+  cases: { state: number[]; mask: number[]; heads: number[]; logprob: number; value: number }[];
+};
+
+describe('entity-pointer topk4 placement contract', () => {
+  it('matches Python joint log-prob and value for build cell-head cases', () => {
+    const policy = entityTopkParity.policy as PolicyWeights;
+    expect(policy.arch).toBe('entity_pointer');
+    expect(policy.placement).toBe('topk4');
+    expect(validatePolicyWeights(policy, 'entity-topk')).toBe(policy);
+    for (const c of entityTopkParity.cases) {
       const got = structuredLogProb(policy, c.state, c.mask, c.heads);
       expect(got.logprob).toBeCloseTo(c.logprob, 4);
       expect(got.value).toBeCloseTo(c.value, 4);

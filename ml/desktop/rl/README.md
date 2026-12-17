@@ -918,6 +918,16 @@ python ml/desktop/rl/eval_rl.py --policy ml/desktop/rl/policy-arcane.json \
 verification only — too slow for real training). Alex's desktop needs
 a CUDA torch install for actual runs.
 
+## Additions (2026-12-17)
+
+- **Top-K cell placement head.** `placement: "topk4"` on an
+  `entity_pointer` policy reuses the 4-wide `branch` head as a learned
+  choice over the top four hand-ranked cells from `pickCellInZone` /
+  the Firewall picker. Slot 0 is the scorer's best cell; masks record
+  available slots. `convert_to_entity_pointer.py --placement topk4` and
+  `train_ppo.py --placement topk4` enable it; parity is pinned by
+  `entity-pointer-topk-parity.json`.
+
 ## Additions (2026-12-16)
 
 - **Entity/pointer architecture.** `--entity-pointer` selects

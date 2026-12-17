@@ -1,7 +1,8 @@
-"""Write the TS<->Python parity fixture for the entity_pointer architecture.
+"""Write the TS<->Python parity fixtures for the entity_pointer architecture.
 
-Exports a small random EntityPointerActorCritic plus cases with the joint
-log-prob and value Python computes. RLBrain.test.ts recomputes them in TS.
+Exports small random EntityPointerActorCritic policies (standard and
+topk4 cell-placement) plus cases with the joint log-prob/value Python
+computes. RLBrain.test.ts recomputes them in TS.
     python3 ml/desktop/rl/make_entity_pointer_fixture.py
 """
 import json
@@ -18,19 +19,21 @@ from env import (  # noqa: E402
 )
 from policy import HEAD_OFFSETS, EntityPointerActorCritic  # noqa: E402
 
-OUT = (Path(__file__).resolve().parents[3]
-       / 'src/systems/bots/brains/__fixtures__/entity-pointer-parity.json')
+FIX_DIR = (Path(__file__).resolve().parents[3]
+           / 'src/systems/bots/brains/__fixtures__')
 
 
-def main():
-    torch.manual_seed(7)
-    rng = random.Random(7)
-    model = EntityPointerActorCritic(hidden=16)
+def build_fixture(name, placement, seed):
+    torch.manual_seed(seed)
+    rng = random.Random(seed)
+    model = EntityPointerActorCritic(hidden=16, placement=placement)
     with torch.no_grad():
-        for name, p in model.named_parameters():
-            if name.startswith(('heads', 'build_token', 'tower_token', 'frontier_token')):
+        for n, p in model.named_parameters():
+            if n.startswith(('heads', 'build_token', 'tower_token',
+                             'frontier_token', 'zone_token')):
                 p.normal_(0, 0.5)
-    tmp = OUT.with_suffix('.policy.tmp.json')
+    out = FIX_DIR / name
+    tmp = out.with_suffix('.policy.tmp.json')
     model.export_json(tmp)
     policy_json = json.loads(tmp.read_text())
     tmp.unlink()
@@ -51,7 +54,10 @@ def main():
             mask[HEAD_OFFSETS['kind'][0] + kind_i] = 1
             heads = [-1] * len(STRUCTURED_HEAD_NAMES)
             heads[0] = kind_i
-            for h in STRUCTURED_KIND_HEADS[kind]:
+            used = list(STRUCTURED_KIND_HEADS[kind])
+            if placement == 'topk4' and kind == 'build':
+                used.append('branch')
+            for h in used:
                 lo, hi = HEAD_OFFSETS[h]
                 valid = [i for i in range(hi - lo) if mask[lo + i] == 1]
                 heads[STRUCTURED_HEAD_NAMES.index(h)] = rng.choice(valid)
@@ -62,9 +68,8 @@ def main():
                     torch.tensor([mask], dtype=torch.float64))
             cases.append({'state': state, 'mask': mask, 'heads': heads,
                           'logprob': float(lp[0]), 'value': float(v[0])})
-
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({
         'headNames': list(STRUCTURED_HEAD_NAMES),
         'headSizes': [STRUCTURED_ACTION_HEADS[h] for h in STRUCTURED_HEAD_NAMES],
         'kindHeads': {k: list(v) for k, v in STRUCTURED_KIND_HEADS.items()},
@@ -72,7 +77,12 @@ def main():
         'policy': policy_json,
         'cases': cases,
     }))
-    print(f'wrote {OUT} ({len(cases)} cases)')
+    print(f'wrote {out} ({len(cases)} cases)')
+
+
+def main():
+    build_fixture('entity-pointer-parity.json', None, 7)
+    build_fixture('entity-pointer-topk-parity.json', 'topk4', 8)
 
 
 if __name__ == '__main__':
