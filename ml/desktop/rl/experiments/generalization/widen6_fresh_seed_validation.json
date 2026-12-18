@@ -1,0 +1,50 @@
+[
+  {
+    "faction": "mechanical",
+    "base": 16.55,
+    "w6": 18.32,
+    "delta": 1.77,
+    "ci95": 0.97,
+    "base_wins": 0,
+    "w6_wins": 0,
+    "better": 47,
+    "worse": 11,
+    "tie": 22
+  },
+  {
+    "faction": "military",
+    "base": 15.15,
+    "w6": 17.41,
+    "delta": 2.26,
+    "ci95": 1.45,
+    "base_wins": 8,
+    "w6_wins": 10,
+    "better": 18,
+    "worse": 10,
+    "tie": 52
+  },
+  {
+    "faction": "psionic",
+    "base": 17.26,
+    "w6": 18.4,
+    "delta": 1.14,
+    "ci95": 0.51,
+    "base_wins": 0,
+    "w6_wins": 0,
+    "better": 26,
+    "worse": 8,
+    "tie": 46
+  },
+  {
+    "faction": "harmonic",
+    "base": 31.26,
+    "w6": 32.56,
+    "delta": 1.3,
+    "ci95": 0.47,
+    "base_wins": 10,
+    "w6_wins": 10,
+    "better": 30,
+    "worse": 3,
+    "tie": 47
+  }
+]

@@ -594,6 +594,12 @@ def main():
     p.add_argument('--eval-guard-frac', type=float, default=None,
                    help='a checkpoint can only become best if its standard-map '
                         'wins are at least this fraction of the start policy\'s')
+    p.add_argument('--eval-guard-avg-frac', type=float, default=None,
+                   help='a checkpoint can only become best if its guard-mode '
+                        'avg wave is at least this fraction of the start policy\'s')
+    p.add_argument('--eval-guard-waves', type=int, default=30,
+                   help='guard evaluation wave count (default 30; used with '
+                        '--eval-guard-frac/--eval-guard-avg-frac in endless mode)')
     p.add_argument('--ppo-epochs', type=int, default=4)
     p.add_argument('--minibatch', type=int, default=64)
     p.add_argument('--entropy-coef', type=float, default=0.01)
@@ -823,7 +829,8 @@ def main():
     def eval_meta(full):
         return {k: full[k] for k in (
             'wins', 'episodes', 'win_rate', 'avg_wave', 'median_wave',
-            'mean_reward', 'per_map', 'per_map_waves', 'std_wins') if k in full}
+            'mean_reward', 'per_map', 'per_map_waves', 'std_wins',
+            'guard_wins', 'guard_avg_wave', 'guard_episodes') if k in full}
 
     def protocol_eval():
         full = eval_protocol.evaluate(
@@ -833,6 +840,21 @@ def main():
             repeats=args.eval_repeats if args.eval_stochastic else 1,
             waves=args.eval_waves, match_mode=args.match_mode)
         full['std_wins'] = full['wins']
+        # Endless-mode standard guardrail: evaluate the same policy on the
+        # standard wave count (default 30) so endless gains cannot silently
+        # destroy standard-mode performance.  Stored as guard_* fields.
+        if (args.match_mode == 'endless'
+                and (args.eval_guard_frac is not None
+                     or args.eval_guard_avg_frac is not None)):
+            guard = eval_protocol.evaluate(
+                policy_out, args.faction, args.eval_episodes, args.difficulty,
+                args.workers or 14, stochastic=False,
+                seeds=eval_protocol.EVAL_SEEDS,
+                waves=args.eval_guard_waves, match_mode='standard')
+            full['guard_wins'] = guard['wins']
+            full['guard_avg_wave'] = guard['avg_wave']
+            full['guard_episodes'] = guard['episodes']
+            full['guard_per_map'] = guard.get('per_map', {})
         if args.eval_random_episodes <= 0:
             return full
         # Procedural-map slice, one map per seed, on a seed set disjoint from
@@ -861,17 +883,23 @@ def main():
     # --eval-guard-frac: standard-map wins of the start policy, the floor a
     # new best must stay above (Random-map gains can't buy back losses there).
     guard_std = None
+    guard_avg0 = None
 
     best_eval_key = ((-1.0, -1.0, float('-inf')) if args.match_mode == 'endless'
                      else (-1, -1.0, float('-inf')))
     if args.resume and best_policy_out.exists():
         # Continue the original run's best-so-far instead of re-evaluating
-        # the start policy and forgetting every eval since.
+        # the start policy and forgetting every eval since. Guard baselines
+        # come from the earliest recorded eval (the start policy).
         for h in history:
             ev = h.get('eval')
             if ev:
                 if guard_std is None and 'std_wins' in ev:
                     guard_std = ev['std_wins']
+                if guard_std is None and 'guard_wins' in ev:
+                    guard_std = ev['guard_wins']
+                if guard_avg0 is None and 'guard_avg_wave' in ev:
+                    guard_avg0 = ev['guard_avg_wave']
                 best_eval_key = max(best_eval_key, eval_key(ev))
         logger.info('Resumed best eval key %s (%s)', best_eval_key, best_policy_out)
     elif (args.init_policy or args.eval_start) and args.eval_protocol and args.eval_every > 0:
@@ -880,7 +908,11 @@ def main():
         policy.export_json(policy_out)
         full = protocol_eval()
         best_eval_key = eval_key(full)
-        guard_std = full.get('std_wins') if args.match_mode == 'standard' else None
+        if args.match_mode == 'standard':
+            guard_std = full.get('std_wins')
+        elif 'guard_wins' in full:
+            guard_std = full['guard_wins']
+        guard_avg0 = full.get('guard_avg_wave') if args.match_mode == 'endless' else None
         shutil.copyfile(policy_out, best_policy_out)
         history.append({'iteration': start_iter, 'eval': eval_meta(full)})
         logger.info('  [EVAL start] det wins=%d/%d avg_wave=%.2f median=%.1f %s',
@@ -1017,12 +1049,21 @@ def main():
                 rec['eval'] = ev
                 key = eval_key(ev)
                 is_best = key > best_eval_key
-                if (is_best and args.match_mode == 'standard'
-                        and args.eval_guard_frac is not None and guard_std
-                        and ev.get('std_wins', 0) < args.eval_guard_frac * guard_std):
-                    logger.info('  [EVAL iter %d] guard: std wins %d < %.2f x %d, not eligible',
-                                it, ev.get('std_wins', 0), args.eval_guard_frac, guard_std)
-                    is_best = False
+                if is_best and args.eval_guard_frac is not None and guard_std:
+                    gw = (ev.get('guard_wins') if args.match_mode == 'endless'
+                          else ev.get('std_wins', 0))
+                    if gw is not None and gw < args.eval_guard_frac * guard_std:
+                        logger.info(
+                            '  [EVAL iter %d] guard: std wins %s < %.2f x %s, not eligible',
+                            it, gw, args.eval_guard_frac, guard_std)
+                        is_best = False
+                if is_best and args.match_mode == 'endless' and args.eval_guard_avg_frac is not None and guard_avg0:
+                    ga = ev.get('guard_avg_wave')
+                    if ga is not None and ga < args.eval_guard_avg_frac * guard_avg0:
+                        logger.info(
+                            '  [EVAL iter %d] guard: std avg_wave %s < %.2f x %s, not eligible',
+                            it, ga, args.eval_guard_avg_frac, guard_avg0)
+                        is_best = False
                 if is_best:
                     best_eval_key = key
                     shutil.copyfile(policy_out, best_policy_out)

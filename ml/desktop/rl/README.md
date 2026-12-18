@@ -1050,3 +1050,14 @@ a CUDA torch install for actual runs.
   (Mechanical +2.21, Military +3.20, Psionic +1.07, Harmonic +1.12 avg waves
   on endless; no endless regressions), with standard-30 guardrail flags on
   Mechanical/Psionic.
+
+### Guardrail selection (2026-12-17 follow-up)
+
+`train_ppo.py` can enforce a standard-30 guardrail during endless-mode
+checkpoint selection:
+- `--eval-guard-frac` (standard wins fraction of start policy)
+- `--eval-guard-avg-frac` (standard avg-wave fraction of start policy)
+- `--eval-guard-waves` (default 30)
+
+Fresh-seed validation and guardrail retraining data live in
+`ml/desktop/rl/experiments/generalization/` (see `PHASE_REPORT.md`).

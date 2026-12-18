@@ -154,3 +154,55 @@ gain.
    policies; keep residual architecture as optional structural add-on for
    tower/zone/upgrade heads, but prioritize state-feature widening for practical
    gains.
+
+## Follow-up: fresh held-out seed validation (widen6)
+
+Evaluated widen6 winners vs baseline on a disjoint fresh seed set
+(`seed-start 50007`, 25 seeds, 80 deterministic endless games/faction):
+
+| Faction | Base avg | Widen6 avg | Paired Δ (95% CI) | Base wins | Widen6 wins | Better/Worse/Tie |
+|---|---:|---:|---:|---:|---:|---:|
+| Mechanical | 16.55 | 18.32 | **+1.77 ± 0.97** | 0 | 0 | 47/11/22 |
+| Military | 15.15 | 17.41 | **+2.26 ± 1.45** | 8 | 10 | 18/10/52 |
+| Psionic | 17.26 | 18.40 | **+1.14 ± 0.51** | 0 | 0 | 26/8/46 |
+| Harmonic | 31.26 | 32.56 | **+1.30 ± 0.47** | 10 | 10 | 30/3/47 |
+
+All four gains replicate on held-out seeds. Data:
+`widen6_fresh_seed_validation.csv/json`.
+
+## Follow-up: standard-30 guardrail selection
+
+Added `--eval-guard-avg-frac` and `--eval-guard-waves` to `train_ppo.py` and
+extended `--eval-guard-frac` so endless-mode checkpoint selection evaluates
+the standard 30-wave protocol and rejects checkpoints that regress guard wins
+or guard avg wave. Guard retraining for Mechanical/Psionic/Military is running
+with 0.95 thresholds. Results appended below when complete.
+
+### Guardrail-aware retraining results
+
+Guard thresholds: standard-30 wins ≥ 0.95× baseline and average standard wave
+≥ 0.95× baseline (80 deterministic games, seeds 100..).
+
+| Faction | Start endless | Iter5 | Iter10 | Guard failures | Selected |
+|---|---:|---:|---:|---|---|
+| Mechanical | 16.65 | 16.40 | 16.70 | iter10 standard wins 10 < 0.95×20 | start 16.65 |
+| Military | 15.53 | 15.70 | 16.60 | none | iter10 16.60 |
+| Psionic | 17.31 | 17.50 | 17.80 | iter5 0/6, iter10 3/6 std wins | start 17.31 |
+
+- **Mechanical**: unguarded widen6 (+2.21 endless) is rejected by the guardrail
+  (standard wins collapse 20→10). Retrained guard-compliant selection stays at
+  baseline 16.65.
+- **Psionic**: unguarded widen6 (+1.07 endless) is rejected (standard wins
+  6→0/3). Guard-compliant selection stays at baseline 17.31.
+- **Military**: guard-compliant checkpoint reaches 16.60 endless (vs baseline
+  15.53, control 15.70). Fresh-seed endless: 16.94 vs baseline 15.15, paired
+  +1.79 ± 3.09 (not significant in fresh 80). Standard-30 wins stayed 20→20,
+  but average standard wave dropped 13.49→12.99 (paired −0.50 ± 0.14), so it is
+  not a clean guardrail pass under a strict average-wave criterion.
+- **Harmonic**: unguarded widen6 already passes standard guardrail (43→49 wins,
+  avg 20.44→20.62) and fresh-seed endless (+1.30 ± 0.47). This is the only
+  fully guardrail-safe, held-out-confirmed adoption right now.
+
+Recommended shipping decision: **Harmonic widen6 is ready; Mechanical/Psionic
+stay on flat baseline; Military needs dual-objective/standard-anchored training
+if we want to capture its large endless gain without standard avg-wave loss.**

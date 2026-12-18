@@ -1,0 +1,12 @@
+{
+  "fresh_endless": {
+    "episodes": 80,
+    "avg_wave": 16.9375,
+    "wins": 9
+  },
+  "std30": {
+    "episodes": 80,
+    "avg_wave": 12.9875,
+    "wins": 20
+  }
+}

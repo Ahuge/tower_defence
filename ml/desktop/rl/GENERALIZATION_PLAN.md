@@ -87,3 +87,18 @@ than replacing flat heads.
   no endless regressions; standard-30 guardrail flags Mechanical/Psionic
   regressions, Harmonic improves, Military flat on wins.
 - Data files: `experiments/generalization/*.csv`, `*.json`, `phase1_parity.txt`.
+
+
+## Follow-up execution (guardrail + held-out validation)
+
+- Added standard-30 guardrail metrics/flags to `train_ppo.py`
+  (`--eval-guard-avg-frac`, `--eval-guard-waves`, endless-mode guard on
+  `--eval-guard-frac`).
+- Fresh held-out seeds (50007+) confirmed widen6 gains:
+  Mechanical +1.77, Military +2.26, Psionic +1.14, Harmonic +1.30 avg waves.
+- Guardrail-aware retraining: Mechanical/Psionic endless gains were rejected by
+  standard-30 wins; Military passed binary guard but lost 0.50 avg standard
+  wave on paired eval; Harmonic passes both guardrail and fresh-seed validation
+  and is the only clean adoption.
+- Next: feature expansion phase + standard-anchored/dual-objective training for
+  Mechanical/Psionic/Military, then cross-faction shared model.

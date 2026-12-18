@@ -27,6 +27,15 @@ endless PPO recipe as flat controls; data in
   Standard-30 guardrail: Harmonic improved (43→49 wins); Mechanical (20→10)
   and Psionic (6→0) regressed, so per-faction guardrail/dual-objective
   selection is required before shipping.
+- Follow-up: added endless-mode standard-30 guardrail selection to
+  `train_ppo.py` (`--eval-guard-avg-frac`, `--eval-guard-waves`, plus
+  `--eval-guard-frac` support). Fresh held-out seeds (50007+) replicated
+  widen6 gains: Mechanical +1.77±0.97, Military +2.26±1.45, Psionic +1.14±0.51,
+  Harmonic +1.30±0.47. Guardrail-aware retraining selected baseline for
+  Mechanical/Psionic (guard rejected their standard-win collapses), a
+  guard-compliant Military checkpoint (16.60 endless; fresh 16.94 vs 15.15;
+  standard wins 20→20 but avg wave −0.50), while Harmonic passed both
+  guardrail and held-out validation and is the only clean adoption.
 
 
 ## 2026-12-17
