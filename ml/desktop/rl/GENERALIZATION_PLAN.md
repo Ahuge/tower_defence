@@ -124,3 +124,15 @@ standard avg wave and fresh-endless gain was not significant; Infernal strict
 KL suppressed its +8.30 gain. Keep baseline for Military/Psionic, keep
 Infernal widen7. Adoption set: Harmonic widen6, Mechanical/Nature/Infernal
 widen7. Next: inference-time planning or cross-faction shared model.
+
+
+## Shared pilot + capacity ablation (2026-12-18)
+
+- `--train-factions` piloted naive shared model from Mechanical widen7 over 4
+  factions: no transfer (other factions start 4-9 avg waves, remain far below
+  baselines). Next shared effort needs per-faction teacher distillation /
+  faction-conditioned tower-token architecture, not one-faction init.
+- `expand_flat_width.py` 512-wide ablation on Mechanical/Psionic: no improvement
+  over 256-wide under guardrail, ~2.5x larger policy JSON. Stop width scaling.
+- Next priority: inference-time planning/reranking on the adopted widen
+  policies, plus a proper shared teacher-distillation design.

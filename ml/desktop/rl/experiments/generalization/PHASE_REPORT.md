@@ -286,3 +286,53 @@ remains the adopted candidate (standard wins improved, endless +8.30 fresh).
 Current adoption set: Harmonic widen6, Mechanical widen7, Nature widen7,
 Infernal widen7. Baseline retained for Arcane, Void, Aliens, Cypherpunk,
 Psionic, Celestial; Military held.
+
+## Cross-faction shared model pilot (naive transfer from one faction)
+
+Added `train_ppo.py --train-factions f1,f2,...` to collect rollouts across
+multiple factions per iteration into one shared flat policy. First pilot:
+initialize a shared state-v7 flat policy from Mechanical's widen7 policy and
+train 10 iters (8 eps/faction/iter) on Arcane, Mechanical, Harmonic, Psionic
+(no in-training eval; post-hoc 80-game dev eval):
+
+| Faction | Flat baseline | Shared init zero-shot | Shared after 4-faction 10it |
+|---|---:|---:|---:|
+| Arcane | 22.73 | 8.80 | 11.44 |
+| Mechanical | 16.65 | 18.40 | 16.76 |
+| Harmonic | 31.44 | 4.00 | 4.00 |
+| Psionic | 17.31 | 8.41 | 9.46 |
+
+Naive single-faction initialization does not transfer across rosters: other
+factions start far below their baselines and 320 mixed episodes across four
+factions are far too little to adapt. Better shared-model approaches need
+distillation from per-faction teachers / faction-conditioned representations
+or much more mixed rollout budget. Data: `shared_model_pilot.csv`.
+
+## Capacity ablation: 512-wide vs 256-wide (sentinels)
+
+Added `expand_flat_width.py` to widen a flat schema-2 policy while keeping
+exact initial logits/value parity (old channels preserved; extra channels have
+zero outgoing head/value weights but nonzero activations so they can learn).
+Expanded 256-wide widen7 init policies to 512-wide and ran the same 10-iter
+guardrail-selected recipe:
+
+| Run | Start | Iter5 | Iter10 | Guard result | Selected |
+|---|---:|---:|---:|---|---|
+| Mechanical 512-wide | 16.65 | 15.3 | 16.6 | no guard fail | start 16.65 (restored) |
+| Psionic 512-wide | 17.31 | 17.5 | 18.9 | iter10 rejected std wins 1<6 | iter5 17.51 |
+
+Comparison: 256-wide Mechanical widen7 reached 18.40 dev / +2.17 fresh;
+256-wide Psionic guard rejected both widen runs. **512-wide did not improve
+either sentinel** and doubles policy JSON size (~13MB→32MB) and inference
+cost. Conclusion: raw width is not the bottleneck; do not scale width as a
+primary path. Data: `capacity_ablation_512.csv`.
+
+## Current recommendation status
+
+- Done: state v7 feature expansion (adopted Mechanical/Nature/Infernal widen7,
+  keep Harmonic widen6), guardrail selection, base-KL dual-objective tests.
+- Done: naive shared 4-faction pilot (does not transfer from one faction's
+  init; needs teacher distillation/faction conditioning/large mixed budget).
+- Done: 512-wide capacity ablation (negative; stop scaling width).
+- Next: inference-time planning/reranking, and a proper shared-model approach
+  (distill per-faction teachers or faction-conditioned tower-token model).

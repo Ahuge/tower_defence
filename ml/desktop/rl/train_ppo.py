@@ -518,6 +518,9 @@ def save_checkpoint(policy, opt, iteration, history, ckpt_dir, faction='arcane')
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--train-factions', default=None,
+                   help='optional comma-separated factions for shared multi-faction '
+                        'training; overrides --faction for rollouts')
     p.add_argument('--faction', default='arcane',
                    help='faction to train (arcane, psionic, ...)')
     p.add_argument('--episodes-per-iter', type=int, default=32)
@@ -677,7 +680,10 @@ def main():
                    choices=['auto', 'cpu', 'cuda'])
     args = p.parse_args()
 
-    build_towers(args.faction)
+    train_factions = ([x.strip() for x in args.train_factions.split(',') if x.strip()]
+                      if args.train_factions else [args.faction])
+    for _f in train_factions:
+        build_towers(_f)
     if args.policy_out is None:
         args.policy_out = str(Path(__file__).parent
                               / f'policy-{args.faction}.json')
@@ -960,17 +966,37 @@ def main():
         traj_path = traj_dir / f'iter{it}.jsonl'
         summary_path = traj_dir / f'iter{it}-summary.json'
         try:
-            episodes, summary = collect_trajectories(
-                policy_out, args.episodes_per_iter, args.difficulty,
-                traj_path, summary_path, args.runner,
-                extra_args=['--faction', args.faction,
-                            '--map', args.map,
-                            '--state-version', str(args.state_version),
-                            '--match-mode', args.match_mode]
-                + (['--max-waves', str(args.max_waves)]
-                   if args.match_mode == 'endless' else [])
-                + (['--map-sample'] if args.map_sample else []),
-                workers=args.workers)
+            def _collect(faction, n_eps, tpath, spath):
+                return collect_trajectories(
+                    policy_out, n_eps, args.difficulty, tpath, spath, args.runner,
+                    extra_args=['--faction', faction,
+                                '--map', args.map,
+                                '--state-version', str(args.state_version),
+                                '--match-mode', args.match_mode]
+                    + (['--max-waves', str(args.max_waves)]
+                       if args.match_mode == 'endless' else [])
+                    + (['--map-sample'] if args.map_sample else []),
+                    workers=args.workers)
+            if len(train_factions) == 1:
+                episodes, summary = _collect(train_factions[0], args.episodes_per_iter,
+                                             traj_path, summary_path)
+            else:
+                episodes = []
+                merged_eps = []
+                base_n, rem = divmod(args.episodes_per_iter, len(train_factions))
+                for fi, faction in enumerate(train_factions):
+                    n_f = base_n + (1 if fi < rem else 0)
+                    if n_f <= 0:
+                        continue
+                    sub_traj = traj_path.with_name(
+                        f'{traj_path.stem}-{faction}{traj_path.suffix}')
+                    sub_sum = summary_path.with_name(
+                        f'{summary_path.stem}-{faction}{summary_path.suffix}')
+                    eps_f, sum_f = _collect(faction, n_f, sub_traj, sub_sum)
+                    episodes.extend(eps_f)
+                    if sum_f and isinstance(sum_f.get('episodes'), list):
+                        merged_eps.extend(sum_f['episodes'])
+                summary = {'episodes': merged_eps} if merged_eps else None
         except (FileNotFoundError, RuntimeError) as e:
             logger.error('iteration %d: runner failed, skipping: %s', it, e)
             continue

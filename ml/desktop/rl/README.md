@@ -1080,3 +1080,13 @@ fresh, std 43→49). See `experiments/generalization/PHASE_REPORT.md`.
 `logprob - frozen_initial_policy_logprob` during structured PPO updates to
 limit standard-mode drift. Tested on Military/Psionic widen6 and Infernal
 widen7; see `experiments/generalization/PHASE_REPORT.md`.
+
+
+### Shared pilot and capacity ablation (2026-12-18)
+
+`train_ppo.py --train-factions f1,f2,...` collects mixed-faction rollouts into
+one flat policy. A naive pilot initialized from Mechanical widen7 did not
+transfer to Arcane/Harmonic/Psionic. `expand_flat_width.py` does behavior-
+preserving flat width expansion; 512-wide Mechanical/Psionic guardrail runs
+did not beat 256-wide and doubled policy size, so width scaling is deprioritized.
+See `experiments/generalization/PHASE_REPORT.md`.

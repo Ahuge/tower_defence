@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-18 (continued)
+
+### Shared-Model Pilot, Capacity Ablation, and Recommendation Data
+
+- Added `--train-factions` to `train_ppo.py` for mixed-faction rollouts. Naive
+  shared-policy pilot initialized from Mechanical widen7 and trained 10 iters
+  across Arcane/Mechanical/Harmonic/Psionic: zero-shot init was far below
+  baselines on other rosters (Arcane 8.8, Harmonic 4.0, Psionic 8.4) and 320
+  mixed episodes did not adapt (final 11.4/4.0/9.5). Proper shared training
+  needs teacher distillation or faction-conditioned tokens with a larger
+  mixed rollout budget.
+- Added `expand_flat_width.py` behavior-preserving width expansion (exact init
+  parity; extra channels zero-output but trainable). 512-wide guardrailed
+  ablations on Mechanical/Psionic did not improve over 256-wide (Mechanical
+  stayed 16.65; Psionic iter10 guard rejected std wins 1<6, selected 17.51)
+  while doubling policy size (~13MB→32MB). Raw width is not the bottleneck.
+- Data/report: `shared_model_pilot.csv`, `capacity_ablation_512.csv`,
+  `experiments/generalization/PHASE_REPORT.md`.
+
+
 ## 2026-12-18
 
 ### Structured State v7 Feature Expansion (Macro/Zone/Wave Composition)

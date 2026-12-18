@@ -1,0 +1,3 @@
+run,faction,start,iter5,iter10,guard_fails,guard_detail,restored
+mechanical512,mechanical,16.65,15.3,16.6,0,,True
+psionic512,psionic,17.31,17.5,18.9,1,"iter 10: 1 < 0.95 x 6, not eligible",True
