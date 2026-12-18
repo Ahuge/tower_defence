@@ -263,3 +263,26 @@ Still baseline: Arcane, Void, Aliens, Cypherpunk, Psionic, Celestial; Military a
 Psionic held pending standard-anchored/dual-objective work. Feature expansion
 v7 fixed Mechanical's guardrail regression and unlocked huge Infernal gain.
 Data: `widen7_all_factions_summary.csv`, `widen7_candidate_validation.csv`.
+
+
+## Dual-objective / standard-anchored training (base-KL)
+
+Added `--base-kl-coef` / `--base-kl-final` to `train_ppo.py`: keeps a frozen
+copy of the initial policy and adds a penalty on
+`(logprob - base_policy_logprob)` during PPO updates. Tested with 0.05 -> 0.02
+schedule plus standard guardrail selection:
+
+| Faction/arm | Guard-selected dev endless | Fresh-seed endless Δ | Standard wins | Standard avg wave Δ | Decision |
+|---|---:|---:|---|---:|---|
+| Military widen6 + KL | 16.8 (iter5) | 16.01 vs 15.15: +0.86 ±0.68 | 20→20 | 13.49→13.31: −0.17±0.15 | hold (not clean; n.s. fresh) |
+| Psionic widen6 + KL | 18.04 (iter5; iter10 rejected) | 17.91 vs 17.26: +0.65 ±0.55 | 6→6 | 18.77→18.25: −0.53±0.25 | hold (std avg regression) |
+| Infernal widen7 + KL (strict avg 0.98 guard) | 22.18 (restored baseline; KL suppressed gain) | 0.00 | unchanged | unchanged | KL too strong; keep unguarded widen7 candidate |
+
+Base-KL lets Psionic/Military land a guard-compliant checkpoint (binary wins
+okay) but standard avg wave still drops significantly and fresh-endless gain is
+not statistically clear; keep flat baseline for those two. Infernal widen7
+remains the adopted candidate (standard wins improved, endless +8.30 fresh).
+
+Current adoption set: Harmonic widen6, Mechanical widen7, Nature widen7,
+Infernal widen7. Baseline retained for Arcane, Void, Aliens, Cypherpunk,
+Psionic, Celestial; Military held.

@@ -16,6 +16,7 @@ A failed runner invocation or missing trajectory file skips that iteration
 """
 
 import argparse
+import copy
 import json
 import logging
 import random
@@ -347,7 +348,8 @@ def add_potential_shaping(episodes, gamma=0.99, coef=1.0, potential_fn=None):
 
 def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
                entropy_coef, value_coef, target_kl=None, clip_value=True,
-               critic_only=False, anchor=None, anchor_coef=0.0):
+               critic_only=False, anchor=None, anchor_coef=0.0,
+               base_policy=None, base_kl_coef=0.0):
     """Run ppo_epochs of minibatch PPO updates on one iteration's data.
 
     Includes:
@@ -372,7 +374,7 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
     n = len(states)
 
     stats = {'policy_loss': 0.0, 'value_loss': 0.0, 'entropy': 0.0,
-             'approx_kl': 0.0, 'clip_frac': 0.0}
+             'approx_kl': 0.0, 'clip_frac': 0.0, 'base_kl': 0.0}
     n_updates = 0
     for epoch in range(ppo_epochs):
         perm = torch.randperm(n, device=device)
@@ -380,6 +382,7 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
         epoch_steps = 0
         for i in range(0, n, minibatch):
             idx = perm[i:i + minibatch]
+            base_kl_term = None
             if structured:
                 eval_kwargs = {}
                 if cell_features is not None and getattr(policy, 'placement', None) == 'grid4':
@@ -387,6 +390,11 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
                 new_logprobs, ent, v_pred = policy.evaluate(
                     states[idx], heads[idx], masks[idx], **eval_kwargs)
                 entropy = ent.mean()
+                if base_policy is not None and base_kl_coef > 0:
+                    with torch.no_grad():
+                        base_lp, _, _ = base_policy.evaluate(
+                            states[idx], heads[idx], masks[idx], **eval_kwargs)
+                    base_kl_term = (new_logprobs - base_lp).mean()
             else:
                 logits, value = policy(states[idx], masks[idx])
                 v_pred = value.squeeze(-1)
@@ -437,6 +445,8 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
                 loss = policy_loss + value_coef * value_loss - entropy_coef * entropy
                 if anchor_nll is not None:
                     loss = loss + anchor_coef * anchor_nll
+                if base_kl_term is not None:
+                    loss = loss + base_kl_coef * base_kl_term
 
             opt.zero_grad()
             loss.backward()
@@ -452,6 +462,8 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
             stats['entropy'] += entropy.item()
             stats['approx_kl'] += approx_kl
             stats['clip_frac'] += clip_frac
+            if base_kl_term is not None:
+                stats['base_kl'] += base_kl_term.item()
             n_updates += 1
             epoch_kl += approx_kl
             epoch_steps += 1
@@ -602,6 +614,10 @@ def main():
                         '--eval-guard-frac/--eval-guard-avg-frac in endless mode)')
     p.add_argument('--ppo-epochs', type=int, default=4)
     p.add_argument('--minibatch', type=int, default=64)
+    p.add_argument('--base-kl-coef', type=float, default=0.0,
+                   help='structured only: penalty on (logprob - initial base policy logprob)')
+    p.add_argument('--base-kl-final', type=float, default=None,
+                   help='final --base-kl-coef value (linear schedule)')
     p.add_argument('--entropy-coef', type=float, default=0.01)
     p.add_argument('--entropy-final', type=float, default=None,
                    help='if set, linearly anneal the entropy coefficient '
@@ -671,6 +687,8 @@ def main():
 
     if args.entity_pointer and not args.structured:
         p.error('--entity-pointer requires --structured')
+    if args.base_kl_coef and not args.structured:
+        p.error('--base-kl-coef requires --structured')
 
     if args.device == 'auto':
         device = torch.device('cpu')
@@ -778,6 +796,15 @@ def main():
         start_iter = ckpt['iteration']
         history = ckpt.get('history', [])
         logger.info('Resumed from %s at iteration %d', args.resume, start_iter)
+
+    base_policy = None
+    if args.base_kl_coef > 0:
+        base_policy = copy.deepcopy(policy).to(device)
+        base_policy.eval()
+        for prm in base_policy.parameters():
+            prm.requires_grad_(False)
+        logger.info('Base policy anchor enabled: base_kl_coef=%.4f final=%s',
+                    args.base_kl_coef, args.base_kl_final)
 
     if args.init_from_scorer:
         transferred = policy.init_from_scorer(args.init_from_scorer)
@@ -972,6 +999,9 @@ def main():
         anchor_coef = args.anchor_coef
         if args.anchor_final is not None:
             anchor_coef = args.anchor_coef + (args.anchor_final - args.anchor_coef) * progress
+        base_kl_coef = args.base_kl_coef
+        if args.base_kl_final is not None:
+            base_kl_coef = args.base_kl_coef + (args.base_kl_final - args.base_kl_coef) * progress
         if args.lr_final is not None:
             cur_lr = args.lr + (args.lr_final - args.lr) * progress
             for pg in opt.param_groups:
@@ -982,7 +1012,8 @@ def main():
                          ent_coef, args.value_coef,
                          target_kl=target_kl, clip_value=True,
                          critic_only=(it - sched_start) <= args.critic_warmup,
-                         anchor=anchor, anchor_coef=anchor_coef)
+                         anchor=anchor, anchor_coef=anchor_coef,
+                         base_policy=base_policy, base_kl_coef=base_kl_coef)
 
         build_tower_counts = None
         build_top_share = None

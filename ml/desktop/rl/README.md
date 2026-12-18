@@ -1072,3 +1072,11 @@ flat policies with zero input weights. Guardrail-selected widen7 adopted
 Mechanical (+2.17 fresh endless; std wins 20→22), Infernal (+8.30 fresh;
 std wins 36→40), Nature (+0.54 fresh), while Harmonic keeps widen6 (+1.30
 fresh, std 43→49). See `experiments/generalization/PHASE_REPORT.md`.
+
+
+### Standard-anchored base-KL training (2026-12-18)
+
+`train_ppo.py --base-kl-coef C [--base-kl-final C2]` adds a penalty on
+`logprob - frozen_initial_policy_logprob` during structured PPO updates to
+limit standard-mode drift. Tested on Military/Psionic widen6 and Infernal
+widen7; see `experiments/generalization/PHASE_REPORT.md`.

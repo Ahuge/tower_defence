@@ -114,3 +114,13 @@ Harmonic widen6 (fresh +1.30), Mechanical widen7 (+2.17 fresh; standard wins
 (+0.54 fresh). Mechanical's widen6 standard regression is fixed by v7.
 Psionic still fails guardrail; Military/Aliens/etc remain baseline/hold.
 See experiments/generalization/PHASE_REPORT.md and widen7_all_factions_summary.csv.
+
+
+## Dual-objective / base-KL follow-up (2026-12-18)
+
+Added `--base-kl-coef/--base-kl-final` to `train_ppo.py`. Military/Psionic
+widen6 + KL passed binary standard-wins guardrail but still lost ~0.2-0.5
+standard avg wave and fresh-endless gain was not significant; Infernal strict
+KL suppressed its +8.30 gain. Keep baseline for Military/Psionic, keep
+Infernal widen7. Adoption set: Harmonic widen6, Mechanical/Nature/Infernal
+widen7. Next: inference-time planning or cross-faction shared model.

@@ -33,6 +33,14 @@ guardrail comparison:
 Data/report: `ml/desktop/rl/experiments/generalization/widen7_all_factions_summary.csv`
 and `PHASE_REPORT.md`.
 
+Added standard-anchored base-KL training (`--base-kl-coef`,
+`--base-kl-final`) to `train_ppo.py` (frozen copy of initial policy;
+penalty on `logprob - base_logprob`). Tested on Military/Psionic widen6
+and Infernal widen7 with strict guardrail: Military/Psionic passed binary
+guardrail but still lost standard average wave and fresh-endless gain was
+not significant; Infernal's KL run suppressed its endless gain. Baseline
+retained for Military/Psionic; Infernal widen7 stays adopted.
+
 
 ## 2026-12-17
 
