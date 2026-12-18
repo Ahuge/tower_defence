@@ -1061,3 +1061,14 @@ checkpoint selection:
 
 Fresh-seed validation and guardrail retraining data live in
 `ml/desktop/rl/experiments/generalization/` (see `PHASE_REPORT.md`).
+
+
+### State v7 feature expansion (2026-12-18)
+
+Structured state v7 (868 dims) appends 81 zero-init-widen features after v6:
+6 macro economy/board, 48 per-zone candidate/level/DPS features, and 27
+next-3-wave composition features. `widen_structured_state.py --to 7` widens
+flat policies with zero input weights. Guardrail-selected widen7 adopted
+Mechanical (+2.17 fresh endless; std wins 20→22), Infernal (+8.30 fresh;
+std wins 36→40), Nature (+0.54 fresh), while Harmonic keeps widen6 (+1.30
+fresh, std 43→49). See `experiments/generalization/PHASE_REPORT.md`.

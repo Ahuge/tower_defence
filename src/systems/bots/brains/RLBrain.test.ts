@@ -14,7 +14,7 @@ import {
   RL_STATE_DIM, RL_STATE_DIM_V3, RL_STATE_DIM_V4, RL_STATE_DIM_V5, RL_STATE_DIM_V6, RL_STATE_DIM_V7, RL_STATE_DIM_V8, RL_ACTION_DIM,
   ARCANE_TOWER_IDS, RL_FACTION_TOWERS, buildSlotsForTowers,
   extractStructuredState, structuredLogProb, sampleStructuredPolicy,
-  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM, RL_STRUCTURED_STATE_DIM_V2, RL_STRUCTURED_STATE_DIM_V3, RL_STRUCTURED_STATE_DIM_V4, RL_STRUCTURED_STATE_DIM_V5, RL_STRUCTURED_STATE_DIM_V6, RL_STRUCTURED_VERSUS_DIM, towerValueFeatures,
+  RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM, RL_STRUCTURED_STATE_DIM_V2, RL_STRUCTURED_STATE_DIM_V3, RL_STRUCTURED_STATE_DIM_V4, RL_STRUCTURED_STATE_DIM_V5, RL_STRUCTURED_STATE_DIM_V6, RL_STRUCTURED_STATE_DIM_V7, RL_STRUCTURED_VERSUS_DIM, towerValueFeatures,
 } from './RLBrain';
 import { MAPS, MapId } from '../../../data/Maps';
 import {
@@ -787,6 +787,19 @@ describe('schema-2 structured policy', () => {
     expect(pos).toHaveLength(64);
     expect(pos[0]).toBeGreaterThan(0);
     expect(pos[1]).toBeGreaterThan(0);
+  });
+
+  it('state v7 appends macro, zone and next-3 wave composition features after v6', () => {
+    const c = ctx();
+    const v6 = extractStructuredState(c, ARCANE_TOWER_IDS, 6);
+    const v7 = extractStructuredState(c, ARCANE_TOWER_IDS, 7);
+    expect(v7).toHaveLength(RL_STRUCTURED_STATE_DIM_V7);
+    expect(v7.slice(0, RL_STRUCTURED_STATE_DIM_V6)).toEqual(v6);
+    const block = v7.slice(RL_STRUCTURED_STATE_DIM_V6);
+    expect(block).toHaveLength(81);
+    expect(block[0] + block[1]).toBeGreaterThan(0); // tower count/levels
+    expect(block.slice(0, 6).every(Number.isFinite)).toBe(true);
+    expect(block.slice(6).every(v => v >= 0 && v <= 1)).toBe(true);
   });
 
   it('state v5 appends firewall beam features after the v4 state', () => {

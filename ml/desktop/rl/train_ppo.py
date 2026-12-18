@@ -43,7 +43,7 @@ from env import (ACTION_KINDS, MAX_BUILD_SLOTS, STRUCTURED_HEAD_DIM,
                  STRUCTURED_HEAD_NAMES, STRUCTURED_STATE_DIM,
                  STRUCTURED_STATE_DIM_V2, STRUCTURED_STATE_DIM_V3,
                  STRUCTURED_STATE_DIM_V4, STRUCTURED_STATE_DIM_V5,
-                 STRUCTURED_STATE_DIM_V6)
+                 STRUCTURED_STATE_DIM_V6, STRUCTURED_STATE_DIM_V7)
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s %(levelname)s %(message)s')

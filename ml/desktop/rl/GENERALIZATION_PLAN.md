@@ -102,3 +102,15 @@ than replacing flat heads.
   and is the only clean adoption.
 - Next: feature expansion phase + standard-anchored/dual-objective training for
   Mechanical/Psionic/Military, then cross-faction shared model.
+
+
+## Feature expansion results (2026-12-18)
+
+State v7 (81 appended zero-init features: macro economy/board, per-zone
+candidate/levels/DPS, next-3-wave composition) implemented and evaluated on
+all 11 factions with guardrail selection. Clean/strong results:
+Harmonic widen6 (fresh +1.30), Mechanical widen7 (+2.17 fresh; standard wins
+20→22), Infernal widen7 (+8.30 fresh; standard wins 36→40), Nature widen7
+(+0.54 fresh). Mechanical's widen6 standard regression is fixed by v7.
+Psionic still fails guardrail; Military/Aliens/etc remain baseline/hold.
+See experiments/generalization/PHASE_REPORT.md and widen7_all_factions_summary.csv.

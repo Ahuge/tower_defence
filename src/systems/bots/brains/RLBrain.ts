@@ -336,6 +336,30 @@ export const RL_STRUCTURED_STATE_DIM_V6 =
   RL_STRUCTURED_STATE_DIM_V5 +
   RL_STRUCTURED_DEF_BLOCK_DIM +
   RL_STRUCTURED_POS_BLOCK_DIM; // 787
+/** Structured state v7: v6 plus a zero-initialized-widen-friendly block
+ *  of economy/board/wave-composition features for endless and standard
+ *  policies (81 dims):
+ *    macro (6): tower count/32, total levels/160, total sell value/5000,
+ *      total base tower cost/10000, candidate cells/200, on-path candidates/40
+ *    per zone x12: candidate cells/50 (12), on-path candidates/10 (12),
+ *      placed level sum/30 (12), placed tower DPS/400 (12)
+ *    next 3 waves x9: count/60, log1p(total HP)/12, flying/20, armored/10,
+ *      shielded/10, swarm/10, evasive/10, splitter/10, boss 0/1
+ *  Appended at the end so v6 policies widen with zero input weights. */
+export const RL_STRUCTURED_V7_MACRO_DIM = 6;
+export const RL_STRUCTURED_V7_ZONE_CAND_DIM = RL_ZONE_DIM; // 12
+export const RL_STRUCTURED_V7_ZONE_ONPATH_DIM = RL_ZONE_DIM; // 12
+export const RL_STRUCTURED_V7_ZONE_LEVELS_DIM = RL_ZONE_DIM; // 12
+export const RL_STRUCTURED_V7_ZONE_DPS_DIM = RL_ZONE_DIM; // 12
+export const RL_STRUCTURED_V7_WAVES = 3;
+export const RL_STRUCTURED_V7_WAVE_DETAIL_DIM = 9;
+export const RL_STRUCTURED_V7_DIM =
+  RL_STRUCTURED_V7_MACRO_DIM + RL_STRUCTURED_V7_ZONE_CAND_DIM +
+  RL_STRUCTURED_V7_ZONE_ONPATH_DIM + RL_STRUCTURED_V7_ZONE_LEVELS_DIM +
+  RL_STRUCTURED_V7_ZONE_DPS_DIM +
+  RL_STRUCTURED_V7_WAVES * RL_STRUCTURED_V7_WAVE_DETAIL_DIM; // 81
+export const RL_STRUCTURED_STATE_DIM_V7 =
+  RL_STRUCTURED_STATE_DIM_V6 + RL_STRUCTURED_V7_DIM; // 868
 /** Candidate-cell feature bank used by the grid4 placement head. */
 export const RL_STRUCTURED_CELL_TOKEN_DIM = PLACEMENT_CELL_FEATURES; // 9
 export const RL_STRUCTURED_BUILD_TOKEN_DIM =
@@ -349,8 +373,9 @@ export const RL_STRUCTURED_ZONE_TOKEN_DIM = 8;
 export const ENTITY_POINTER_HEADS: ReadonlySet<RLHeadName> = new Set<RLHeadName>([
   'buildTower', 'upgradeTarget', 'sellTarget', 'manageTarget',
 ]);
-export type RLStructuredStateVersion = 1 | 2 | 3 | 4 | 5 | 6;
+export type RLStructuredStateVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export function structuredStateDim(version: RLStructuredStateVersion): number {
+  if (version === 7) return RL_STRUCTURED_STATE_DIM_V7;
   if (version === 6) return RL_STRUCTURED_STATE_DIM_V6;
   if (version === 5) return RL_STRUCTURED_STATE_DIM_V5;
   if (version === 4) return RL_STRUCTURED_STATE_DIM_V4;
@@ -2001,7 +2026,7 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       throw new Error(`RLBrain: schema-2 policy ${source} must declare base_state_version 8`);
     }
     const ssv = raw.structured_state_version ?? 1;
-    if (ssv !== 1 && ssv !== 2 && ssv !== 3 && ssv !== 4 && ssv !== 5 && ssv !== 6) {
+    if (ssv !== 1 && ssv !== 2 && ssv !== 3 && ssv !== 4 && ssv !== 5 && ssv !== 6 && ssv !== 7) {
       throw new Error(`RLBrain: schema-2 policy ${source} has unknown structured_state_version ${String(ssv)}`);
     }
     const stateDim = structuredStateDim(ssv);
@@ -2591,6 +2616,74 @@ export function extractStructuredState(
       state.push(
         clamp01(t.col / Math.max(1, gridCols - 1)),
         clamp01(t.row / Math.max(1, gridRows - 1)),
+      );
+    }
+  }
+  if (stateVersion >= 7) {
+    const paths = (ctx.allPaths ?? []).filter(
+      (p): p is PathPoint[] => !!p && p.length > 0,
+    );
+    const pathSet = new Set<string>();
+    for (const p of paths) for (const pt of p) pathSet.add(`${pt.col},${pt.row}`);
+    const zoneCand = new Array<number>(RL_ZONE_DIM).fill(0);
+    const zoneOnPath = new Array<number>(RL_ZONE_DIM).fill(0);
+    let onPathTotal = 0;
+    for (const c of ctx.candidateCells) {
+      const z = zoneOfCell(c.col, c.row, gridCols, gridRows);
+      zoneCand[z]++;
+      if (pathSet.has(`${c.col},${c.row}`)) { zoneOnPath[z]++; onPathTotal++; }
+    }
+    const zoneLevels = new Array<number>(RL_ZONE_DIM).fill(0);
+    const zoneDps = new Array<number>(RL_ZONE_DIM).fill(0);
+    let totalLevels = 0;
+    let totalSell = 0;
+    let totalCost = 0;
+    for (const t of ctx.placedTowers) {
+      const z = zoneOfCell(t.col, t.row, gridCols, gridRows);
+      zoneLevels[z] += t.level;
+      totalLevels += t.level;
+      totalSell += t.sellValue ?? 0;
+      totalCost += TOWER_TYPES[t.towerId]?.cost ?? 0;
+      zoneDps[z] += towerStatsAtLevel(t.towerId, t.level)?.dps ?? 0;
+    }
+    state.push(
+      clamp01(ctx.placedTowers.length / 32),
+      clamp01(totalLevels / 160),
+      clamp01(totalSell / 5000),
+      clamp01(totalCost / 10000),
+      clamp01(ctx.candidateCells.length / 200),
+      clamp01(onPathTotal / 40),
+    );
+    for (let z = 0; z < RL_ZONE_DIM; z++) state.push(clamp01(zoneCand[z] / 50));
+    for (let z = 0; z < RL_ZONE_DIM; z++) state.push(clamp01(zoneOnPath[z] / 10));
+    for (let z = 0; z < RL_ZONE_DIM; z++) state.push(clamp01(zoneLevels[z] / 30));
+    for (let z = 0; z < RL_ZONE_DIM; z++) state.push(clamp01(zoneDps[z] / 400));
+    for (let k = 0; k < RL_STRUCTURED_V7_WAVES; k++) {
+      const wd = ctx.upcomingWaves?.[k];
+      if (!wd) { state.push(...new Array<number>(RL_STRUCTURED_V7_WAVE_DETAIL_DIM).fill(0)); continue; }
+      let hp = 0, count = 0, flying = 0, armored = 0, shielded = 0;
+      let swarm = 0, evasive = 0, splitter = 0;
+      for (const g of wd.groups) {
+        hp += g.count * g.hpScale;
+        count += g.count;
+        const ct = g.creepType;
+        if (ct.includes('fly')) flying += g.count;
+        if (ct.includes('armor')) armored += g.count;
+        if (ct.includes('shield')) shielded += g.count;
+        if (ct.includes('swarm')) swarm += g.count;
+        if (ct.includes('evasive')) evasive += g.count;
+        if (ct.includes('splitter')) splitter += g.count;
+      }
+      state.push(
+        clamp01(count / 60),
+        clamp01(Math.log1p(hp) / 12),
+        clamp01(flying / 20),
+        clamp01(armored / 10),
+        clamp01(shielded / 10),
+        clamp01(swarm / 10),
+        clamp01(evasive / 10),
+        clamp01(splitter / 10),
+        wd.isBoss ? 1 : 0,
       );
     }
   }

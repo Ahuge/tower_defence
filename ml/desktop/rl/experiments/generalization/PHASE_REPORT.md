@@ -206,3 +206,60 @@ Guard thresholds: standard-30 wins ≥ 0.95× baseline and average standard wave
 Recommended shipping decision: **Harmonic widen6 is ready; Mechanical/Psionic
 stay on flat baseline; Military needs dual-objective/standard-anchored training
 if we want to capture its large endless gain without standard avg-wave loss.**
+
+## Feature expansion — structured state v7 (81 new zero-init inputs)
+
+Added a v7 state block appended after v6 (81 dims, state_dim 868):
+- 6 macro: tower count, summed levels, sell value, base cost, candidate cells,
+  on-path candidate count.
+- 12 zones × 4: candidate count, on-path candidates, placed level sum, placed
+  tower DPS.
+- Next 3 waves × 9: count, HP, flying, armored, shielded, swarm, evasive,
+  splitter, boss.
+Flat policies widened from v1/v2 to v7 (`widen_structured_state.py --to 7`)
+keep exact baseline behavior at init (all new columns zero). Trained 10 iters
+with the guardrail selector (standard-30 wins ≥0.95× and avg-wave ≥0.95×).
+
+### Widen7 candidate results (guardrail-selected)
+
+| Faction | Dev endless best | Guardrail | Fresh-seed endless (Δ ±CI) | Standard-30 wins | Standard-30 avg wave |
+|---|---:|---|---:|---|---:|
+| Mechanical | 18.40 | pass at iter10 (iter5 rejected wins18<19) | 18.73 vs 16.55 **+2.17 ±0.76** | 20→22 | 22.32→22.51 (+0.19±0.16) |
+| Military | 15.80 | pass | 16.51 vs 15.15 +1.36 ±1.99 (n.s.) | 20→20 | 13.49→13.31 (−0.17±0.13) |
+| Harmonic | 32.10 | pass | 32.09 vs 31.26 +0.82 ±0.49 | 43→46 | 20.44→20.48 (+0.04±0.05) |
+| Psionic | 17.31 (restored start) | rejected iter5/iter10 (std wins 0/6) | baseline | 6→6 | unchanged |
+
+**Mechanical widen7 is a clean guardrail-safe win**: it fixes the widen6
+standard regression while retaining a large, fresh-seed-significant endless
+gain (+2.17 ±0.76) and improves standard avg wave. Harmonic widen6 remains
+stronger than widen7 (fresh +1.30 vs +0.82), so keep widen6 for Harmonic.
+Military/Psionic still need better standard-anchored training; Psionic widens
+still fail the guard.
+
+Remaining 7 factions are being evaluated with widen7 + guardrail.
+
+### Widen7 remaining 7 factions
+
+| Faction | Guard-selected dev endless | Fresh-seed Δ ± CI | Standard-30 wins | Standard-30 avg wave | Decision |
+|---|---:|---:|---|---|---|
+| Arcane | 22.73 (restored) | 0.00 | 1→1 | 26.21→26.21 | baseline |
+| Nature | 12.60 | **+0.54 ±0.41** | 0→0 | 15.34→15.60 | **adopt widen7** |
+| Void | 39.45 (restored) | 0.00 | 29→29 | 25.98→25.98 | baseline |
+| Aliens | 13.79 (restored) | 0.00 | 0→0 | 11.94→11.94 | baseline |
+| Cypherpunk | 23.76 (restored) | 0.00 | 0→0 | 22.51→22.51 | baseline |
+| Infernal | **31.20** | **+8.30 ±2.81** | **36→40** | 27.07→26.04 | **adopt widen7** (large win; std wins improved) |
+| Celestial | 20.80 | +0.10 ±0.08 | 0→0 | 22.50→22.40 | hold (negligible/mixed) |
+
+### Widen7 overall decision
+
+Clean adoption candidates now:
+- **Harmonic widen6** (fresh +1.30 ±0.47; std wins 43→49, avg +0.18)
+- **Mechanical widen7** (fresh +2.17 ±0.76; std wins 20→22, avg +0.19)
+- **Nature widen7** (fresh +0.54 ±0.41; std avg +0.26, wins flat at 0)
+- **Infernal widen7** (fresh +8.30 ±2.81; std wins 36→40; caveat std avg
+  -1.04 even though wins improved)
+
+Still baseline: Arcane, Void, Aliens, Cypherpunk, Psionic, Celestial; Military and
+Psionic held pending standard-anchored/dual-objective work. Feature expansion
+v7 fixed Mechanical's guardrail regression and unlocked huge Infernal gain.
+Data: `widen7_all_factions_summary.csv`, `widen7_candidate_validation.csv`.

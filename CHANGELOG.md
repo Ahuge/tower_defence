@@ -1,5 +1,39 @@
 # Changelog
 
+## 2026-12-18
+
+### Structured State v7 Feature Expansion (Macro/Zone/Wave Composition)
+
+Added structured state v7 (868 dims = v6 787 + 81 appended features) with
+zero-initialized flat-width widening support (`widen_structured_state.py --to
+7`; TS/Python validation, extraction, and state test):
+- 6 macro economy/board features (tower count, summed levels, sell value,
+  base cost, candidate cells, on-path candidates).
+- 12 zones x 4: candidate count, on-path candidates, placed level sum,
+  placed tower DPS.
+- Next 3 waves x 9 composition features: count, HP, flying, armored,
+  shielded, swarm, evasive, splitter, boss.
+
+Guardrail-selected widen7 training (10 iters, standard-30 wins/avg ≥0.95x
+guardrail) with fresh-seed validation (`seed-start 50007`) and standard-30
+guardrail comparison:
+- **Mechanical**: fresh endless +2.17 ±0.76; standard wins 20→22, avg
+  22.32→22.51. Fixes widen6's standard regression — clean adopt.
+- **Infernal**: fresh endless +8.30 ±2.81 (31.09 vs 22.79); standard wins
+  36→40, avg 27.07→26.04. Large win with improved standard wins.
+- **Nature**: fresh endless +0.54 ±0.41; standard avg 15.34→15.60, wins 0→0.
+- **Harmonic**: widen7 passes guard (+0.82 fresh, std 43→46) but widen6 is
+  stronger (+1.30 fresh; std 43→49), so keep widen6 for Harmonic.
+- **Military** passes guard at +1.36 ±1.99 fresh but below its widen6/guard
+  checkpoints and standard avg slightly lower; held.
+- **Psionic** widen7 iterations rejected by guardrail (std wins 0<6); baseline
+  retained. Arcane/Void/Aliens/Cypherpunk restored baseline (no endless gain);
+  Celestial negligible/mixed.
+
+Data/report: `ml/desktop/rl/experiments/generalization/widen7_all_factions_summary.csv`
+and `PHASE_REPORT.md`.
+
+
 ## 2026-12-17
 
 ### Behavior-Preserving Residual Entity/Pointer Architecture and Generalization Audit

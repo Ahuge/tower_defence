@@ -219,6 +219,11 @@ STRUCTURED_STATE_DIM_V6 = (
     + MAX_BUILD_SLOTS * STRUCTURED_TOWER_DEF_DIM
     + MAX_TOWER_TARGETS * STRUCTURED_TOWER_POS_DIM
 )  # 787
+# Structured state v7: v6 plus macro/zone/wave-composition features for
+# flat endless/standard training (81 dims; see RLBrain.ts for order):
+#   6 macro + 12 zone candidate/on-path/levels/dps x4 (48) + 3 waves x9.
+STRUCTURED_V7_DIM = 81
+STRUCTURED_STATE_DIM_V7 = STRUCTURED_STATE_DIM_V6 + STRUCTURED_V7_DIM  # 868
 # grid4 cell-placement feature bank: 4 shortlisted cells x 9 geometric
 # features (state vector stays v6; features travel per build step).
 STRUCTURED_PLACEMENT_CELL_FEATURES = 9
