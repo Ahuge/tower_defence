@@ -1032,3 +1032,21 @@ a CUDA torch install for actual runs.
    with a spatial board representation so the policy can see the maze.
 6. **Persistent Node process** (JSON-RPC) for faster episode
    collection once the pipeline is proven.
+
+## Additions (2026-12-17, behavior-preserving residual + generalization)
+
+- **Residual entity/pointer architecture.** `entity_pointer_residual` keeps the
+  flat schema-2 trunk/value/base linear heads intact and adds zero-initialized
+  additive pointer deltas for `buildTower`, `upgradeTarget`, `sellTarget`,
+  `manageTarget` and `buildZone` using state-v6 tokens. Conversion via
+  `convert_to_entity_pointer.py --residual` matches the flat policy exactly at
+  initialization (11/11 factions, 880/880 deterministic endless episodes).
+  Training flags: `train_ppo.py --structured --entity-pointer --residual-base
+  [--freeze-base]`.
+- **All-faction generalization experiments.** Details and CSV/JSON data under
+  `ml/desktop/rl/experiments/generalization/` and
+  `GENERALIZATION_PLAN.md`. Residual frozen was safe but small (Celestial
+  +0.23, Psionic +1.15). Zero-initialized state widening to v6 was stronger
+  (Mechanical +2.21, Military +3.20, Psionic +1.07, Harmonic +1.12 avg waves
+  on endless; no endless regressions), with standard-30 guardrail flags on
+  Mechanical/Psionic.

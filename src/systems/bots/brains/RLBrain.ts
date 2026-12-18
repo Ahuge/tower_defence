@@ -762,7 +762,7 @@ export interface PolicyWeights {
   /** Schema 2 metadata. Legacy files continue to derive these from dims. */
   build_slots?: number;
   base_state_version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-  arch?: 'shared' | 'decoupled_res' | 'decoupled_res_factorized' | 'entity_pointer';
+  arch?: 'shared' | 'decoupled_res' | 'decoupled_res_factorized' | 'entity_pointer' | 'entity_pointer_residual';
   state_dim: number;
   hidden: number[];
   action_dim: number;
@@ -808,6 +808,12 @@ export interface PolicyWeights {
     cell_token_w?: number[][]; cell_token_b?: number[];
     cell_head_w?: number[][]; cell_head_b?: number[];
     cell_bias?: number[];
+    // Residual entity/pointer query heads (additive over flat base heads)
+    res_head_build_zone_w?: number[][]; res_head_build_zone_b?: number[];
+    res_head_build_tower_w?: number[][]; res_head_build_tower_b?: number[];
+    res_head_upgrade_target_w?: number[][]; res_head_upgrade_target_b?: number[];
+    res_head_sell_target_w?: number[][]; res_head_sell_target_b?: number[];
+    res_head_manage_target_w?: number[][]; res_head_manage_target_b?: number[];
     value_w: number[][];
     value_b: number[];
   };
@@ -2006,15 +2012,20 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       );
     }
     const isEntityPointer = raw.arch === 'entity_pointer';
-    if (!isEntityPointer && raw.arch !== 'decoupled_res_factorized') {
-      throw new Error(`RLBrain: schema-2 policy ${source} must use arch 'decoupled_res_factorized' or 'entity_pointer'`);
+    const isResidual = raw.arch === 'entity_pointer_residual';
+    const isTokenArch = isEntityPointer || isResidual;
+    if (!isTokenArch && raw.arch !== 'decoupled_res_factorized') {
+      throw new Error(
+        `RLBrain: schema-2 policy ${source} must use arch 'decoupled_res_factorized', ` +
+        `'entity_pointer' or 'entity_pointer_residual'`,
+      );
     }
-    if (isEntityPointer && ssv !== 6) {
-      throw new Error(`RLBrain: entity_pointer policy ${source} must use structured_state_version 6`);
+    if (isTokenArch && ssv !== 6) {
+      throw new Error(`RLBrain: ${String(raw.arch)} policy ${source} must use structured_state_version 6`);
     }
-    if (!isEntityPointer && ssv === 6) {
-      throw new Error(`RLBrain: structured state v6 requires arch 'entity_pointer'`);
-    }
+    // Flat factorized policies may also be widened to state v6 (zero-init
+    // feature columns) without adopting the entity/pointer head architecture.
+
     if (raw.placement !== undefined && raw.placement !== 'topk4' && raw.placement !== 'grid4') {
       throw new Error(`RLBrain: policy ${source} has unknown placement ${String(raw.placement)}`);
     }
@@ -2038,11 +2049,13 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       check(`${trunk}_res2`, H, H);
     }
     check('value', 1, H);
-    if (isEntityPointer) {
+    if (isTokenArch) {
       check('build_token', H, RL_STRUCTURED_BUILD_TOKEN_DIM);
       check('tower_token', H, RL_STRUCTURED_TOWER_TOKEN_DIM);
       check('frontier_token', H, RL_STRUCTURED_FRONTIER_TOKEN_DIM);
       check('zone_token', H, RL_STRUCTURED_ZONE_TOKEN_DIM);
+    }
+    if (isEntityPointer) {
       if (raw.placement === 'grid4') {
         check('cell_token', H, RL_STRUCTURED_CELL_TOKEN_DIM);
         check('cell_head', H, 3 * H);
@@ -2058,6 +2071,19 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
           check(structuredHeadLayer(head), H, H); // query projection
         } else {
           check(structuredHeadLayer(head), RL_HEAD_SIZES[head], structuredHeadInputDim(head, H));
+        }
+      }
+    } else if (isResidual) {
+      // Base heads keep exact flat shapes; residual query projections are
+      // additive deltas on top of them.
+      for (const head of RL_HEAD_NAMES) {
+        check(structuredHeadLayer(head), RL_HEAD_SIZES[head], structuredHeadInputDim(head, H));
+      }
+      for (const head of RL_HEAD_NAMES) {
+        if (head === 'buildZone') {
+          check(`res_${structuredHeadLayer(head)}`, H, 2 * H);
+        } else if (ENTITY_POINTER_HEADS.has(head)) {
+          check(`res_${structuredHeadLayer(head)}`, H, H);
         }
       }
     } else {
@@ -2719,7 +2745,7 @@ export function forwardStructuredTrunk(
   const c0 = matvecTanh(L.critic_in_w!, L.critic_in_b!, state);
   const c1 = vecAdd(c0, matvecTanh(L.critic_res1_w!, L.critic_res1_b!, c0));
   const c2 = vecAdd(c1, matvecTanh(L.critic_res2_w!, L.critic_res2_b!, c1));
-  const tokens = p.arch === 'entity_pointer'
+  const tokens = (p.arch === 'entity_pointer' || p.arch === 'entity_pointer_residual')
     ? encodeEntityPointerTokens(L, state)
     : undefined;
   return {
@@ -2778,7 +2804,39 @@ export function structuredHeadLogits(
     if (parentIdx >= 0) oneHot[parentIdx] = 1;
     input = [...features, ...oneHot];
   }
-  return matvec(L[`${name}_w`] as number[][], L[`${name}_b`] as number[], input);
+  const baseLogits = matvec(
+    L[`${name}_w`] as number[][], L[`${name}_b`] as number[], input,
+  );
+  if (p.arch !== 'entity_pointer_residual') return baseLogits;
+  if (head !== 'buildZone' && !ENTITY_POINTER_HEADS.has(head)) return baseLogits;
+  if (!tokens) throw new Error(`structuredHeadLogits: ${head} needs entity tokens`);
+  const resName = `res_${name}`;
+  const rw = L[`${resName}_w`] as number[][] | undefined;
+  const rb = L[`${resName}_b`] as number[] | undefined;
+  if (!rw || !rb) throw new Error(`structuredHeadLogits: missing ${resName} layers`);
+  const invRoot = 1 / Math.sqrt(features.length);
+  if (head === 'buildZone') {
+    const parentTok = parentIdx >= 0 && parentIdx < tokens.build.length
+      ? tokens.build[parentIdx]
+      : new Array<number>(features.length).fill(0);
+    const q = matvecTanh(rw, rb, [...features, ...parentTok]);
+    return baseLogits.map((v, j) => {
+      const k = tokens!.zone[j];
+      let s = 0;
+      for (let i = 0; i < q.length; i++) s += q[i] * k[i];
+      return v + s * invRoot;
+    });
+  }
+  const q = matvecTanh(rw, rb, features);
+  const keys = head === 'buildTower'
+    ? tokens.build
+    : head === 'manageTarget' ? tokens.frontier : tokens.tower;
+  return baseLogits.map((v, j) => {
+    const k = keys[j];
+    let s = 0;
+    for (let i = 0; i < q.length; i++) s += q[i] * k[i];
+    return v + s * invRoot;
+  });
 }
 
 /** grid4 placement head logits: four candidate-cell feature vectors

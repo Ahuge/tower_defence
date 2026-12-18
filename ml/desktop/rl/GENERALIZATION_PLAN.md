@@ -1,0 +1,89 @@
+# Generalization Plan — Behavior-Preserving Residual Entity/Pointers
+
+Status: implemented and evaluated (2026-12-17); results in experiments/generalization/PHASE_REPORT.md
+
+## Evidence driving the plan
+
+All-faction deterministic endless matrix (80 games/faction, 32 episodes/iter,
+10 PPO iters from converted flat policy):
+
+| Faction | Flat baseline | Entity | TopK4 | Grid4 |
+|---|---:|---:|---:|---:|
+| Arcane | 22.73 | 15.10 | 15.90 | 11.80 |
+| Mechanical | 16.65 | 6.30 | 8.40 | 7.90 |
+| Nature | 12.38 | 12.30 | 11.70 | 11.80 |
+| Void | 39.45 | 21.60 | 23.20 | 23.10 |
+| Military | 15.53 | 13.00 | 11.60 | 11.40 |
+| Aliens | 13.79 | 11.30 | 13.40 | 17.60 |
+| Cypherpunk | 23.76 | 17.50 | 16.50 | 21.10 |
+| Infernal | 22.18 | 21.40 | 22.40 | 19.00 |
+| Celestial | 20.77 | 15.80 | 20.10 | 18.50 |
+| Psionic | 17.31 | 11.30 | 9.60 | 14.40 |
+| Harmonic | 31.44 | 11.20 | 11.30 | 8.50 |
+
+Key failures:
+- Conversion replaces learned heads with random pointer/token/cell heads and
+  destroys baseline behavior.
+- 10 iters (and 40 iters on Arcane/Mechanical) do not recover.
+- `topk4`/`grid4` mostly do not help; Aliens/grid4 is the single robust win.
+- The previous matrix lacked a flat-control trained with the same endless recipe.
+
+## Goals / success criteria
+
+1. **Behavior-preserving conversion**: residual entity/pointer policy produces
+   identical deterministic actions and per-episode results to the flat policy at
+   initialization across all 11 fixed-roster factions.
+2. **Flat-control comparison**: compare against both original flat and flat
+   architecture fine-tuned with the same endless PPO budget.
+3. **Generalization gate**: residual arm beats flat-control or ties with no
+   significant regression across sentinel factions before expanding to all 11.
+4. **Placement later**: learned cell placement only after residual heads work;
+   keep hand placement during head-parity work.
+5. **Cross-faction shared model** only after per-faction residual works.
+
+## Implemented pipeline
+
+### Phase 0 — Controls & benchmark
+- Flat-control runs (original flat architecture, same endless PPO recipe and
+  budget) on all 11 factions.
+- Dev 80-game deterministic endless protocol; paired episode comparisons.
+
+### Phase 1 — Behavior-preserving residual architecture
+- New schema-2 arch `entity_pointer_residual`:
+  - Base flat trunk, value head and all base linear heads copied exactly.
+  - `buildTower`, `upgradeTarget`, `sellTarget`, `manageTarget` and
+    `buildZone` logits are `base_logits + pointer_delta`.
+  - Pointer query projections are zero-initialized so delta is exactly zero at
+    init while retaining nonzero gradients through the query weights.
+  - Tokens: build/tower/frontier/zone encoders from state v6.
+  - No placement mode (hand cell picker remains active).
+- Python/TS forward and export/load support, validation, parity fixture, tests.
+- `convert_to_entity_pointer.py --residual` conversion.
+- `train_ppo.py --entity-pointer --residual-base [--freeze-base]`.
+
+### Phase 2 — Diagnostics and sentinels
+- Offline parity check across all factions: converted residual policy vs flat
+  baseline deterministic 80-game endless evaluation must match per episode.
+- Sentinel PPO runs (Arcane, Mechanical, Void, Cypherpunk) comparing flat
+  control vs residual; then expand to all 11 factions.
+- Data logged in `ml/desktop/rl/experiments/generalization/` (or /tmp during
+  active runs; summary copied to repo).
+
+### Fallback
+If frozen-base residual cannot beat flat-control on sentinels, unfreeze trunk
+or pivot to zero-initialized state-feature widening / inference planning rather
+than replacing flat heads.
+
+
+## Results summary (2026-12-17)
+
+- Phase 0 flat controls: all 11 factions run with same endless PPO recipe.
+- Phase 1 behavior-preserving conversion: 11/11 factions, 880/880 episodes
+  exactly match flat baseline at init.
+- Phase 3/4 residual-frozen: safe (never below baseline); significant gains on
+  Celestial (+0.23 ± 0.13) and Psionic (+1.15 ± 0.54); +0.19 mean over 11.
+- Fallback zero-init state widening to v6: +0.69 mean over 11, significant gains
+  on Mechanical (+2.21), Military (+3.20), Psionic (+1.07), Harmonic (+1.12),
+  no endless regressions; standard-30 guardrail flags Mechanical/Psionic
+  regressions, Harmonic improves, Military flat on wins.
+- Data files: `experiments/generalization/*.csv`, `*.json`, `phase1_parity.txt`.

@@ -2,6 +2,35 @@
 
 ## 2026-12-17
 
+### Behavior-Preserving Residual Entity/Pointer Architecture and Generalization Audit
+
+Added a residual schema-2 architecture (`entity_pointer_residual`) that keeps
+the flat model's trunk, value head and all base linear heads intact and adds
+zero-initialized additive pointer deltas on top for `buildTower`,
+`upgradeTarget`, `sellTarget`, `manageTarget` and `buildZone` from state-v6
+tokens. Converted policies reproduce the flat baseline exactly on 11/11
+factions (880/880 deterministic endless episodes exact); Python/TS parity is
+pinned by `entity-pointer-residual-parity.json`. New flags:
+`convert_to_entity_pointer.py --residual`, `train_ppo.py --entity-pointer
+--residual-base [--freeze-base]`. Flat state v6 widening/validation is also
+supported for zero-initialized input-column widening.
+
+All-faction endless evaluation (80 deterministic games/faction, same 10-iter
+endless PPO recipe as flat controls; data in
+`ml/desktop/rl/experiments/generalization/`):
+- Residual frozen-base never regressed on endless; significant gains on
+  Celestial (+0.23 waves, 95% CI ±0.13) and Psionic (+1.15 ±0.54), mean
+  +0.19 across 11 factions. Residual full-unfreeze was worse.
+- Fallback zero-initialized flat state widening to v6 was stronger: mean
+  +0.69 waves over 11 factions, significant gains on Mechanical (+2.21),
+  Military (+3.20), Psionic (+1.07), Harmonic (+1.12), no endless regressions.
+  Standard-30 guardrail: Harmonic improved (43→49 wins); Mechanical (20→10)
+  and Psionic (6→0) regressed, so per-faction guardrail/dual-objective
+  selection is required before shipping.
+
+
+## 2026-12-17
+
 ### Entity-Pointer Top-K Cell Placement Head
 
 The entity/pointer architecture can now choose among a ranked shortlist

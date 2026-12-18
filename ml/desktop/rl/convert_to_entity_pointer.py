@@ -15,8 +15,8 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from env import STRUCTURED_HEAD_NAMES  # noqa: E402
-from policy import (EntityPointerActorCritic, StructuredActorCritic,  # noqa: E402
-                    load_any_policy)
+from policy import (EntityPointerActorCritic, ResidualEntityPointerActorCritic,  # noqa: E402
+                    StructuredActorCritic, load_any_policy)
 
 
 def main():
@@ -27,11 +27,20 @@ def main():
                    help='enable learned cell placement (topk4: 4-cell hand '
                         'shortlist via branch head; grid4: 4-cell hand '
                         'shortlist scored by a geometry-feature cell head)')
+    p.add_argument('--residual', action='store_true',
+                   help='behavior-preserving residual entity/pointer policy: keep '
+                        'all flat heads as the base and add zero-init pointer deltas')
     a = p.parse_args()
     old = load_any_policy(a.src)
-    if not isinstance(old, StructuredActorCritic) or isinstance(old, EntityPointerActorCritic):
+    if not isinstance(old, StructuredActorCritic) or isinstance(
+            old, (EntityPointerActorCritic, ResidualEntityPointerActorCritic)):
         raise SystemExit('source must be a non-entity schema-2 policy')
-    new = EntityPointerActorCritic(hidden=old.hidden[0], placement=a.placement)
+    if a.residual and a.placement:
+        raise SystemExit('--residual does not support --placement yet (hand placement preserved)')
+    if a.residual:
+        new = ResidualEntityPointerActorCritic(hidden=old.hidden[0])
+    else:
+        new = EntityPointerActorCritic(hidden=old.hidden[0], placement=a.placement)
     osd = old.state_dict()
     nsd = new.state_dict()
     for name in ('actor_in', 'actor_res1', 'actor_res2',
@@ -44,13 +53,18 @@ def main():
             w = ow
         nsd[f'{name}.weight'] = w
         nsd[f'{name}.bias'] = b
-    for h in STRUCTURED_HEAD_NAMES:
-        if h in EntityPointerActorCritic.POINTER_HEADS or h == 'buildZone':
-            continue
-        nsd[f'heads.{h}.weight'] = osd[f'heads.{h}.weight']
-        nsd[f'heads.{h}.bias'] = osd[f'heads.{h}.bias']
+    if a.residual:
+        for h in STRUCTURED_HEAD_NAMES:
+            nsd[f'base_heads.{h}.weight'] = osd[f'heads.{h}.weight']
+            nsd[f'base_heads.{h}.bias'] = osd[f'heads.{h}.bias']
+    else:
+        for h in STRUCTURED_HEAD_NAMES:
+            if h in EntityPointerActorCritic.POINTER_HEADS or h == 'buildZone':
+                continue
+            nsd[f'heads.{h}.weight'] = osd[f'heads.{h}.weight']
+            nsd[f'heads.{h}.bias'] = osd[f'heads.{h}.bias']
     new.load_state_dict(nsd)
-    if a.placement == 'topk4':
+    if not a.residual and a.placement == 'topk4':
         # The branch head is reused as the 4-cell shortlist head for builds;
         # start it strongly on the hand-scorer's top cell (slot 0) so the
         # converted policy has the old placement until RL learns otherwise.
@@ -58,9 +72,9 @@ def main():
             new.heads['branch'].weight.zero_()
             new.heads['branch'].bias.copy_(torch.tensor([6.0, 0.0, 0.0, 0.0]))
     new.export_json(a.dst)
-    print(f'{a.dst}: entity_pointer from {a.src} '
-          f'(old state {old.state_dim} -> {new.state_dim}, '
-          f'pointer heads + token encoders freshly initialised)')
+    kind = 'entity_pointer_residual' if a.residual else 'entity_pointer'
+    print(f'{a.dst}: {kind} from {a.src} '
+          f'(old state {old.state_dim} -> {new.state_dim})')
 
 
 if __name__ == '__main__':

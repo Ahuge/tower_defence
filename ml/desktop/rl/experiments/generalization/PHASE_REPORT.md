@@ -1,0 +1,156 @@
+# Generalization Experiment Report
+
+Date: 2026-12-17
+Status: Phase 0–4 complete; residual architecture implemented and all-faction
+data collected. Fallback zero-initialized state widening also tested.
+
+## Phase 0 — Flat control
+
+Original flat schema-2 architecture fine-tuned with the **same endless PPO
+recipe and budget** as all new arms (10 iterations, 32 episodes/iter, 80-game
+deterministic hard endless eval, waves cap 60), all 11 fixed-roster factions.
+Full table: `all_faction_matrix.csv`.
+
+Flat-control best avg waves and delta vs original flat baseline:
+
+| Faction | Flat baseline | Flat-control best | Δ vs baseline |
+|---|---:|---:|---:|
+| Arcane | 22.73 | 22.73 | 0.00 |
+| Mechanical | 16.65 | 17.40 | +0.75 |
+| Nature | 12.38 | 12.38 | 0.00 |
+| Void | 39.45 | 39.45 | 0.00 |
+| Military | 15.53 | 15.70 | +0.17 |
+| Aliens | 13.79 | 14.30 | +0.51 |
+| Cypherpunk | 23.76 | 23.76 | 0.00 |
+| Infernal | 22.18 | 23.40 | +1.22 |
+| Celestial | 20.77 | 20.77 | 0.00 |
+| Psionic | 17.31 | 18.00 | +0.69 |
+| Harmonic | 31.44 | 31.50 | +0.06 |
+
+Flat-control gains are modest and noisy; the mature baseline is already near
+a local optimum under this short endless fine-tune recipe.
+
+## Phase 1 — Behavior-preserving residual conversion
+
+Implemented schema-2 architecture `entity_pointer_residual`:
+
+- Flat trunk, value head and all base linear heads copied exactly.
+- Additive pointer deltas on top of flat logits for `buildTower`,
+  `upgradeTarget`, `sellTarget`, `manageTarget`, `buildZone`.
+- Zero-initialized residual query projections → exactly zero delta at init.
+- State v6 token encoders: build, tower, frontier, zone.
+- Hand placement remains active (no learned cell placement in Phase 1).
+- Python/TS parity fixture `entity-pointer-residual-parity.json`.
+- Conversion: `convert_to_entity_pointer.py --residual`.
+- Training: `train_ppo.py --structured --entity-pointer --residual-base [--freeze-base]`.
+
+### Gate 1 result: **11/11 factions, 880/880 episodes exact**
+Converted residual policies match flat baseline deterministic 80-game endless
+results episode-for-episode at initialization. See `phase1_parity.txt`.
+
+### Gradient diagnostic
+Residual query weights receive nonzero gradients on first backward pass with
+zero initialization:
+- `res_heads.buildTower.weight` grad norm 0.667
+- `res_heads.buildZone.weight` grad norm 0.365
+
+Token encoders receive gradients once the query moves after the first update.
+
+## Phase 3 — Sentinel PPO (residual frozen vs residual full)
+
+| Faction | Flat baseline | Flat-control | Residual frozen | Residual full |
+|---|---:|---:|---:|---:|
+| Arcane | 22.73 | 22.73 | 22.73 | 22.90 |
+| Mechanical | 16.65 | 17.40 | 16.80 | 16.40 |
+| Void | 39.45 | 39.45 | 40.50 | 39.45 |
+| Cypherpunk | 23.76 | 23.76 | 24.10 | 23.76 |
+
+**Frozen-base residual** is safe and never below baseline; **residual full**
+unfreezing regresses on Mechanical/Void/Cypherpunk. Expanded frozen-base arm to
+all 11.
+
+## Phase 4 — Residual frozen, all 11 factions
+
+Data: `residual_frozen_all_factions.csv`, `residual_all_paired.json`.
+
+| Faction | Flat baseline | Flat-control | Res-frozen best | Paired Δ (95% CI) | Better/Worse/Tie |
+|---|---:|---:|---:|---:|---:|
+| Arcane | 22.73 | 22.73 | 22.73 | 0.00 ± 0.00 | 0/0/80 |
+| Mechanical | 16.65 | 17.40 | 16.80 | +0.14 ± 0.42 | 14/22/44 |
+| Nature | 12.38 | 12.38 | 12.38 | 0.00 ± 0.00 | 0/0/80 |
+| Void | 39.45 | 39.45 | 39.50 | +0.06 ± 2.12 | 20/17/43 |
+| Military | 15.53 | 15.70 | 15.53 | 0.00 ± 0.00 | 0/0/80 |
+| Aliens | 13.79 | 14.30 | 13.80 | +0.05 ± 0.33 | 12/8/60 |
+| Cypherpunk | 23.76 | 23.76 | 24.00 | +0.23 ± 0.52 | 5/15/60 |
+| Infernal | 22.18 | 23.40 | 22.40 | +0.25 ± 1.39 | 34/14/32 |
+| Celestial | 20.77 | 20.77 | 21.00 | **+0.23 ± 0.13** | 10/0/70 |
+| Psionic | 17.31 | 18.00 | 18.50 | **+1.15 ± 0.54** | 20/3/57 |
+| Harmonic | 31.44 | 31.50 | 31.44 | 0.00 ± 0.00 | 0/0/80 |
+
+- Behavior preservation works: baseline is restored when no checkpoint beats
+  it, so no faction regresses.
+- Residual frozen gives statistically clear gains on **Celestial** and
+  **Psionic**; four other factions show non-significant small gains/ties.
+- Mean over 11 factions: 21.64 vs baseline 21.45 (+0.19), slightly below
+  flat-control mean 21.76.
+
+## Fallback — zero-initialized flat state widening to v6
+
+Flat policy widened to structured state v6 (`widen_structured_state.py --to 6`)
+with new input columns zeroed, so exact baseline parity at init; then same
+endless PPO recipe. Data: `widen6_all_factions.csv`,
+`widen6_all_paired.json`.
+
+| Faction | Flat baseline | Flat-control | Widen6 best | Paired Δ (95% CI) | Better/Worse/Tie |
+|---|---:|---:|---:|---:|---:|
+| Arcane | 22.73 | 22.73 | 22.73 | 0.00 ± 0.00 | 0/0/80 |
+| Mechanical | 16.65 | 17.40 | **18.90** | **+2.21 ± 0.95** | 50/7/23 |
+| Nature | 12.38 | 12.38 | 12.38 | 0.00 ± 0.00 | 0/0/80 |
+| Void | 39.45 | 39.45 | 39.45 | 0.00 ± 0.00 | 0/0/80 |
+| Military | 15.53 | 15.70 | **18.70** | **+3.20 ± 2.28** | 23/12/45 |
+| Aliens | 13.79 | 14.30 | 13.79 | 0.00 ± 0.00 | 0/0/80 |
+| Cypherpunk | 23.76 | 23.76 | 23.76 | 0.00 ± 0.00 | 0/0/80 |
+| Infernal | 22.18 | 23.40 | 22.18 | 0.00 ± 0.00 | 0/0/80 |
+| Celestial | 20.77 | 20.77 | 20.77 | 0.00 ± 0.00 | 0/0/80 |
+| Psionic | 17.31 | 18.00 | **18.40** | **+1.07 ± 0.57** | 26/12/42 |
+| Harmonic | 31.44 | 31.50 | **32.60** | **+1.12 ± 0.45** | 27/2/51 |
+
+Mean over 11 factions: 22.14 vs baseline 21.45 (+0.69), beating flat-control
+on average and on Mechanical/Military/Psionic/Harmonic. Zero-init widening is
+strictly safer than replacing heads and is the first structural result that
+clearly outperforms flat-control on multiple factions.
+
+### Standard 30-wave guardrail (80 deterministic games)
+
+Data: `widen6_std30_guardrail.csv`.
+
+- No change: Arcane, Nature, Void, Aliens, Cypherpunk, Infernal, Celestial.
+- **Harmonic improves**: 43 → 49 wins, avg 20.44 → 20.62.
+- **Mechanical regresses**: 20 → 10 wins (avg 22.32 → 21.69).
+- **Psionic regresses**: 6 → 0 wins (avg 18.77 → 18.38).
+- **Military**: wins 20 → 20, avg 13.49 → 12.76 (slight wave regression).
+
+Conclusion: widen6 is not yet safe to ship blindly on every faction; it needs a
+per-faction guardrail/dual-objective check. Harmonic passes the guardrail and
+improves endless; Mechanical/Psionic improve endless but fail the 30-wave
+guardrail; Military trades a small standard avg-wave change for a large endless
+gain.
+
+## Conclusions
+
+1. Conversion shock is solved: residual conversion matches flat baseline on
+   880/880 episodes across all factions.
+2. Freezing the flat base yields safe small improvements (Celestial/Psionic),
+   but replacing heads even with frozen residual gives only +0.19 average
+   waves.
+3. Zero-init state-feature widening (v6) is the clear winner so far:
+   +0.69 average waves, significant gains on 4/11 factions, no endless
+   regressions.
+4. Guardrail needed: Mechanical and Psionic fail the standard-30 guardrail under
+   widen6; Harmonic passes and improves both; Military is near-neutral on
+   standard wins with large endless gain.
+5. Recommended next steps: add standard-30 guardrail selection to endless
+   fine-tuning (or train with multi-objective selection) and select per-faction
+   policies; keep residual architecture as optional structural add-on for
+   tower/zone/upgrade heads, but prioritize state-feature widening for practical
+   gains.

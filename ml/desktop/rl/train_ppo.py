@@ -35,8 +35,9 @@ from env import (ACTION_DIM, ACTION_SAVE, ACTION_UPGRADE, MAX_BUILD_ACTIONS,
                  action_save, action_upgrade, build_slots, build_towers,
                  collect_trajectories, compute_gae, episode_stats,
                  load_trajectories, state_dim, summary_stats, zone_of_cell)
-from policy import (ActorCritic, EntityPointerActorCritic, StructuredActorCritic,
-                    load_any_policy)
+from policy import (ActorCritic, EntityPointerActorCritic,
+                    ResidualEntityPointerActorCritic,
+                    StructuredActorCritic, load_any_policy)
 import eval_protocol
 from env import (ACTION_KINDS, MAX_BUILD_SLOTS, STRUCTURED_HEAD_DIM,
                  STRUCTURED_HEAD_NAMES, STRUCTURED_STATE_DIM,
@@ -536,6 +537,12 @@ def main():
                    help='entity_pointer placement mode: topk4 reuses branch head as '
                         'learned 4-cell shortlist choice after buildZone; grid4 '
                         'scores state-v7 candidate cells with a conditioned head')
+    p.add_argument('--residual-base', action='store_true',
+                   help='with --entity-pointer: use the behavior-preserving residual '
+                        'architecture (flat base heads + zero-init pointer deltas)')
+    p.add_argument('--freeze-base', action='store_true',
+                   help='with --entity-pointer --residual-base: freeze the flat actor '
+                        'trunk and base heads; train tokens/residuals/critic only')
     p.add_argument('--structured-state-version', type=int, default=1,
                    choices=[1, 2, 3, 4, 5, 6],
                    help='structured state layout for a fresh --structured policy '
@@ -678,9 +685,38 @@ def main():
         if args.entity_pointer:
             if args.anchor_data:
                 p.error('--anchor-data is not supported with --entity-pointer')
+            if args.freeze_base and not args.residual_base:
+                p.error('--freeze-base requires --residual-base')
             args.state_version = 8
             n_actions = STRUCTURED_HEAD_DIM
-            if args.init_policy:
+            if args.residual_base:
+                if args.placement:
+                    p.error('--residual-base does not support --placement yet')
+                fresh_dim = STRUCTURED_STATE_DIM_V6
+                if args.init_policy:
+                    policy = load_any_policy(args.init_policy).to(device)
+                    if not isinstance(policy, ResidualEntityPointerActorCritic):
+                        p.error('--init-policy must be an entity_pointer_residual policy '
+                                'with --entity-pointer --residual-base')
+                    logger.info('Initialised residual entity/pointer policy from %s (hidden=%s)',
+                                args.init_policy, policy.hidden)
+                else:
+                    policy = ResidualEntityPointerActorCritic(
+                        state_dim=fresh_dim, hidden=args.hidden_dim).to(device)
+                    logger.info('Fresh residual entity/pointer policy: state_dim=%d hidden=%d',
+                                fresh_dim, args.hidden_dim)
+                if args.freeze_base:
+                    frozen = 0
+                    trainable = 0
+                    for name, param in policy.named_parameters():
+                        if name.startswith(('actor_', 'base_heads.')):
+                            param.requires_grad_(False)
+                            frozen += 1
+                        else:
+                            trainable += 1
+                    logger.info('Frozen flat actor base: %d param tensors frozen, %d trainable',
+                                frozen, trainable)
+            elif args.init_policy:
                 policy = load_any_policy(args.init_policy).to(device)
                 if not isinstance(policy, EntityPointerActorCritic):
                     p.error('--init-policy must be an entity_pointer policy with --entity-pointer')
@@ -701,7 +737,9 @@ def main():
             n_actions = STRUCTURED_HEAD_DIM
             if args.init_policy:
                 policy = load_any_policy(args.init_policy).to(device)
-                if not isinstance(policy, StructuredActorCritic) or isinstance(policy, EntityPointerActorCritic):
+                if (not isinstance(policy, StructuredActorCritic)
+                        or isinstance(policy, (EntityPointerActorCritic,
+                                               ResidualEntityPointerActorCritic))):
                     p.error('--init-policy must be a structured (non-entity) policy')
                 logger.info('Initialised schema-2 policy from %s (hidden=%s)',
                             args.init_policy, policy.hidden)

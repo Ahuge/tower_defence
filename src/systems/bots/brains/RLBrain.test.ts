@@ -32,6 +32,7 @@ import parityFixture from './__fixtures__/structured-parity.json';
 import entityParityFixture from './__fixtures__/entity-pointer-parity.json';
 import entityTopkParityFixture from './__fixtures__/entity-pointer-topk-parity.json';
 import entityGridParityFixture from './__fixtures__/entity-pointer-grid4-parity.json';
+import entityResidualParityFixture from './__fixtures__/entity-pointer-residual-parity.json';
 
 const parity = parityFixture as unknown as {
   headNames: string[]; headSizes: number[]; kindHeads: Record<string, string[]>;
@@ -543,6 +544,32 @@ describe('entity-pointer grid4 placement contract', () => {
       }
     }
     expect(builds).toBeGreaterThan(0);
+  });
+});
+
+
+const entityResidualParity = entityResidualParityFixture as unknown as {
+  headNames: string[]; headSizes: number[]; kindHeads: Record<string, string[]>;
+  stateDim: number; policy: unknown;
+  cases: { state: number[]; mask: number[]; heads: number[]; logprob: number; value: number }[];
+};
+
+describe('entity-pointer residual placement contract', () => {
+  it('validates as state-v6 entity_pointer_residual', () => {
+    const policy = entityResidualParity.policy as PolicyWeights;
+    expect(policy.arch).toBe('entity_pointer_residual');
+    expect(policy.structured_state_version).toBe(6);
+    expect(policy.state_dim).toBe(RL_STRUCTURED_STATE_DIM_V6);
+    expect(validatePolicyWeights(policy, 'entity-residual')).toBe(policy);
+  });
+
+  it('matches Python joint log-prob and value with additive pointer deltas', () => {
+    const policy = entityResidualParity.policy as PolicyWeights;
+    for (const c of entityResidualParity.cases) {
+      const got = structuredLogProb(policy, c.state, c.mask, c.heads);
+      expect(got.logprob).toBeCloseTo(c.logprob, 4);
+      expect(got.value).toBeCloseTo(c.value, 4);
+    }
   });
 });
 
