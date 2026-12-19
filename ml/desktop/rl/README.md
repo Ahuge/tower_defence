@@ -1090,3 +1090,13 @@ transfer to Arcane/Harmonic/Psionic. `expand_flat_width.py` does behavior-
 preserving flat width expansion; 512-wide Mechanical/Psionic guardrail runs
 did not beat 256-wide and doubled policy size, so width scaling is deprioritized.
 See `experiments/generalization/PHASE_REPORT.md`.
+
+
+### Mixed-mode training + planning note (2026-12-18)
+
+`train_ppo.py --train-modes endless,standard --train-standard-waves 30` splits
+each iteration's episodes across endless and standard-30 matches for one
+policy. Mixed training gave guardrail-clean candidate gains on Arcane,
+Celestial and Psionic (see `mixed_mode_validation.csv` / PHASE_REPORT.md).
+Optional one-step value reranking of placement cells (`RL_PLANNING_CELLS=1`)
+degraded every tested policy and is not recommended.

@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-18 (evening)
+
+### Mixed standard+endless training and inference-planning negative result
+
+- Added `train_ppo.py --train-modes endless,standard --train-standard-waves 30`
+  to split every iteration's rollout batch across endless and standard 30-wave
+  episodes for one policy. Guardrail-selected mixed training produced clean
+  fresh-seed/standard-30 wins for **Arcane** (+0.33±0.24 endless, std avg
+  −0.07 n.s.), **Celestial** (+0.28±0.12, std avg +0.25) and **Psionic**
+  (+0.74±0.54, std wins 6→6), with Psionic/Military first pilot results and
+  remaining factions in `mixed_mode_validation.csv`. Cypherpunk held (std avg
+  −0.57); Military held; Aliens/Void baseline.
+- Added optional `RLBrain` inference-time `planningCells` (`RL_PLANNING_CELLS=1`):
+  simulate each hand-top-4 placement cell and select max critic V(s'). It
+  degraded all adopted policies badly (Harmonic −11.79, Mechanical −4.94,
+  Nature −0.51, Infernal −7.95 avg waves); documented as rejected.
+- Data/report: `planning_cell_rerank_eval.csv`, `mixed_mode_validation.csv`,
+  `experiments/generalization/PHASE_REPORT.md`.
+
+
 ## 2026-12-18 (continued)
 
 ### Shared-Model Pilot, Capacity Ablation, and Recommendation Data

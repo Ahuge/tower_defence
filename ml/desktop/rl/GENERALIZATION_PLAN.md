@@ -136,3 +136,15 @@ widen7. Next: inference-time planning or cross-faction shared model.
   over 256-wide under guardrail, ~2.5x larger policy JSON. Stop width scaling.
 - Next priority: inference-time planning/reranking on the adopted widen
   policies, plus a proper shared teacher-distillation design.
+
+
+## Inference planning + mixed-mode training (2026-12-18 evening)
+
+- One-step critic value reranking of top-4 placement cells (`planningCells`)
+  hurt all four adopted policies badly (−0.5 to −11.8 avg waves); rejected.
+- Mixed endless+standard-30 rollout training added; guardrail-clean fresh-seed
+  wins on Arcane (+0.33±0.24), Celestial (+0.28±0.12, std avg +0.25), Psionic
+  (+0.74±0.54); Cypherpunk held (std avg −0.57), Military held, Aliens/Void
+  baseline. Current candidate adopters: Arcane, Celestial, Psionic (mixed);
+  Harmonic (widen6); Mechanical, Nature, Infernal (widen7). Remaining baseline:
+  Void, Aliens, Military, Cypherpunk.

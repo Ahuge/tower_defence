@@ -706,6 +706,10 @@ export interface RLBrainOptions {
   useLearnedScorer?: boolean;
   /** Argmax over valid actions instead of sampling. */
   deterministic?: boolean;
+  /** Optional inference-time placement planning: for flat policies, rerank
+   *  the hand picker's top candidate cells by simulating a placement and
+   *  choosing the cell maximizing the learned value head. */
+  planningCells?: boolean;
   /** Softmax temperature for sampled (non-deterministic) play. 1 is the
    *  trained distribution; <1 sharpens toward argmax. Ignored when
    *  deterministic. Default 1. */
@@ -941,6 +945,7 @@ export class RLBrain implements BotBrain {
   /** Action-space size for this brain (86 for 7-slot, 98 for 8-slot, 9 for v1). */
   private actionDim: number = RL_ACTION_DIM;
   private deterministic: boolean;
+  private planningCells: boolean;
   private temperature: number;
   private policyRng: () => number;
   private recordTrajectory: boolean;
@@ -993,6 +998,7 @@ export class RLBrain implements BotBrain {
     this.actionDim = this.buildSlots * RL_ZONE_DIM + 2;
     this.name = `RL-${this.faction}`;
     this.deterministic = options.deterministic ?? false;
+    this.planningCells = options.planningCells === true;
     this.policyRng = options.policySeed === undefined ? rng : mulberry32(options.policySeed);
     this.recordTrajectory = options.recordTrajectory ?? true;
     this.rewardWave = options.rewardWave ?? 0.1;
@@ -1269,6 +1275,33 @@ export class RLBrain implements BotBrain {
       resolved = tower && ctx.budget >= tower.cost && cell
         ? { kind: 'place', col: cell.col, row: cell.row, type: tower }
         : null;
+    } else if (this.planningCells && policy && action.kind === 'build') {
+      const towerId = this.towerIds[action.towerSlot];
+      const tower = towerId ? TOWER_TYPES[towerId] : undefined;
+      if (tower && ctx.budget >= tower.cost) {
+        const cells = this.pickCellCandidatesInZone(ctx, tower, action.zone);
+        let best: { col: number; row: number } | null = null;
+        let bestVal = -Infinity;
+        for (const cell of cells) {
+          const simState = simulatePlacementState(
+            ctx, cell.col, cell.row, tower, this.towerIds, this.structuredStateVersion,
+          );
+          if (!simState) continue;
+          const v = forwardStructuredTrunk(policy, simState).value;
+          if (v > bestVal) { bestVal = v; best = cell; }
+        }
+        resolved = best
+          ? { kind: 'place', col: best.col, row: best.row, type: tower }
+          : resolveStructuredAction(ctx, action, {
+              towerIds: this.towerIds,
+              pickBuildCell: (c, tower2, zone) => this.pickCellInZone(c, tower2, zone),
+            });
+      } else {
+        resolved = resolveStructuredAction(ctx, action, {
+          towerIds: this.towerIds,
+          pickBuildCell: (c, tower2, zone) => this.pickCellInZone(c, tower2, zone),
+        });
+      }
     } else {
       resolved = resolveStructuredAction(ctx, action, {
         towerIds: this.towerIds,
@@ -2483,6 +2516,67 @@ export function computeDpsCoverage(
     cells += pathCellsWithinRange({ col, row }, p, range);
   }
   return dps * cells;
+}
+
+/** One-step placement simulator for inference-time cell reranking.
+ *  Blocks the cell (unless mobile), reroutes affected active paths, adds the
+ *  placed tower, and extracts the structured next state. Returns null if the
+ *  placement seals a path or is otherwise illegal. */
+export function simulatePlacementState(
+  ctx: BotContext,
+  col: number,
+  row: number,
+  tower: TowerType,
+  towerIds: readonly string[],
+  stateVersion: RLStructuredStateVersion,
+): number[] | null {
+  if (!ctx.grid) return null;
+  const mobile = isMobileTower(tower);
+  const newPaths: (PathPoint[] | null)[] = [];
+  if (!mobile) {
+    const rowArr = ctx.grid.cells[row];
+    if (!rowArr) return null;
+    const orig = rowArr[col];
+    rowArr[col] = CellType.Blocked;
+    try {
+      for (const p of ctx.allPaths ?? []) {
+        if (!p || p.length === 0) { newPaths.push(p); continue; }
+        if (!p.some(pt => pt.col === col && pt.row === row)) {
+          newPaths.push(p);
+          continue;
+        }
+        const np = findPath(ctx.grid, p[0], p[p.length - 1]);
+        if (!np) return null;
+        newPaths.push(np);
+      }
+    } finally {
+      rowArr[col] = orig;
+    }
+  } else {
+    for (const p of ctx.allPaths ?? []) newPaths.push(p);
+  }
+  const nextUp = tower.upgrades?.find(u => u.level > 1);
+  const branches = nextUp?.branches ?? [];
+  const branchUpgradeCosts: Record<string, number> = {};
+  for (const b of branches) {
+    const target = TOWER_TYPES[b.transformsTo];
+    if (target) branchUpgradeCosts[b.id] = target.cost;
+  }
+  const placed: PlacedTower = {
+    col, row, towerId: tower.id, level: 1,
+    upgradeCost: nextUp?.cost ?? 0,
+    upgradeBranches: branches.map(b => b.id),
+    branchUpgradeCosts,
+    sellValue: Math.floor(tower.cost * (tower.sellRefundRatio ?? 0.5)),
+  };
+  const simCtx: BotContext = {
+    ...ctx,
+    budget: Math.max(0, ctx.budget - tower.cost),
+    allPaths: newPaths,
+    candidateCells: ctx.candidateCells.filter(c => !(c.col === col && c.row === row)),
+    placedTowers: [...ctx.placedTowers, placed],
+  };
+  return extractStructuredState(simCtx, towerIds, stateVersion);
 }
 
 /** Schema-2 state (RL_STRUCTURED_STATE_DIM). See the layout comment on

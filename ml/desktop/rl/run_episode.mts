@@ -73,6 +73,7 @@ const OUT = getArg('out') ?? 'ml/desktop/rl/trajectories.jsonl';
 const SUMMARY = getArg('summary') ?? 'ml/desktop/rl/summary.json';
 const PLACEMENTS = getArg('placements') ?? undefined;
 const DETERMINISTIC = args.includes('--deterministic');
+const PLANNING_CELLS = process.env.RL_PLANNING_CELLS === '1';
 // 2 = the 17-dim state all existing policies use; 3 = 22-dim
 // (adds spatial aggregates); 4 = 46-dim (adds per-zone tower & coverage);
 // 5 = 58-dim (adds per-zone mazing potential); 6 = 70-dim (adds per-zone
@@ -279,6 +280,7 @@ async function main(): Promise<void> {
       faction: FACTION,
       policyPath: POLICY,
       deterministic: DETERMINISTIC,
+      planningCells: PLANNING_CELLS,
       recordTrajectory: true,
       stateVersion: STATE_VERSION,
       rewardWave: REWARD_WAVE,

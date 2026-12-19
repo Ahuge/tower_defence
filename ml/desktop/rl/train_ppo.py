@@ -24,6 +24,7 @@ import shutil
 from pathlib import Path
 
 import numpy as np
+import os
 import torch
 import torch.nn as nn
 
@@ -647,6 +648,11 @@ def main():
                    choices=['standard', 'endless'],
                    help='standard fixed-wave matches or endless generated scaling '
                         'waves (episode ends on loss or --max-waves)')
+    p.add_argument('--train-modes', default=None,
+                   help='optional comma-separated match modes for mixed rollout '
+                        'training (e.g. endless,standard); defaults to --match-mode')
+    p.add_argument('--train-standard-waves', type=int, default=30,
+                   help='wave count for standard-mode episodes in --train-modes')
     p.add_argument('--max-waves', type=int, default=60,
                    help='safety cap on waves in endless training matches')
     p.add_argument('--potential-coef', type=float, default=0.0,
@@ -682,6 +688,13 @@ def main():
 
     train_factions = ([x.strip() for x in args.train_factions.split(',') if x.strip()]
                       if args.train_factions else [args.faction])
+    train_modes = ([x.strip() for x in args.train_modes.split(',') if x.strip()]
+                   if args.train_modes else [args.match_mode])
+    for _m in train_modes:
+        if _m not in ('standard', 'endless'):
+            p.error(f'unknown training match mode {_m!r}')
+    if 'standard' in train_modes:
+        os.environ['RL_WAVE_COUNT'] = str(args.train_standard_waves)
     for _f in train_factions:
         build_towers(_f)
     if args.policy_out is None:
@@ -966,33 +979,35 @@ def main():
         traj_path = traj_dir / f'iter{it}.jsonl'
         summary_path = traj_dir / f'iter{it}-summary.json'
         try:
-            def _collect(faction, n_eps, tpath, spath):
+            def _collect(faction, n_eps, tpath, spath, mode):
                 return collect_trajectories(
                     policy_out, n_eps, args.difficulty, tpath, spath, args.runner,
                     extra_args=['--faction', faction,
                                 '--map', args.map,
                                 '--state-version', str(args.state_version),
-                                '--match-mode', args.match_mode]
+                                '--match-mode', mode]
                     + (['--max-waves', str(args.max_waves)]
-                       if args.match_mode == 'endless' else [])
+                       if mode == 'endless' else [])
                     + (['--map-sample'] if args.map_sample else []),
                     workers=args.workers)
-            if len(train_factions) == 1:
-                episodes, summary = _collect(train_factions[0], args.episodes_per_iter,
-                                             traj_path, summary_path)
+            train_tasks = [(f, m) for f in train_factions for m in train_modes]
+            if len(train_tasks) == 1:
+                episodes, summary = _collect(train_tasks[0][0], args.episodes_per_iter,
+                                             traj_path, summary_path, train_tasks[0][1])
             else:
                 episodes = []
                 merged_eps = []
-                base_n, rem = divmod(args.episodes_per_iter, len(train_factions))
-                for fi, faction in enumerate(train_factions):
-                    n_f = base_n + (1 if fi < rem else 0)
+                base_n, rem = divmod(args.episodes_per_iter, len(train_tasks))
+                for ti, (faction, mode) in enumerate(train_tasks):
+                    n_f = base_n + (1 if ti < rem else 0)
                     if n_f <= 0:
                         continue
+                    tag = f'{faction}-{mode}'
                     sub_traj = traj_path.with_name(
-                        f'{traj_path.stem}-{faction}{traj_path.suffix}')
+                        f'{traj_path.stem}-{tag}{traj_path.suffix}')
                     sub_sum = summary_path.with_name(
-                        f'{summary_path.stem}-{faction}{summary_path.suffix}')
-                    eps_f, sum_f = _collect(faction, n_f, sub_traj, sub_sum)
+                        f'{summary_path.stem}-{tag}{summary_path.suffix}')
+                    eps_f, sum_f = _collect(faction, n_f, sub_traj, sub_sum, mode)
                     episodes.extend(eps_f)
                     if sum_f and isinstance(sum_f.get('episodes'), list):
                         merged_eps.extend(sum_f['episodes'])

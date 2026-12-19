@@ -336,3 +336,71 @@ primary path. Data: `capacity_ablation_512.csv`.
 - Done: 512-wide capacity ablation (negative; stop scaling width).
 - Next: inference-time planning/reranking, and a proper shared-model approach
   (distill per-faction teachers or faction-conditioned tower-token model).
+
+## Inference-time planning: one-step value cell reranking (negative)
+
+Implemented optional `planningCells` in `RLBrain.ts` (`RL_PLANNING_CELLS=1`
+via `run_episode.mts`): for flat-policy build actions, evaluate the hand
+picker's top-4 shortlist cells by simulating placement (path reroute + placed
+tower state) and choosing the cell with max learned critic value V(s').
+
+Paired 80-game dev eval vs same policy without planning:
+
+| Faction (policy) | Off avg | On avg | Paired Δ ± 95% CI | Better/Worse/Tie | Wins off→on |
+|---|---:|---:|---:|---:|---:|
+| Harmonic (widen6) | 32.56 | 20.77 | −11.79 ± 4.02 | 5/46/29 | 10→0 |
+| Mechanical (widen7) | 18.40 | 13.46 | −4.94 ± 1.40 | 7/62/11 | 0→0 |
+| Nature (widen7) | 12.64 | 12.12 | −0.51 ± 0.32 | 13/29/38 | 0→0 |
+| Infernal (widen7) | 31.25 | 23.30 | −7.95 ± 3.32 | 16/50/14 | 8→8 |
+
+**Result:** raw one-step critic reranking over top-4 hand cells strongly
+degrades play on adopted policies. The value head is poorly calibrated on
+counterfactual cell placements (chooses off-lane/lower maze-quality cells).
+Do not adopt this planner; future planning should use rollout/return-based
+evaluation or restrict candidate actions with a confidence threshold/maze
+potential term. Data: `planning_cell_rerank_eval.csv`.
+
+
+## Mixed standard+endless rollout training
+
+Added `--train-modes endless,standard --train-standard-waves 30` to
+`train_ppo.py`: each iteration splits 32 episodes across endless and standard
+30-wave matches in one PPO batch. Guardrail selection still uses endless eval
+plus standard-30 wins/avg guard.
+
+Initial guardrail-passing results:
+
+| Faction | Selected dev endless | Fresh-seed endless Δ | Standard wins | Standard avg wave | Assessment |
+|---|---:|---:|---|---:|---|
+| Psionic (widen7 init) | 17.95 (iter5) | 18.00 vs 17.26: **+0.74 ±0.54** | 6→6 | 18.77→18.69: −0.09 ±0.22 (n.s.) | **clean guard-safe modest win; adopt candidate** |
+| Military (widen7 init) | 16.91 (iter5) | 16.40 vs 15.15: +1.25 ±1.45 | 20→20 | 13.49→13.34: −0.15 ±0.13 | hold (fresh n.s.; slight avg regression) |
+
+Remaining baseline-held factions (Arcane, Void, Aliens, Cypherpunk, Celestial)
+are running the same mixed-mode recipe.
+
+
+### Mixed-mode remaining factions
+
+| Faction | Dev endless | Fresh endless Δ (95% CI) | Standard-30 wins | Standard avg wave Δ | Decision |
+|---|---:|---:|---|---:|---|
+| **Arcane** | 23.10 | **+0.33 ±0.24** | 1→1 | −0.07 ±0.13 (n.s.) | **clean modest win; adopt mixed candidate** |
+| **Celestial** | 21.10 | **+0.28 ±0.12** | 0→0 | **+0.25 ±0.16** | **clean win; adopt mixed candidate** |
+| **Psionic** | 17.95 | **+0.74 ±0.54** | 6→6 | −0.09 ±0.22 (n.s.) | **clean modest win; adopt mixed candidate** |
+| Cypherpunk | 24.20 | +0.65 ±0.56 | 0→0 | −0.57 ±0.46 | hold: standard avg regression |
+| Military | 16.90 | +1.25 ±1.45 (n.s.) | 20→20 | −0.15 ±0.13 | hold |
+| Aliens | 13.79 restored | 0.00 | 0→0 | 0.00 | baseline |
+| Void | 39.45 restored | 0.00 | 29→29 | 0.00 | baseline |
+
+Mixed-mode training (`--train-modes endless,standard`) now gives guardrail-clean
+candidates for **Arcane, Celestial, Psionic**, in addition to the widen
+wins for Harmonic (widen6), Mechanical/Nature/Infernal (widen7). Remaining
+baseline-held: Void, Aliens, Military; Cypherpunk held due standard avg loss.
+Data: `mixed_mode_validation.csv`.
+
+## Inference planning negative result
+
+`planningCells` one-step value rerank over top-4 hand cells degraded all four
+adopted policies strongly (Harmonic −11.79, Mechanical −4.94, Nature −0.51,
+Infernal −7.95 avg waves). Stop raw critic reranking; if planning is revisited,
+use return-based rollouts, gating/confidence thresholds, and maze-quality
+priors rather than raw V(s') extrapolation.
