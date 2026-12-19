@@ -158,3 +158,14 @@ regressed standard avg wave and fresh endless gains were n.s.; hold baseline.
 Current adopters remain: Harmonic (widen6), Mechanical/Nature/Infernal
 (widen7), Arcane/Celestial/Psionic (1:1 mixed). Baseline: Void, Aliens,
 Military, Cypherpunk.
+
+
+## Feature expansion v8 + Military rescue variants (2026-12-19)
+
+State v8 (928 dims, 60 new zero-init features: global readiness/economy + zone
+role mix) implemented. Guardrail results on remaining baseline factions:
+Military raw +2.27±1.87 fresh endless but std avg -0.39; mixed no gain; KL0.01
+guard0.98 fresh+0.62 n.s. std avg -0.05 n.s. -> held strict gate. Aliens std avg
++0.54 significant, endless +0.21 n.s. (safe optional). Void/Cypher baseline.
+Adoption set remains Harmonic(w6), Mechanical/Nature/Infernal(w7),
+Arcane/Celestial/Psionic(mixed).

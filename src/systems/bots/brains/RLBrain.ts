@@ -360,6 +360,21 @@ export const RL_STRUCTURED_V7_DIM =
   RL_STRUCTURED_V7_WAVES * RL_STRUCTURED_V7_WAVE_DETAIL_DIM; // 81
 export const RL_STRUCTURED_STATE_DIM_V7 =
   RL_STRUCTURED_STATE_DIM_V6 + RL_STRUCTURED_V7_DIM; // 868
+/** Structured state v8: v7 plus global readiness/economy (12) and per-zone
+ *  placed tower role mix (12 zones x 4 roles = 48) -> 60 dims:
+ *    global: total tower DPS/1000, affordable upgrades/32, cheapest
+ *      upgrade cost/1000, max-level towers/32, total upgrade cost/5000,
+ *      total placed tower path coverage/400, average level/5, mobile
+ *      count/8, aura count/8, frontier owned/8, frontier income/100,
+ *      frontier growth stacks/20
+ *    per zone: wall, damage, slow, other role counts / 8.
+ *  Appended at the end so v7 policies widen with zero input weights. */
+export const RL_STRUCTURED_V8_GLOBAL_DIM = 12;
+export const RL_STRUCTURED_V8_ZONE_ROLES = 4;
+export const RL_STRUCTURED_V8_DIM =
+  RL_STRUCTURED_V8_GLOBAL_DIM + RL_ZONE_DIM * RL_STRUCTURED_V8_ZONE_ROLES; // 60
+export const RL_STRUCTURED_STATE_DIM_V8 =
+  RL_STRUCTURED_STATE_DIM_V7 + RL_STRUCTURED_V8_DIM; // 928
 /** Candidate-cell feature bank used by the grid4 placement head. */
 export const RL_STRUCTURED_CELL_TOKEN_DIM = PLACEMENT_CELL_FEATURES; // 9
 export const RL_STRUCTURED_BUILD_TOKEN_DIM =
@@ -373,8 +388,9 @@ export const RL_STRUCTURED_ZONE_TOKEN_DIM = 8;
 export const ENTITY_POINTER_HEADS: ReadonlySet<RLHeadName> = new Set<RLHeadName>([
   'buildTower', 'upgradeTarget', 'sellTarget', 'manageTarget',
 ]);
-export type RLStructuredStateVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type RLStructuredStateVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export function structuredStateDim(version: RLStructuredStateVersion): number {
+  if (version === 8) return RL_STRUCTURED_STATE_DIM_V8;
   if (version === 7) return RL_STRUCTURED_STATE_DIM_V7;
   if (version === 6) return RL_STRUCTURED_STATE_DIM_V6;
   if (version === 5) return RL_STRUCTURED_STATE_DIM_V5;
@@ -2059,7 +2075,7 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       throw new Error(`RLBrain: schema-2 policy ${source} must declare base_state_version 8`);
     }
     const ssv = raw.structured_state_version ?? 1;
-    if (ssv !== 1 && ssv !== 2 && ssv !== 3 && ssv !== 4 && ssv !== 5 && ssv !== 6 && ssv !== 7) {
+    if (ssv !== 1 && ssv !== 2 && ssv !== 3 && ssv !== 4 && ssv !== 5 && ssv !== 6 && ssv !== 7 && ssv !== 8) {
       throw new Error(`RLBrain: schema-2 policy ${source} has unknown structured_state_version ${String(ssv)}`);
     }
     const stateDim = structuredStateDim(ssv);
@@ -2779,6 +2795,64 @@ export function extractStructuredState(
         clamp01(splitter / 10),
         wd.isBoss ? 1 : 0,
       );
+    }
+  }
+  if (stateVersion >= 8) {
+    let totalDps = 0, affordable = 0, cheapestUpg = Infinity, maxed = 0;
+    let totalUpgCost = 0, totalCoverage = 0, mobile = 0, auras = 0, levelSumV8 = 0;
+    const zoneRoles = Array.from({ length: RL_ZONE_DIM }, () => [0, 0, 0, 0]);
+    for (const t of ctx.placedTowers) {
+      levelSumV8 += t.level;
+      const def = TOWER_TYPES[t.towerId];
+      const st = towerStatsAtLevel(t.towerId, t.level);
+      const dps = st?.dps ?? 0;
+      totalDps += dps;
+      if (t.upgradeCost > 0) {
+        totalUpgCost += t.upgradeCost;
+        if (t.upgradeCost <= ctx.budget) affordable++;
+        if (t.upgradeCost < cheapestUpg) cheapestUpg = t.upgradeCost;
+      } else {
+        maxed++;
+      }
+      if (isMobileTower(def)) mobile++;
+      const role = def ? getTowerRole(def) : 'utility';
+      if (role === 'aura') auras++;
+      const z = zoneOfCell(t.col, t.row, gridCols, gridRows);
+      if (role === 'wall') zoneRoles[z][0]++;
+      else if (role === 'dps-single' || role === 'dps-splash') zoneRoles[z][1]++;
+      else if (role === 'slow') zoneRoles[z][2]++;
+      else zoneRoles[z][3]++;
+    }
+    const pathsForCoverage = (ctx.allPaths ?? []).filter(
+      (p): p is PathPoint[] => !!p && p.length > 0,
+    );
+    for (const p of pathsForCoverage) {
+      for (const t of ctx.placedTowers) {
+        const st = towerStatsAtLevel(t.towerId, t.level);
+        if (!st) continue;
+        totalCoverage += pathCellsWithinRange({ col: t.col, row: t.row }, p, st.range);
+      }
+    }
+    const owned = ctx.frontierOwned ?? [];
+    let fIncome = 0, fStacks = 0;
+    for (const b of owned) { fIncome += b.income; fStacks += b.growthStacks ?? 0; }
+    state.push(
+      clamp01(totalDps / 1000),
+      clamp01(affordable / 32),
+      clamp01((Number.isFinite(cheapestUpg) ? cheapestUpg : 0) / 1000),
+      clamp01(maxed / 32),
+      clamp01(totalUpgCost / 5000),
+      clamp01(totalCoverage / 400),
+      clamp01((ctx.placedTowers.length > 0 ? levelSumV8 / ctx.placedTowers.length : 0) / 5),
+      clamp01(mobile / 8),
+      clamp01(auras / 8),
+      clamp01(owned.length / 8),
+      clamp01(fIncome / 100),
+      clamp01(fStacks / 20),
+    );
+    for (let z = 0; z < RL_ZONE_DIM; z++) {
+      state.push(clamp01(zoneRoles[z][0] / 8), clamp01(zoneRoles[z][1] / 8),
+                 clamp01(zoneRoles[z][2] / 8), clamp01(zoneRoles[z][3] / 8));
     }
   }
   return state;

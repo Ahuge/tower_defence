@@ -224,6 +224,10 @@ STRUCTURED_STATE_DIM_V6 = (
 #   6 macro + 12 zone candidate/on-path/levels/dps x4 (48) + 3 waves x9.
 STRUCTURED_V7_DIM = 81
 STRUCTURED_STATE_DIM_V7 = STRUCTURED_STATE_DIM_V6 + STRUCTURED_V7_DIM  # 868
+# Structured state v8: v7 plus global readiness/economy (12) and per-zone
+# role mix (12 zones x 4 roles = 48) -> 60 dims (state v8 = 928).
+STRUCTURED_V8_DIM = 60
+STRUCTURED_STATE_DIM_V8 = STRUCTURED_STATE_DIM_V7 + STRUCTURED_V8_DIM  # 928
 # grid4 cell-placement feature bank: 4 shortlisted cells x 9 geometric
 # features (state vector stays v6; features travel per build step).
 STRUCTURED_PLACEMENT_CELL_FEATURES = 9

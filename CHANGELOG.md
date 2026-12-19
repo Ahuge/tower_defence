@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-12-19
+
+### Structured State v8 Readiness/Economy + Zone Role Mix
+
+Added structured state v8 (928 dims = v7 868 + 60): 12 global readiness/economy
+features (total DPS, affordable upgrades, cheapest/total upgrade cost,
+max-level count, total placed-tower path coverage, average level, mobile/aura
+counts, frontier count/income/growth) and 12 zones x 4 placed-tower role
+counts (wall, damage, slow, other). Zero-initialized widening supports flat
+policies (`widen_structured_state.py --to 8`), TS extraction/tests and Python
+export/validation.
+
+Guardrail-selected widen8 on the four remaining baseline factions:
+- Military: dev 17.60; fresh endless +2.27 ±1.87 (significant), standard wins
+  20→20 but avg wave −0.39 ±0.14 (regression). v8+mixed gave no gain; v8+base-KL
+  0.01 with 0.98 avg guard gave fresh +0.62 ±0.97 n.s., standard avg −0.05 ±0.07.
+  Held under strict no-regression gate; viable candidate if standard wins parity
+  is sufficient.
+- Aliens: dev 14.01; fresh endless +0.21 ±0.23 n.s., standard avg +0.54 ±0.35
+  (significant improvement); safe optional candidate.
+- Void, Cypherpunk: no gain; baseline retained.
+
+Data/report: `widen8_remaining_validation.csv`, `widen8_military_options.csv`,
+`PHASE_REPORT.md`.
+
+
 ## 2026-12-18 (late)
 
 ### Mixed-mode weighting by repeated mode entries

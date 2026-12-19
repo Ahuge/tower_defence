@@ -419,3 +419,40 @@ Unique per-task trajectory tags added so repeated modes can be weighted
 More standard rollout weight did not improve standard-avg preservation and
 weakened endless gains; Military/Cypherpunk stay on flat baseline. Data:
 `mixed_ratio_validation.csv`.
+
+
+## Feature expansion v8: global readiness/economy + zone role mix
+
+Added structured state v8 (928 dims = v7 868 + 60): 12 global readiness
+features (total DPS, affordable upgrades, cheapest upgrade cost, maxed towers,
+total upgrade cost, total tower path coverage, average level, mobile count,
+aura count, frontier count/income/growth) and 12 zones x 4 role counts (wall,
+damage, slow, other). Zero-init widening preserves baseline at init. Ran
+guardrail-selected widen8 on the four remaining baseline factions:
+
+| Faction | Dev endless | Fresh endless Δ ± CI | Standard wins | Standard avg wave | Decision |
+|---|---:|---:|---|---:|---|
+| Military | 17.60 | **+2.27 ±1.87** | 20→20 | 13.49→13.10 (−0.39±0.14) | significant endless gain; std-avg regression blocks clean adoption |
+| Aliens | 14.01 | +0.21 ±0.23 | 0→0 | **11.94→12.47 (+0.54±0.35)** | clean std gain; endless gain n.s. — hold/optional |
+| Void | 39.45 restored | 0.00 | 29→29 | unchanged | baseline |
+| Cypherpunk | 23.76 restored | 0.00 | 0→0 | unchanged | baseline |
+
+Data: `widen8_remaining_validation.csv`. A v8+mixed endless/standard run is
+running for Military to try to keep the fresh endless gain while restoring
+standard avg wave.
+
+
+### Widen8 Military follow-ups
+
+| Run | Guard | Dev endless | Fresh endless Δ ± CI | Std wins | Std avg wave Δ ± CI | Assessment |
+|---|---|---:|---:|---|---:|---|
+| widen8 raw | 0.95/0.95 | 17.60 | **+2.27 ±1.87** | 20→20 | −0.39 ±0.14 | significant endless; standard avg regression |
+| widen8 + 1:1 mixed | 0.95/0.95 | 16.00 | −0.16 ±1.21 | 20→20 | −0.21 ±0.11 | no gain; regression |
+| widen8 + base-KL 0.01 | 0.95/0.98 | 16.00 | +0.62 ±0.97 (n.s.) | 20→20 | −0.05 ±0.07 (n.s.) | guard-safe, endless gain n.s. |
+
+Conclusion: v8 gives Military its first statistically significant fresh-seed
+endless gain (+2.27 avg waves), but standard average wave regresses; base-KL
+buys the standard guardrail back at the cost of a non-significant endless
+gain. Under the strict no-regression gate Military remains baseline; raw v8 is
+a reasonable candidate if standard-30 win-rate parity (20/80 both) is the only
+standard criterion. Data: `widen8_military_options.csv`.

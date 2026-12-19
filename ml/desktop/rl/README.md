@@ -1105,3 +1105,12 @@ degraded every tested policy and is not recommended.
 Repeated entries in `--train-modes` act as weights (e.g.
 `endless,standard,standard` = 1:2) with unique per-task trajectory tags.
 1:2 mixed training did not rescue Military/Cypherpunk standard average wave.
+
+
+### State v8 feature expansion (2026-12-19)
+
+Structured state v8 (928 dims) appends 60 zero-init-widen features: global
+readiness/economy (DPS, upgrade affordability/costs, coverage, frontier) and
+per-zone placed-tower role mix. Widen8 gave Military a significant fresh-seed
+endless gain (+2.27) with standard-avg regression, and Aliens a standard-avg
+improvement with tiny endless gain. See `experiments/generalization/`.
