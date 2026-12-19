@@ -1114,3 +1114,11 @@ readiness/economy (DPS, upgrade affordability/costs, coverage, frontier) and
 per-zone placed-tower role mix. Widen8 gave Military a significant fresh-seed
 endless gain (+2.27) with standard-avg regression, and Aliens a standard-avg
 improvement with tiny endless gain. See `experiments/generalization/`.
+
+
+### Shared distillation model (2026-12-19)
+
+`distill_shared.py --data 'trajectories/*.jsonl' --out shared.json` trains one
+shared state-v8 flat StructuredActorCritic from per-faction teacher rollouts
+by joint log-prob + value MSE. The 30-epoch shared student was evaluated
+zero-shot across all 11 factions; see `shared_distillation_zero_shot.csv`.

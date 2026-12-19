@@ -169,3 +169,15 @@ guard0.98 fresh+0.62 n.s. std avg -0.05 n.s. -> held strict gate. Aliens std avg
 +0.54 significant, endless +0.21 n.s. (safe optional). Void/Cypher baseline.
 Adoption set remains Harmonic(w6), Mechanical/Nature/Infernal(w7),
 Arcane/Celestial/Psionic(mixed).
+
+
+## Proper shared model distillation (2026-12-19)
+
+Distilled 11 per-faction state-v8-widened teachers (220 trajectories / 24,741
+steps) into one shared state-v8 flat policy. Zero-shot 80-game endless:
+Harmonic 31.10 (base31.44), Infernal 23.40 (22.18), Celestial20.96 (20.77),
+Cypherpunk22.00 (23.76), Arcane21.05 (22.73), Void27.16 (39.45), Military11.16
+(15.53). Shared init far better than naive Mechanical init; still below
+specialists on hard factions. Next: more mixed episodes/longer distill or
+faction-conditioned tower-token architecture + per-faction fine-tune from
+shared init.

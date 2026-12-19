@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-19 (shared model distillation)
+
+### Proper Shared-Faction Model via Teacher Distillation
+
+Added `ml/desktop/rl/distill_shared.py`: distills deterministic trajectories
+from all 11 per-faction state-v8-widened teachers into one shared state-v8 flat
+StructuredActorCritic (24,741 steps, 220 trajectories: 10 endless + 10
+standard-30 episodes per faction). Val joint NLL fell 2.16 -> 0.68 over 30
+epochs. Zero-shot 80-game endless eval of the shared student reached near
+baseline on several factions (Harmonic 31.10 vs 31.44, Infernal 23.40 vs 22.18,
+Celestial 20.96 vs 20.77, Cypherpunk 22.00 vs 23.76) and far exceeded naive
+single-faction initialization, while still trailing specialized baselines on
+hard factions (Void 27.16 vs 39.45, Military 11.16 vs 15.53). Data:
+`shared_distillation_zero_shot.csv`.
+
+
 ## 2026-12-19
 
 ### Structured State v8 Readiness/Economy + Zone Role Mix

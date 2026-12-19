@@ -456,3 +456,39 @@ buys the standard guardrail back at the cost of a non-significant endless
 gain. Under the strict no-regression gate Military remains baseline; raw v8 is
 a reasonable candidate if standard-30 win-rate parity (20/80 both) is the only
 standard criterion. Data: `widen8_military_options.csv`.
+
+
+## Proper shared-faction model: per-faction teacher distillation
+
+Generated deterministic rollouts from state-v8-widened per-faction teachers:
+10 endless (max30) + 10 standard-30 episodes per faction, 11 factions = 220
+trajectories / 24,741 decision steps. Trained one shared flat state-v8
+StructuredActorCritic (hidden256) by supervised joint log-prob + value MSE
+(`distill_shared.py`); val loss fell 2.16 -> 0.68 over 30 epochs.
+
+Zero-shot 80-game dev endless evaluation of the shared student:
+
+| Faction | Flat baseline | Shared 8ep | Shared 30ep |
+|---|---:|---:|---:|
+| Arcane | 22.73 | 18.84 | 21.05 |
+| Mechanical | 16.65 | 13.04 | 14.91 |
+| Nature | 12.38 | 11.61 | 12.91 |
+| Void | 39.45 | 18.23 | 27.16 |
+| Military | 15.53 | 6.94 | 11.16 |
+| Aliens | 13.79 | 12.60 | 12.53 |
+| Cypherpunk | 23.76 | 21.69 | 22.00 |
+| Infernal | 22.18 | 17.01 | 23.40 |
+| Celestial | 20.77 | 16.62 | 20.96 |
+| Psionic | 17.31 | 15.56 | 16.59 |
+| Harmonic | 31.44 | 22.82 | 31.10 |
+
+The distilled shared model is dramatically better than naive single-faction
+initialization (e.g. Harmonic 31.10 vs 4.0, Arcane 21.05 vs 8.8, Cypherpunk
+22.00 vs 12.0) and reaches near-baseline zero-shot on several factions
+(Harmonic, Infernal, Celestial), but still trails specialized baselines on
+hard factions (Void 27 vs 39, Military 11 vs 16). Data:
+`shared_distillation_zero_shot.csv`.
+
+Next shared-model step: more mixed episodes / longer distillation (val loss
+still falling) and/or faction-conditioned tower-token encoders plus per-faction
+fine-tuning from this shared init.
