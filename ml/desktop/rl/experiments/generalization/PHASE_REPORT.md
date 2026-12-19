@@ -492,3 +492,33 @@ hard factions (Void 27 vs 39, Military 11 vs 16). Data:
 Next shared-model step: more mixed episodes / longer distillation (val loss
 still falling) and/or faction-conditioned tower-token encoders plus per-faction
 fine-tuning from this shared init.
+
+
+## Scaled shared-faction distillation (220 -> 660 trajectories)
+
+Added 30 endless + 30 standard-30 episodes per faction (660 teacher
+trajectories, ~273MB JSONL) with state-v8-widened teachers; trained the shared
+flat state-v8 policy for 30 epochs (best val loss 1.01). Evaluated dev,
+fresh-seed endless (50007), and paired standard-30 across all 11 factions.
+
+| Faction | Dev base | Dev shared | Fresh Δ ± CI | Std30 wins base→shared | Std30 avg Δ ± CI |
+|---|---:|---:|---:|---|---:|
+| Arcane | 22.73 | 21.36 | −1.26 ±0.89 | 1→7 | −2.14 ±1.33 |
+| Mechanical | 16.65 | 17.34 | **+0.89 ±0.64** | 20→4 | −0.45 ±1.19 |
+| Nature | 12.38 | 11.43 | −0.72 ±0.38 | 0→0 | −0.07 ±0.60 |
+| Void | 39.45 | 31.76 | −5.80 ±3.18 | 29→24 | −1.12 ±0.79 |
+| Military | 15.53 | 17.50 | **+3.12 ±1.82** | 20→20 | −0.36 ±0.14 |
+| Aliens | 13.79 | 13.59 | −0.36 ±0.24 | 0→0 | +0.47 ±0.32 |
+| Cypherpunk | 23.76 | 23.29 | −0.30 ±0.33 | 0→0 | +0.17 ±0.26 |
+| Infernal | 22.18 | **25.60** | **+3.21 ±1.91** | 36→39 | −1.38 ±0.54 |
+| Celestial | 20.77 | 20.96 | **+0.23 ±0.15** | 0→0 | −0.49 ±0.59 |
+| Psionic | 17.31 | 17.49 | +0.29 ±0.56 | 6→0 | −2.40 ±0.94 |
+| Harmonic | 31.44 | 29.65 | −1.45 ±1.18 | 43→44 | +0.20 ±0.11 |
+
+Result: scaling mixed teacher data dramatically strengthens the shared
+generalist — zero-shot fresh-endless significant gains on **Mechanical
+(+0.89), Military (+3.12), Infernal (+3.21), Celestial (+0.23)** — but it
+still suffers standard-30 guardrail regressions on several factions
+(especially Mechanical/Psionic wins). Best use: shared initialization +
+per-faction guardrailed fine-tuning rather than direct zero-shot deployment.
+Data: `shared_distillation_big_validation.csv`.

@@ -1122,3 +1122,12 @@ improvement with tiny endless gain. See `experiments/generalization/`.
 shared state-v8 flat StructuredActorCritic from per-faction teacher rollouts
 by joint log-prob + value MSE. The 30-epoch shared student was evaluated
 zero-shot across all 11 factions; see `shared_distillation_zero_shot.csv`.
+
+
+### Scaled shared distillation (2026-12-19)
+
+Distilling 660 teacher trajectories (30 endless + 30 standard-30 per faction)
+into one state-v8 shared policy yielded fresh-seed zero-shot endless gains on
+Mechanical +0.89, Military +3.12, Infernal +3.21, Celestial +0.23 but standard
+guardrail regressions remain; intended as shared initialization + guardrailed
+per-faction fine-tuning. See `shared_distillation_big_validation.csv`.

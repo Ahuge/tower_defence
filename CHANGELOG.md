@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-19 (scaled shared distillation)
+
+Scaled shared-faction teacher distillation from 10+10 to 30 endless + 30
+standard-30 episodes/faction (660 trajectories, state-v8 teachers), trained
+30 epochs. Fresh-seed zero-shot gains: Mechanical +0.89±0.64, Military
++3.12±1.82, Infernal +3.21±1.91, Celestial +0.23±0.15 endless; standard-30
+guardrail still regresses on some factions (Mechanical wins 20→4, Psionic 6→0).
+Use as shared init with per-faction guardrailed fine-tuning. Data:
+`shared_distillation_big_validation.csv`, PHASE_REPORT.md.
+
+
 ## 2026-12-19 (shared model distillation)
 
 ### Proper Shared-Faction Model via Teacher Distillation

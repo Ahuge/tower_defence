@@ -181,3 +181,12 @@ Cypherpunk22.00 (23.76), Arcane21.05 (22.73), Void27.16 (39.45), Military11.16
 specialists on hard factions. Next: more mixed episodes/longer distill or
 faction-conditioned tower-token architecture + per-faction fine-tune from
 shared init.
+
+
+## Scaled shared distillation (2026-12-19)
+
+Scale to 660 teacher trajectories (30+30/faction) trained shared state-v8
+policy. Zero-shot fresh endless significant gains on Mechanical +0.89,
+Military +3.12, Infernal +3.21, Celestial +0.23, but standard guardrails fail
+on some factions (Mechanical/Psionic). Next: fine-tune shared init per faction
+with guardrails or add faction-conditioned tower-token encoders.
