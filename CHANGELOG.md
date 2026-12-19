@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-18 (late)
+
+### Mixed-mode weighting by repeated mode entries
+
+Repeated `--train-modes` entries now weight rollouts (unique per-task trajectory
+tags): `endless,standard,standard` = 1:2 split. Guardrail-selected Military
+(17.00 dev; fresh +0.76±1.21 n.s.; std avg −0.34±0.13) and Cypherpunk (23.77;
+fresh +0.31±0.58; std avg −0.71±0.48) did not improve; both held on baseline.
+Data: `mixed_ratio_validation.csv`, `PHASE_REPORT.md`.
+
+
 ## 2026-12-18 (evening)
 
 ### Mixed standard+endless training and inference-planning negative result

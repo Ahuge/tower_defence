@@ -148,3 +148,13 @@ widen7. Next: inference-time planning or cross-faction shared model.
   baseline. Current candidate adopters: Arcane, Celestial, Psionic (mixed);
   Harmonic (widen6); Mechanical, Nature, Infernal (widen7). Remaining baseline:
   Void, Aliens, Military, Cypherpunk.
+
+
+## Mixed ratio follow-up (2026-12-18 late)
+
+Repeated `--train-modes` entries supported as weights (unique tags). 1:2
+endless:standard mixed training on Military/Cypherpunk passed binary guard but
+regressed standard avg wave and fresh endless gains were n.s.; hold baseline.
+Current adopters remain: Harmonic (widen6), Mechanical/Nature/Infernal
+(widen7), Arcane/Celestial/Psionic (1:1 mixed). Baseline: Void, Aliens,
+Military, Cypherpunk.

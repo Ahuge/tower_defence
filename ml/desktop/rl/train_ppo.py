@@ -1002,7 +1002,7 @@ def main():
                     n_f = base_n + (1 if ti < rem else 0)
                     if n_f <= 0:
                         continue
-                    tag = f'{faction}-{mode}'
+                    tag = f'{faction}-{mode}-{ti}'
                     sub_traj = traj_path.with_name(
                         f'{traj_path.stem}-{tag}{traj_path.suffix}')
                     sub_sum = summary_path.with_name(

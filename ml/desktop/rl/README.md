@@ -1100,3 +1100,8 @@ policy. Mixed training gave guardrail-clean candidate gains on Arcane,
 Celestial and Psionic (see `mixed_mode_validation.csv` / PHASE_REPORT.md).
 Optional one-step value reranking of placement cells (`RL_PLANNING_CELLS=1`)
 degraded every tested policy and is not recommended.
+
+
+Repeated entries in `--train-modes` act as weights (e.g.
+`endless,standard,standard` = 1:2) with unique per-task trajectory tags.
+1:2 mixed training did not rescue Military/Cypherpunk standard average wave.

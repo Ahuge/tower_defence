@@ -404,3 +404,18 @@ adopted policies strongly (Harmonic −11.79, Mechanical −4.94, Nature −0.51
 Infernal −7.95 avg waves). Stop raw critic reranking; if planning is revisited,
 use return-based rollouts, gating/confidence thresholds, and maze-quality
 priors rather than raw V(s') extrapolation.
+
+
+### Mixed-mode ratio 1:2 (extra standard episodes) — did not rescue
+
+Unique per-task trajectory tags added so repeated modes can be weighted
+(`--train-modes endless,standard,standard`, 33 eps/iter). Guardrail-selected:
+
+| Faction | Dev endless | Fresh endless Δ | Std wins | Std avg wave Δ | Decision |
+|---|---:|---:|---|---:|---|
+| Military | 17.00 | +0.76 ± 1.21 (n.s.) | 20→20 | −0.34 ± 0.13 | hold (worse than 1:1) |
+| Cypherpunk | 23.77 | +0.31 ± 0.58 (n.s.) | 0→0 | −0.71 ± 0.48 | hold |
+
+More standard rollout weight did not improve standard-avg preservation and
+weakened endless gains; Military/Cypherpunk stay on flat baseline. Data:
+`mixed_ratio_validation.csv`.

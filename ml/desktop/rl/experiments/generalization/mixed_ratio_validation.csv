@@ -1,0 +1,3 @@
+faction,ratio,dev_endless,fresh_base,fresh_new,fresh_delta,fresh_ci95,std_wins,std_avg_base,std_avg_new,std_delta,std_ci95,assessment
+military,endless:standard 1:2,17.0,15.15,15.91,0.76,1.21,20->20,13.49,13.15,-0.34,0.13,"hold: fresh n.s., std avg regression"
+cypherpunk,endless:standard 1:2,23.77,23.56,23.88,0.31,0.58,0->0,22.51,21.8,-0.71,0.48,"hold: fresh n.s., std avg regression"
