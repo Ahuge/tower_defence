@@ -522,3 +522,22 @@ still suffers standard-30 guardrail regressions on several factions
 (especially Mechanical/Psionic wins). Best use: shared initialization +
 per-faction guardrailed fine-tuning rather than direct zero-shot deployment.
 Data: `shared_distillation_big_validation.csv`.
+
+
+## Shared initialization + per-faction guardrailed fine-tuning
+
+Fine-tuned the shared_big state-v8 policy for 10 iters with 1:1 mixed
+endless+standard-30 rollouts and standard guardrail (relative to shared start),
+on the four baseline-held factions:
+
+| Faction | Shared start dev | FT dev | Fresh base | Fresh FT | Δ ± CI | Std wins | Std avg Δ ± CI | Result |
+|---|---:|---:|---:|---:|---:|---|---:|---|
+| Military | 17.50 | **19.00** | 15.15 | **18.68** | **+3.52 ±2.71** | 20→20 | 13.49→12.53 (−0.96±0.19) | large fresh endless gain; standard avg regression |
+| Void | 31.76 | 35.40 | 39.24 | 36.77 | −2.46 ±2.49 | 29→26 | −1.38 ±0.99 | improved over shared init, still below specialist |
+| Aliens | 13.59 | 13.59 | 14.19 | 14.19 | 0.00 | 0→0 | 0.00 | no gain; below baseline |
+| Cypherpunk | 23.29 | 23.29 | 23.56 | 23.56 | 0.00 | 0→0 | 0.00 | no gain; below baseline |
+
+Shared-init fine-tuning substantially helps **Military** (fresh endless
++3.52 ±2.71 vs baseline, standard wins 20→20) but still trades standard avg
+wave; does not recover Void/Aliens/Cypherpunk to their specialist baselines.
+Data: `shared_finetune_validation.csv`.

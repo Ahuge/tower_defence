@@ -190,3 +190,13 @@ policy. Zero-shot fresh endless significant gains on Mechanical +0.89,
 Military +3.12, Infernal +3.21, Celestial +0.23, but standard guardrails fail
 on some factions (Mechanical/Psionic). Next: fine-tune shared init per faction
 with guardrails or add faction-conditioned tower-token encoders.
+
+
+## Shared-init fine-tune (2026-12-19)
+
+Fine-tuning shared_big state-v8 per faction with mixed endless+standard:
+Military strong fresh endless +3.52±2.71 (std wins ->20; avg -0.96), Void
+improves over shared init 35.4 dev but below 39.45 baseline, Aliens/Cypherpunk
+no gain. Shared model remains useful as a prior/initialization, not a drop-in
+replacement; standard-avg tradeoffs persist. Next: faction-conditioned
+adapters or standard-anchored fine-tuning from shared init.

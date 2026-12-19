@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-19 (shared-init fine-tuning)
+
+Fine-tuned the scaled shared state-v8 model per faction with 1:1
+endless+standard-30 mixed rollouts and standard guardrail on baseline-held
+factions. Military improved from shared 17.50 to 19.00 dev / fresh endless
+18.68 vs 15.15 baseline (+3.52±2.71) with standard wins 20→20 but std avg
+−0.96±0.19 regression; Void improved over shared init to35.40 dev but remains
+below 39.45 specialist; Aliens/Cypherpunk did not beat shared start/baseline.
+Data: `shared_finetune_validation.csv`, PHASE_REPORT.md.
+
+
 ## 2026-12-19 (scaled shared distillation)
 
 Scaled shared-faction teacher distillation from 10+10 to 30 endless + 30

@@ -1131,3 +1131,11 @@ into one state-v8 shared policy yielded fresh-seed zero-shot endless gains on
 Mechanical +0.89, Military +3.12, Infernal +3.21, Celestial +0.23 but standard
 guardrail regressions remain; intended as shared initialization + guardrailed
 per-faction fine-tuning. See `shared_distillation_big_validation.csv`.
+
+
+### Shared-init fine-tuning (2026-12-19)
+
+Starting per-faction 1:1 mixed endless/standard training from the scaled
+shared state-v8 policy gave Military fresh endless +3.52±2.71 vs baseline
+(standard wins 20→20, std avg −0.96), improved Void over shared init but below
+specialist, and no gain on Aliens/Cypherpunk. See `shared_finetune_validation.csv`.
