@@ -37,16 +37,21 @@ from env import (ACTION_DIM, ACTION_SAVE, ACTION_UPGRADE, MAX_BUILD_ACTIONS,
                  action_save, action_upgrade, build_slots, build_towers,
                  collect_trajectories, compute_gae, episode_stats,
                  load_trajectories, state_dim, summary_stats, zone_of_cell)
-from policy import (ActorCritic, EntityPointerActorCritic,
+from policy import (ActorCritic, EntitySetActorCritic,
+                    EntityPointerActorCritic,
                     ResidualEntityPointerActorCritic,
                     StructuredActorCritic, load_any_policy)
+from policy import (HEAD_OFFSETS, STRUCTURED_PLACEMENT_CELL_FEATURES,
+                    STRUCTURED_PLACEMENT_CELL_SLOTS, _KIND_USES,
+                    _KIND_USES_TOPK)
 import eval_protocol
 from env import (ACTION_KINDS, MAX_BUILD_SLOTS, STRUCTURED_HEAD_DIM,
-                 STRUCTURED_HEAD_NAMES, STRUCTURED_STATE_DIM,
+                 STRUCTURED_HEAD_NAMES, STRUCTURED_HEAD_PARENTS,
+                 STRUCTURED_STATE_DIM,
                  STRUCTURED_STATE_DIM_V2, STRUCTURED_STATE_DIM_V3,
                  STRUCTURED_STATE_DIM_V4, STRUCTURED_STATE_DIM_V5,
                  STRUCTURED_STATE_DIM_V6, STRUCTURED_STATE_DIM_V7,
-                 STRUCTURED_STATE_DIM_V8)
+                 STRUCTURED_STATE_DIM_V8, STRUCTURED_STATE_DIM_V9)
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s %(levelname)s %(message)s')
@@ -218,11 +223,39 @@ def behavior_clone(policy, data_path, device, epochs=20, lr=1e-3,
 # PPO
 # ---------------------------------------------------------------------------
 
-def flatten(episodes, action_dim_value=ACTION_DIM):
+def group_key_from_summary(episodes, summary, factions=None, modes=None):
+    """Return one ``(faction, mode)`` group label per episode.
+
+    For the common single-faction/single-mode case callers can pass the
+    values directly. Multi-task training maps episodes to the runner's
+    per-episode summary rows (same order) when available, falling back to
+    a single global group.
+    """
+    n = len(episodes)
+    if factions is None or modes is None:
+        return ['all'] * n
+    if len(factions) == 1 and len(modes) == 1:
+        return [f'{factions[0]}:{modes[0]}'] * n
+    rows = (summary or {}).get('episodes') if isinstance(summary, dict) else None
+    if isinstance(rows, list) and len(rows) == n:
+        out = []
+        for row in rows:
+            mode = row.get('matchMode')
+            faction = row.get('faction')
+            if mode is None or faction is None:
+                # summary rows only carry match-mode info in newer runners
+                return ['all'] * n
+            out.append(f'{faction}:{mode}')
+        return out
+    return ['all'] * n
+
+
+def flatten(episodes, action_dim_value=ACTION_DIM, groups=None):
     """Flatten GAE-annotated episodes into training tensors (numpy)."""
     states, actions, old_logprobs, old_values, masks, advs, rets = (
         [], [], [], [], [], [], []
     )
+    group_rows = []
     heads = []
     cell_features = []
     has_cell_features = False
@@ -250,9 +283,18 @@ def flatten(episodes, action_dim_value=ACTION_DIM):
     out_cells = {}
     if has_cell_features:
         out_cells = {'cell_features': np.array(cell_features, dtype=np.float32)}
+    if groups is not None:
+        if len(groups) != len(episodes):
+            raise ValueError('flatten: groups must have one label per episode')
+        for g, ep in zip(groups, episodes):
+            group_rows.extend([g] * len(ep))
+        out_groups = {'groups': np.asarray(group_rows, dtype=object)}
+    else:
+        out_groups = {}
     return {
         **out_heads,
         **out_cells,
+        **out_groups,
         'states': np.array(states, dtype=np.float32),
         'actions': np.array(actions, dtype=np.int64),
         'old_logprobs': np.array(old_logprobs, dtype=np.float32),
@@ -323,17 +365,22 @@ def load_structured_potential(path):
     return phi
 
 
-def add_potential_shaping(episodes, gamma=0.99, coef=1.0, potential_fn=None):
+def add_potential_shaping(episodes, gamma=0.99, coef=1.0, potential_fn=None,
+                          wave_gamma=None, wave_lam=None):
     """Add potential-based reward shaping to every step in place.
 
-    r'_t = r_t + coef * (gamma * phi(s_{t+1}) - phi(s_t)), with the
-    terminal state's potential taken as 0. Because the term is a
-    difference of a state potential, the optimal policy is unchanged;
-    it only densifies credit assignment (a placement/upgrade that
-    raises the board potential gets immediate reward).
+    r'_t = r_t + coef * (gamma * phi(s_{t+1}) - phi(s_t)), with a true
+    terminal state's potential taken as 0. With ``wave_gamma`` the
+    discount matches ``compute_gae``'s per-wave discount, preserving PBRS
+    policy invariance. A truncated (time/wave-limit) final step keeps its
+    own potential instead of being treated as a zero-potential terminal.
+    Because the term is a difference of a state potential, the optimal
+    policy is unchanged; it only densifies credit assignment.
     """
     if coef == 0:
         return episodes
+    if wave_gamma is not None and wave_lam is None:
+        wave_lam = 0.95
     for ep in episodes:
         if not ep:
             continue
@@ -341,25 +388,194 @@ def add_potential_shaping(episodes, gamma=0.99, coef=1.0, potential_fn=None):
         phi = (potential_fn(states) if potential_fn is not None
                else structured_board_potential(states))
         n = len(ep)
+        per_wave = wave_gamma is not None and all('wave' in s for s in ep)
         for t, step in enumerate(ep):
-            next_phi = float(phi[t + 1]) if t + 1 < n else 0.0
+            truncated = bool(step.get('truncated', False))
+            if t + 1 < n:
+                next_phi = float(phi[t + 1])
+            elif truncated:
+                next_phi = float(phi[t])
+            else:
+                next_phi = 0.0
+            g = gamma
+            if per_wave and t + 1 < n:
+                dw = max(0, int(ep[t + 1]['wave']) - int(step['wave']))
+                g = wave_gamma ** dw
+            elif per_wave and truncated:
+                g = wave_gamma ** int(step.get('truncation_wave_delta', 1))
             step['reward'] = float(step.get('reward', 0.0)) + coef * (
-                gamma * next_phi - float(phi[t]))
+                g * next_phi - float(phi[t]))
     return episodes
 
 
+def _split_grad_params(policy):
+    """Return (actor_params, critic_params) for decoupled policies.
+
+    Decoupled architectures have no shared actor/critic trunk, so clipping
+    the two groups independently prevents a large critic MSE gradient from
+    shrinking the actor's effective step (and vice versa). Architectures
+    with a genuinely shared trunk return (None, None) and fall back to a
+    single combined clip.
+    """
+    actor, critic = [], []
+    for name, param in policy.named_parameters():
+        if not param.requires_grad:
+            continue
+        if name.startswith(('critic_', 'value_head.')):
+            critic.append(param)
+        else:
+            actor.append(param)
+    shared_trunk = any(n.startswith(('trunk', 'trunk1', 'trunk2'))
+                       for n, _ in policy.named_parameters())
+    if shared_trunk:
+        return None, None
+    return actor, critic
+
+
+def _clip_update_grads(policy, max_norm=0.5):
+    actor, critic = _split_grad_params(policy)
+    if actor is None:
+        torch.nn.utils.clip_grad_norm_(policy.parameters(), max_norm)
+        return
+    if actor:
+        torch.nn.utils.clip_grad_norm_(actor, max_norm)
+    if critic:
+        torch.nn.utils.clip_grad_norm_(critic, max_norm)
+
+
+def normalize_advantages_by_group(batch):
+    """Standardize advantages within each ``batch['groups']`` entry.
+
+    Mixed-mode/multi-faction batches have incompatible advantage scales
+    (e.g. endless-60 vs standard-30). Pooling them into one mean/std lets
+    the larger-return group dominate the policy update. Group labels are
+    plain strings such as ``"arcane:standard"``.
+    """
+    adv = np.asarray(batch['advantages'], dtype=np.float32)
+    groups = batch.get('groups')
+    if groups is None:
+        batch['advantages'] = (adv - adv.mean()) / (adv.std() + 1e-8)
+        return batch
+    groups = np.asarray(groups)
+    out = np.empty_like(adv)
+    for g in np.unique(groups):
+        idx = groups == g
+        a = adv[idx]
+        out[idx] = (a - a.mean()) / (a.std() + 1e-8)
+    batch['advantages'] = out
+    return batch
+
+
+def _structured_log_probs(policy, states, heads_idx, masks, cell_features=None):
+    """Masked log-softmax for every action head, shape [B, head, dim].
+
+    Mirrors the distribution used by ``StructuredActorCritic.evaluate``
+    (including the entity/pointer placement variants), so a KL computed
+    from these tensors is the exact factorized-policy KL, not a
+    single-sample logprob difference.
+    """
+    is_entity_set = isinstance(policy, EntitySetActorCritic)
+    is_entity = isinstance(policy, (EntityPointerActorCritic,
+                                   ResidualEntityPointerActorCritic))
+    if is_entity_set:
+        features, _, tokens = policy._encode(states)
+        uses_table = _KIND_USES
+    elif is_entity:
+        features, _, tokens = policy._encode(states)
+        if getattr(policy, 'placement', None) == 'grid4':
+            if cell_features is None:
+                cell_features = torch.zeros(
+                    states.shape[0], STRUCTURED_PLACEMENT_CELL_SLOTS,
+                    STRUCTURED_PLACEMENT_CELL_FEATURES,
+                    device=states.device, dtype=states.dtype)
+            else:
+                cell_features = cell_features.to(
+                    device=states.device, dtype=states.dtype).reshape(
+                    states.shape[0], STRUCTURED_PLACEMENT_CELL_SLOTS,
+                    STRUCTURED_PLACEMENT_CELL_FEATURES)
+        uses_table = (_KIND_USES_TOPK
+                      if policy.placement in ('topk4', 'grid4') else _KIND_USES)
+    else:
+        features, _ = policy.trunk(states)
+        tokens = None
+        uses_table = _KIND_USES
+    kind_idx = heads_idx[:, 0]
+    uses = uses_table.to(states.device)[kind_idx]
+    out = []
+    for j, h in enumerate(STRUCTURED_HEAD_NAMES):
+        used = uses[:, j]
+        lo, hi = HEAD_OFFSETS[h]
+        m = masks[:, lo:hi]
+        m = torch.where(used.unsqueeze(-1), m, torch.ones_like(m))
+        parent = STRUCTURED_HEAD_PARENTS.get(h)
+        parent_idx = (heads_idx[:, STRUCTURED_HEAD_NAMES.index(parent)]
+                      if parent else None)
+        if is_entity or is_entity_set:
+            placement = getattr(policy, 'placement', None)
+            if placement == 'topk4' and h == 'branch':
+                is_build = kind_idx == ACTION_KINDS.index('build')
+                z_idx = heads_idx[:, STRUCTURED_HEAD_NAMES.index('buildZone')]
+                u_idx = heads_idx[:, STRUCTURED_HEAD_NAMES.index('upgradeTarget')]
+                parent_idx = torch.where(is_build, z_idx, u_idx)
+            if placement == 'grid4' and h == 'branch':
+                is_build = kind_idx == ACTION_KINDS.index('build')
+                normal = policy.head_logits(h, features, parent_idx, tokens)
+                t_idx = heads_idx[:, STRUCTURED_HEAD_NAMES.index('buildTower')]
+                z_idx = heads_idx[:, STRUCTURED_HEAD_NAMES.index('buildZone')]
+                cell = policy.cell_logits(features, tokens, t_idx, z_idx,
+                                          cell_features)
+                logits = torch.where(is_build.unsqueeze(-1), cell, normal)
+            else:
+                logits = policy.head_logits(h, features, parent_idx, tokens)
+        else:
+            logits = policy.head_logits(h, features, parent_idx)
+        logits = logits.masked_fill(m == 0, -1e9)
+        out.append(torch.log_softmax(logits, dim=-1))
+    return out, uses
+
+
+def _structured_kl_to_base(policy, base_policy, states, heads_idx, masks,
+                           cell_features=None):
+    """Exact per-head KL(pi || base), averaged over used heads.
+
+    The previous implementation used a detached single-sample logprob
+    from the base policy, which made the base cancel out of the gradient
+    and simply pushed down the sampled actions' logprob. Summing the full
+    masked categorical KL over the heads the sampled action actually uses
+    gives the exact per-state KL of the used heads with the correct
+    gradient (the expected-KL direction). It still conditions on the
+    behavior action's used-head set, so it is not a full joint-sequence
+    KL over every possible action.
+    """
+    new_lps, uses = _structured_log_probs(
+        policy, states, heads_idx, masks, cell_features)
+    with torch.no_grad():
+        base_lps, _ = _structured_log_probs(
+            base_policy, states, heads_idx, masks, cell_features)
+    kl = torch.zeros(states.shape[0], device=states.device)
+    for lsm, base_lsm, used in zip(new_lps, base_lps, uses.T):
+        p = lsm.exp()
+        term = (p * (lsm - base_lsm)).sum(-1)
+        kl = kl + term * used.to(term.dtype)
+    return kl.mean()
+
+
 def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
-               entropy_coef, value_coef, target_kl=None, clip_value=True,
-               critic_only=False, anchor=None, anchor_coef=0.0,
+               entropy_coef, value_coef, target_kl=None, clip_value=False,
+               value_clip=None, critic_only=False, anchor=None, anchor_coef=0.0,
                base_policy=None, base_kl_coef=0.0):
     """Run ppo_epochs of minibatch PPO updates on one iteration's data.
 
     Includes:
-      - Clipped value loss (prevents sudden return spikes from destabilizing
-        critic weights)
+      - Optional value clipping. ``clip_value`` enables it and
+        ``value_clip`` (default: ``clip``) is the absolute trust region in
+        raw return units. Returns span roughly [-1, 10+], so the old
+        reuse of the 0.2 policy ratio clip is disabled by default.
       - Target-KL early stopping per epoch (prevents catastrophic policy
         drift when advantages spike)
     """
+    if value_clip is None:
+        value_clip = clip
     states = torch.tensor(batch['states'], device=device)
     actions = torch.tensor(batch['actions'], device=device)
     old_logprobs = torch.tensor(batch['old_logprobs'], device=device)
@@ -393,10 +609,9 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
                     states[idx], heads[idx], masks[idx], **eval_kwargs)
                 entropy = ent.mean()
                 if base_policy is not None and base_kl_coef > 0:
-                    with torch.no_grad():
-                        base_lp, _, _ = base_policy.evaluate(
-                            states[idx], heads[idx], masks[idx], **eval_kwargs)
-                    base_kl_term = (new_logprobs - base_lp).mean()
+                    base_kl_term = _structured_kl_to_base(
+                        policy, base_policy, states[idx], heads[idx],
+                        masks[idx], eval_kwargs.get('cell_features'))
             else:
                 logits, value = policy(states[idx], masks[idx])
                 v_pred = value.squeeze(-1)
@@ -411,14 +626,22 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
             surr2 = torch.clamp(ratio, 1 - clip, 1 + clip) * advantages[idx]
             policy_loss = -torch.min(surr1, surr2).mean()
 
-            if clip_value:
+            if isinstance(policy, EntitySetActorCritic):
+                # Symlog two-hot distributional critic: train the 41-bin
+                # logits with cross-entropy against the two-hot return
+                # target. evaluate() exposes their expected raw value.
+                value_loss = policy.value_loss(states[idx], returns[idx])
+            elif clip_value:
                 v_clipped = old_values[idx] + torch.clamp(
-                    v_pred - old_values[idx], -clip, clip)
+                    v_pred - old_values[idx], -value_clip, value_clip)
                 v_loss1 = (v_pred - returns[idx]) ** 2
                 v_loss2 = (v_clipped - returns[idx]) ** 2
                 value_loss = 0.5 * torch.max(v_loss1, v_loss2).mean()
             else:
-                value_loss = nn.functional.mse_loss(v_pred, returns[idx])
+                # Preserve the historical 0.5 factor (the clipped branch
+                # also used 0.5*MSE), so disabling clipping doesn't
+                # silently double the effective value_coef.
+                value_loss = 0.5 * nn.functional.mse_loss(v_pred, returns[idx])
 
             if anchor is not None and anchor_coef > 0 and not critic_only:
                 # Teacher anchor (DAPG-style): keep the joint log-prob of the
@@ -431,9 +654,14 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
                     # distribution, so the anchor keeps the policy's useful
                     # randomness instead of pulling it toward the argmax.
                     from distill_structured import soft_loss
-                    feats, _ = policy.trunk(a_s[aidx])
+                    if isinstance(policy, EntitySetActorCritic):
+                        feats, _, tok = policy._encode(a_s[aidx])
+                    else:
+                        feats, _ = policy.trunk(a_s[aidx])
+                        tok = None
                     anchor_nll = soft_loss(policy, feats, a_m[aidx],
-                                           {k: t[aidx] for k, t in a_q.items()}).mean()
+                                           {k: t[aidx] for k, t in a_q.items()},
+                                           tokens=tok).mean()
                 else:
                     a_logp, _, _ = policy.evaluate(a_s[aidx], a_h[aidx], a_m[aidx])
                     anchor_nll = -a_logp.mean()
@@ -452,7 +680,7 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
 
             opt.zero_grad()
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(policy.parameters(), 0.5)
+            _clip_update_grads(policy, 0.5)
             opt.step()
 
             with torch.no_grad():
@@ -540,8 +768,10 @@ def main():
                         'so a --resume continues the original run exactly. '
                         'Default: --iters more iterations, schedules restart.')
     p.add_argument('--arch', default='decoupled_res',
-                   choices=['shared', 'decoupled_res'],
-                   help='network architecture (default: decoupled_res)')
+                   choices=['shared', 'decoupled_res', 'entity_set_v2'],
+                   help='network architecture (default: decoupled_res; '
+                        'entity_set_v2 uses the semantic token transformer '
+                        'with --structured)')
     p.add_argument('--structured', action='store_true',
                    help='train a schema-2 factorized policy (StructuredActorCritic, '
                         '441-dim state, kind + argument heads). Ignores --arch and '
@@ -561,9 +791,10 @@ def main():
                    help='with --entity-pointer --residual-base: freeze the flat actor '
                         'trunk and base heads; train tokens/residuals/critic only')
     p.add_argument('--structured-state-version', type=int, default=1,
-                   choices=[1, 2, 3, 4, 5, 6],
+                   choices=[1, 2, 3, 4, 5, 6, 7, 8, 9],
                    help='structured state layout for a fresh --structured policy '
-                        '(1=441, 2=569, 3=578, 4=591, 5=595, 6=787); ignored with --init-policy')
+                        '(1=441, 2=569, 3=578, 4=591, 5=595, 6=787, 7=868, '
+                        '8=928, 9=1907 entity tokens); ignored with --init-policy')
     p.add_argument('--init-policy', default=None,
                    help='schema-2 policy JSON to start from (e.g. the output of '
                         'distill_structured.py); requires --structured')
@@ -599,6 +830,12 @@ def main():
     p.add_argument('--lr-final', type=float, default=None,
                    help='if set, linearly anneal learning rate to this value')
     p.add_argument('--clip', type=float, default=0.2)
+    p.add_argument('--clip-value', action='store_true',
+                    help='clip critic values by --value-clip (absolute raw-return '
+                         'units). Off by default: raw returns span [-1, 10+], '
+                         'so the old policy-ratio clip of 0.2 froze learning.')
+    p.add_argument('--value-clip', type=float, default=1.0,
+                    help='absolute trust region for --clip-value (raw return units)')
     p.add_argument('--target-kl', type=float, default=0.02,
                    help='target KL for early-stopping PPO epochs (0 to disable)')
     p.add_argument('--gamma', type=float, default=0.99)
@@ -670,6 +907,23 @@ def main():
                         'every --eval-protocol eval; wins count toward selection')
     p.add_argument('--eval-random-seed-start', type=int, default=200007,
                    help='first seed of the procedural-map selection set (step 100)')
+    p.add_argument('--eval-seed-start', type=int, default=None,
+                   help='first seed for --eval-protocol mid-run evals '
+                        '(default: legacy baseline EVAL_SEEDS 100..2500). '
+                        'Use a fresh held-out start, e.g. 310007.')
+    p.add_argument('--eval-n-seeds', type=int, default=25,
+                   help='number of seeds for --eval-protocol mid-run evals')
+    p.add_argument('--eval-require-fresh', action='store_true',
+                   help='reject mid-run eval seeds that overlap EVAL_SEEDS '
+                        'or the retired 50007 set')
+    p.add_argument('--checkpoint-evals', action='store_true',
+                   help='save a .pt snapshot at every eval iteration so '
+                        'best-checkpoint selection is auditable instead of '
+                        'only keeping the argmax of noisy evals')
+    p.add_argument('--eval-repeats-ci', type=int, default=1,
+                   help='number of independent sampled repeats for mid-run '
+                        'eval; 1 keeps legacy behavior. The report records '
+                        'mean and 95%% bootstrap CI from episodes_detail.')
     p.add_argument('--eval-waves', type=int, default=20,
                    help='waves per match in --eval-protocol evals (20 = scored length)')
     p.add_argument('--map', default='plains',
@@ -709,6 +963,10 @@ def main():
         p.error('--entity-pointer requires --structured')
     if args.base_kl_coef and not args.structured:
         p.error('--base-kl-coef requires --structured')
+    if args.arch == 'entity_set_v2' and not args.structured:
+        p.error('--arch entity_set_v2 requires --structured')
+    if args.entity_pointer and args.arch == 'entity_set_v2':
+        p.error('--entity-pointer and --arch entity_set_v2 are mutually exclusive')
 
     if args.device == 'auto':
         device = torch.device('cpu')
@@ -726,9 +984,35 @@ def main():
     if args.structured:
         if args.pretrain or args.init_from_scorer:
             p.error('--structured does not support --pretrain/--init-from-scorer yet')
-        if args.entity_pointer:
+        if args.arch == 'entity_set_v2':
+            if args.residual_base or args.placement or args.freeze_base:
+                p.error('--residual-base/--placement/--freeze-base are only for '
+                        '--entity-pointer')
+            if args.structured_state_version not in (1, 9):
+                p.error('--arch entity_set_v2 uses structured state v9')
+            args.structured_state_version = 9
+            args.state_version = 8
+            n_actions = STRUCTURED_HEAD_DIM
+            if args.init_policy:
+                policy = load_any_policy(args.init_policy).to(device)
+                if not isinstance(policy, EntitySetActorCritic):
+                    p.error('--init-policy must be an entity_set_v2 policy with '
+                            '--arch entity_set_v2')
+                logger.info('Initialised entity-set policy from %s (hidden=%s)',
+                            args.init_policy, policy.hidden)
+            else:
+                if args.hidden_dim != 128:
+                    p.error('--arch entity_set_v2 requires d=128 (--hidden-dim 128)')
+                policy = EntitySetActorCritic(
+                    state_dim=STRUCTURED_STATE_DIM_V9,
+                    hidden=args.hidden_dim).to(device)
+                logger.info('Fresh entity-set policy: state_dim=%d hidden=%d',
+                            STRUCTURED_STATE_DIM_V9, args.hidden_dim)
+        elif args.entity_pointer:
             if args.anchor_data:
                 p.error('--anchor-data is not supported with --entity-pointer')
+            if args.structured_state_version == 9:
+                p.error('state v9 requires --arch entity_set_v2')
             if args.freeze_base and not args.residual_base:
                 p.error('--freeze-base requires --residual-base')
             args.state_version = 8
@@ -777,13 +1061,16 @@ def main():
         else:
             if args.structured_state_version == 6:
                 p.error('state v6 requires --entity-pointer')
+            if args.structured_state_version == 9:
+                p.error('state v9 requires --arch entity_set_v2')
             args.state_version = 8
             n_actions = STRUCTURED_HEAD_DIM
             if args.init_policy:
                 policy = load_any_policy(args.init_policy).to(device)
                 if (not isinstance(policy, StructuredActorCritic)
                         or isinstance(policy, (EntityPointerActorCritic,
-                                               ResidualEntityPointerActorCritic))):
+                                               ResidualEntityPointerActorCritic,
+                                               EntitySetActorCritic))):
                     p.error('--init-policy must be a structured (non-entity) policy')
                 logger.info('Initialised schema-2 policy from %s (hidden=%s)',
                             args.init_policy, policy.hidden)
@@ -791,7 +1078,9 @@ def main():
                 sdim = {1: STRUCTURED_STATE_DIM, 2: STRUCTURED_STATE_DIM_V2,
                         3: STRUCTURED_STATE_DIM_V3,
                         4: STRUCTURED_STATE_DIM_V4,
-                        5: STRUCTURED_STATE_DIM_V5}[args.structured_state_version]
+                        5: STRUCTURED_STATE_DIM_V5, 6: STRUCTURED_STATE_DIM_V6,
+                        7: STRUCTURED_STATE_DIM_V7,
+                        8: STRUCTURED_STATE_DIM_V8}[args.structured_state_version]
                 policy = StructuredActorCritic(
                     state_dim=sdim, hidden=args.hidden_dim).to(device)
                 logger.info('Fresh schema-2 policy: state_dim=%d hidden=%d',
@@ -879,10 +1168,26 @@ def main():
             'mean_reward', 'per_map', 'per_map_waves', 'std_wins',
             'guard_wins', 'guard_avg_wave', 'guard_episodes') if k in full}
 
+    eval_seeds = None
+    if args.eval_seed_start is not None:
+        if args.eval_require_fresh:
+            eval_protocol.require_fresh_seed_start(args.eval_seed_start)
+        if args.eval_seed_start == 50007 and not args.eval_require_fresh:
+            logger.warning('mid-run eval uses retired seed-start 50007; '
+                           'pass --eval-require-fresh to reject it')
+        eval_seeds = list(range(
+            args.eval_seed_start,
+            args.eval_seed_start + 100 * args.eval_n_seeds, 100))
+        logger.info('mid-run eval seeds: %d..%d (%d seeds)',
+                    eval_seeds[0], eval_seeds[-1], len(eval_seeds))
+    elif args.eval_require_fresh:
+        p.error('--eval-require-fresh requires --eval-seed-start')
+
     def protocol_eval():
         full = eval_protocol.evaluate(
             policy_out, args.faction, args.eval_episodes, args.difficulty,
-            args.workers or 14, stochastic=args.eval_stochastic,
+            args.workers or 14, seeds=eval_seeds or eval_protocol.EVAL_SEEDS,
+            stochastic=args.eval_stochastic,
             temperature=args.eval_temperature,
             repeats=args.eval_repeats if args.eval_stochastic else 1,
             waves=args.eval_waves, match_mode=args.match_mode)
@@ -896,7 +1201,7 @@ def main():
             guard = eval_protocol.evaluate(
                 policy_out, args.faction, args.eval_episodes, args.difficulty,
                 args.workers or 14, stochastic=False,
-                seeds=eval_protocol.EVAL_SEEDS,
+                seeds=eval_seeds or eval_protocol.EVAL_SEEDS,
                 waves=args.eval_guard_waves, match_mode='standard')
             full['guard_wins'] = guard['wins']
             full['guard_avg_wave'] = guard['avg_wave']
@@ -941,10 +1246,20 @@ def main():
         for h in history:
             ev = h.get('eval')
             if ev:
-                if guard_std is None and 'std_wins' in ev:
-                    guard_std = ev['std_wins']
-                if guard_std is None and 'guard_wins' in ev:
-                    guard_std = ev['guard_wins']
+                # ``std_wins`` in endless evals is the endless cap-hit
+                # count, NOT standard-30 performance. Prefer the explicit
+                # standard-mode guard fields; only fall back to std_wins
+                # when no standard guard exists (e.g. pure standard runs).
+                if args.match_mode == 'endless':
+                    if guard_std is None and 'guard_wins' in ev:
+                        guard_std = ev['guard_wins']
+                    if guard_std is None and 'std_wins' in ev:
+                        guard_std = ev['std_wins']
+                else:
+                    if guard_std is None and 'std_wins' in ev:
+                        guard_std = ev['std_wins']
+                    if guard_std is None and 'guard_wins' in ev:
+                        guard_std = ev['guard_wins']
                 if guard_avg0 is None and 'guard_avg_wave' in ev:
                     guard_avg0 = ev['guard_avg_wave']
                 best_eval_key = max(best_eval_key, eval_key(ev))
@@ -1023,12 +1338,15 @@ def main():
         if args.potential_coef:
             add_potential_shaping(episodes, gamma=args.gamma,
                                   coef=args.potential_coef,
-                                  potential_fn=potential_fn)
+                                  potential_fn=potential_fn,
+                                  wave_gamma=args.wave_gamma,
+                                  wave_lam=args.wave_lambda)
         compute_gae(episodes, gamma=args.gamma, lam=args.gae_lambda,
                     wave_gamma=args.wave_gamma, wave_lam=args.wave_lambda)
-        batch = flatten(episodes, n_actions)
-        adv = batch['advantages']
-        batch['advantages'] = (adv - adv.mean()) / (adv.std() + 1e-8)
+        groups = group_key_from_summary(
+            episodes, summary, train_factions, train_modes)
+        batch = flatten(episodes, n_actions, groups=groups)
+        normalize_advantages_by_group(batch)
 
         total = max(end_iter - sched_start, 1)
         progress = (it - sched_start - 1) / max(total - 1, 1)
@@ -1052,7 +1370,9 @@ def main():
         upd = ppo_update(policy, opt, batch, device, args.clip,
                          args.ppo_epochs, args.minibatch,
                          ent_coef, args.value_coef,
-                         target_kl=target_kl, clip_value=True,
+                         target_kl=target_kl,
+                         clip_value=args.clip_value,
+                         value_clip=args.value_clip,
                          critic_only=(it - sched_start) <= args.critic_warmup,
                          anchor=anchor, anchor_coef=anchor_coef,
                          base_policy=base_policy, base_kl_coef=base_kl_coef)
@@ -1149,6 +1469,12 @@ def main():
                     '*** NEW BEST ***' if is_best else '')
             except Exception as e:
                 logger.warning('  [EVAL iter %d] failed: %s', it, e)
+
+        if args.checkpoint_evals and 'eval' in rec:
+            snap = save_checkpoint(policy, opt, it, history + [rec],
+                                   Path(args.ckpt_dir) / 'eval-snapshots',
+                                   args.faction)
+            logger.info('eval snapshot saved: %s', snap)
 
         history.append(rec)
         bt = ''

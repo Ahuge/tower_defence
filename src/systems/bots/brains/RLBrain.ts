@@ -94,7 +94,7 @@ import {
   StructuredRLAction, RLActionMasks, RLFrontierManageAction,
   upgradeChoices, frontierManageActions,
   RL_HEAD_NAMES, RL_HEAD_SIZES, RL_HEAD_PARENTS, RL_KIND_HEADS, RLHeadName,
-  decodeStructuredAction, RLActionKind,
+  encodeStructuredAction, decodeStructuredAction, RLActionKind,
 } from '../learning/RLActionContract';
 
 /** Arcane tower ids in action order (actions 0-6). Costs from
@@ -375,6 +375,73 @@ export const RL_STRUCTURED_V8_DIM =
   RL_STRUCTURED_V8_GLOBAL_DIM + RL_ZONE_DIM * RL_STRUCTURED_V8_ZONE_ROLES; // 60
 export const RL_STRUCTURED_STATE_DIM_V8 =
   RL_STRUCTURED_STATE_DIM_V7 + RL_STRUCTURED_V8_DIM; // 928
+
+/** Structured state v9 — explicit semantic entity token pack used by
+ *  EntitySetActorCritic (arch 'entity_set_v2'). Unlike the flat prefixes
+ *  above it has no roster-index / slot-index features: every placed tower
+ *  carries its own `towerDefinitionFeaturesV2(t.towerId)`, so branch-
+ *  transformed towers (mech_piercer, nature_razor_bramble) and arbitrary
+ *  Random/Chaos rosters are represented accurately.
+ *
+ *  Layout (1907 dims), mirrored in ml/desktop/rl/env.py:
+ *    global   (75): 34 core + 8 map-topology summary + 3 upcoming waves x9
+ *                   + 6 Versus features
+ *    8 build  x 32: present, affordable, cost/1000, onboard count/16,
+ *                   towerDefinitionFeaturesV2 x28
+ *    32 tower x 40: present, level/5, upgrade-affordable, cheapest cost/1000,
+ *                   sell value/1000, zone/11, col, row, cells/40,
+ *                   log1p(dmgPerCreep)/10, log1p(upgGain)/10, upgValue/10,
+ *                   towerDefinitionFeaturesV2 x28
+ *    12 zone  x 18: v4 tower-cover, v5 maze, v6 exposure, v7 exit-prox &
+ *                   traffic, v8 aura-cover & short-cover, v7 cand/onpath/
+ *                   levels/dps, v8 role mix x4, centroid (cx, cy)
+ *    8 frontier x10: present, mechanic one-hot x5, actionable, income/100,
+ *                   growth stacks/20, dormant waves/10
+ */
+export const RL_STRUCTURED_V9_GLOBAL_CORE_DIM = 34;
+export const RL_STRUCTURED_V9_TOPOLOGY_DIM = 8;
+export const RL_STRUCTURED_V9_WAVES = 3;
+export const RL_STRUCTURED_V9_WAVE_DETAIL_DIM = 9;
+export const RL_STRUCTURED_V9_VERSUS_DIM = 6;
+export const RL_STRUCTURED_V9_GLOBAL_DIM =
+  RL_STRUCTURED_V9_GLOBAL_CORE_DIM + RL_STRUCTURED_V9_TOPOLOGY_DIM +
+  RL_STRUCTURED_V9_WAVES * RL_STRUCTURED_V9_WAVE_DETAIL_DIM +
+  RL_STRUCTURED_V9_VERSUS_DIM; // 75
+export const RL_STRUCTURED_TOWER_DEF_V2_DIM = 28;
+export const RL_STRUCTURED_V9_BUILD_SLOTS = RL_STRUCTURED_BUILD_SLOTS; // 8
+export const RL_STRUCTURED_V9_BUILD_TOKEN_DIM = 4 + RL_STRUCTURED_TOWER_DEF_V2_DIM; // 32
+export const RL_STRUCTURED_V9_TOWER_SLOTS = RL_MAX_TOWER_TARGETS; // 32
+export const RL_STRUCTURED_V9_TOWER_TOKEN_DIM =
+  12 + RL_STRUCTURED_TOWER_DEF_V2_DIM; // 40
+export const RL_STRUCTURED_V9_ZONE_SLOTS = RL_ZONE_DIM; // 12
+export const RL_STRUCTURED_V9_ZONE_TOKEN_DIM = 18;
+export const RL_STRUCTURED_V9_FRONTIER_SLOTS = RL_MAX_OWNED_FRONTIER; // 8
+export const RL_STRUCTURED_V9_FRONTIER_TOKEN_DIM = 10;
+export const RL_STRUCTURED_V9_GLOBAL_START = 0;
+export const RL_STRUCTURED_V9_BUILD_START =
+  RL_STRUCTURED_V9_GLOBAL_START + RL_STRUCTURED_V9_GLOBAL_DIM; // 75
+export const RL_STRUCTURED_V9_TOWER_START =
+  RL_STRUCTURED_V9_BUILD_START +
+  RL_STRUCTURED_V9_BUILD_SLOTS * RL_STRUCTURED_V9_BUILD_TOKEN_DIM; // 331
+export const RL_STRUCTURED_V9_ZONE_START =
+  RL_STRUCTURED_V9_TOWER_START +
+  RL_STRUCTURED_V9_TOWER_SLOTS * RL_STRUCTURED_V9_TOWER_TOKEN_DIM; // 1611
+export const RL_STRUCTURED_V9_FRONTIER_START =
+  RL_STRUCTURED_V9_ZONE_START +
+  RL_STRUCTURED_V9_ZONE_SLOTS * RL_STRUCTURED_V9_ZONE_TOKEN_DIM; // 1827
+export const RL_STRUCTURED_STATE_DIM_V9 =
+  RL_STRUCTURED_V9_FRONTIER_START +
+  RL_STRUCTURED_V9_FRONTIER_SLOTS * RL_STRUCTURED_V9_FRONTIER_TOKEN_DIM; // 1907
+
+/** Runtime feature-ablation toggles for evaluating whether v7/v8 blocks
+ *  actually drive a trained policy. Both default off; set via
+ *  RL_ZERO_FEATURES=v7,v8 in the environment or the options below. */
+export const RL_FEATURE_ZERO_V6 =
+  typeof process !== 'undefined' && /(^|,)v6(,|$)/.test(process.env?.RL_ZERO_FEATURES ?? '');
+export const RL_FEATURE_ZERO_V7 =
+  typeof process !== 'undefined' && /(^|,)v7(,|$)/.test(process.env?.RL_ZERO_FEATURES ?? '');
+export const RL_FEATURE_ZERO_V8 =
+  typeof process !== 'undefined' && /(^|,)v8(,|$)/.test(process.env?.RL_ZERO_FEATURES ?? '');
 /** Candidate-cell feature bank used by the grid4 placement head. */
 export const RL_STRUCTURED_CELL_TOKEN_DIM = PLACEMENT_CELL_FEATURES; // 9
 export const RL_STRUCTURED_BUILD_TOKEN_DIM =
@@ -388,8 +455,9 @@ export const RL_STRUCTURED_ZONE_TOKEN_DIM = 8;
 export const ENTITY_POINTER_HEADS: ReadonlySet<RLHeadName> = new Set<RLHeadName>([
   'buildTower', 'upgradeTarget', 'sellTarget', 'manageTarget',
 ]);
-export type RLStructuredStateVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type RLStructuredStateVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export function structuredStateDim(version: RLStructuredStateVersion): number {
+  if (version === 9) return RL_STRUCTURED_STATE_DIM_V9;
   if (version === 8) return RL_STRUCTURED_STATE_DIM_V8;
   if (version === 7) return RL_STRUCTURED_STATE_DIM_V7;
   if (version === 6) return RL_STRUCTURED_STATE_DIM_V6;
@@ -425,6 +493,129 @@ export function towerDefinitionFeatures(towerId?: string): number[] {
     hasTraitId('mobile_unit'),
     hasTraitId('slow_on_hit'),
     role === 'aura' ? 1 : 0,
+  ];
+}
+
+/** 28-dim semantic tower-definition vector for state v9 / entity_set_v2.
+ *  Fixes the duplicate-aura slot of the v6 16-dim vector and adds splash,
+ *  chain, slow strength, armor/shield shred, DoT, econ/gold-on-hit,
+ *  anti-air, mobile, firewall-link, aura strength, expiry/decay, best
+ *  upgrade DPS gain, branch availability and damage type. Every entry is
+ *  normalized to [0, 1] (role one-hot is 0/1). Mirrored dimensionally in
+ *  ml/desktop/rl/env.py (STRUCTURED_TOWER_DEF_V2_DIM = 28). */
+export function towerDefinitionFeaturesV2(towerId?: string): number[] {
+  const zeros = new Array<number>(RL_STRUCTURED_TOWER_DEF_V2_DIM).fill(0);
+  if (!towerId) return zeros;
+  const def = TOWER_TYPES[towerId];
+  if (!def) return zeros;
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  const fireSeconds = Math.max(0.05, (def.fireRate || 1000) / 1000);
+  const dps = def.damage > 0 ? def.damage / fireSeconds : 0;
+  const role = getTowerRole(def);
+  const traits: any[] = def.traits ?? [];
+  const trait = (id: string) => traits.find(tr => tr.id === id);
+  const hasTraitId = (id: string) => trait(id) ? 1 : 0;
+
+  // AoE / delivery depth.
+  const splashRadius = Number(trait('splash_damage')?.radius ?? 0) ||
+    Number(trait('mobile_unit')?.attackSplash ?? 0);
+  const chainCount = Number(trait('chain_damage')?.chainCount ?? 0);
+
+  // Slow strength (1 - speed factor), from hit slow / slow aura.
+  let slow = 0;
+  for (const id of ['slow_on_hit', 'slow_aura']) {
+    const tr = trait(id);
+    if (tr && typeof tr.factor === 'number') slow = Math.max(slow, 1 - tr.factor);
+  }
+
+  // Armor shred + shield strip.
+  const shred = Number(trait('armor_shred_on_hit')?.shredAmount ?? 0);
+  const stripShield = hasTraitId('strip_shield') || hasTraitId('bonus_vs_shield') ? 1 : 0;
+
+  // Damage-over-time strength (burn DPS + percent-HP poison scaled x1000).
+  let dot = 0;
+  for (const tr of traits) {
+    if (tr.id === 'burn_dot' || tr.id === 'virus_spread') dot += Number(tr.dps ?? 0);
+    else if (tr.id === 'poison_dot') dot += Number(tr.percentPerSec ?? 0) * 1000;
+  }
+
+  // Economy / gold-on-hit.
+  let econ = 0;
+  for (const tr of traits) {
+    if (tr.id === 'gold_on_hit') econ += Number(tr.amount ?? 1) / 10;
+    else if (tr.id === 'gold_per_kill_range') econ += Number(tr.goldPerKill ?? 1) / 10;
+    else if (tr.id === 'jackpot') econ += Number(tr.killChance ?? 0.04) * 4;
+    else if (tr.id === 'life_on_kill') econ += Number(tr.chance ?? 0.02) * 4;
+  }
+
+  const antiAir = hasTraitId('anti_air') || hasTraitId('bonus_vs_flying') ||
+    hasTraitId('bonus_vs_air') ? 1 : 0;
+
+  // Aura / support strength: largest relevant percent/chance value.
+  const AURA_IDS = new Set([
+    'damage_aura', 'rate_aura', 'range_aura', 'crit_aura',
+    'adjacency_buff', 'faction_speed_aura', 'commander_aura',
+    'acolyte_blessing_aura', 'mute_mage_aura', 'slow_aura',
+    'tower_aura_damage', 'spell_amp', 'conduit_link',
+  ]);
+  let aura = 0;
+  for (const tr of traits) {
+    if (!AURA_IDS.has(tr.id)) continue;
+    let v = tr.percent ?? tr.damagePercent ?? tr.ratePercent ?? tr.chance ??
+      tr.ampPercent ?? tr.ampAmount ?? tr.blessingChance;
+    if (v === undefined && typeof tr.factor === 'number') v = 1 - tr.factor;
+    if (v === undefined) v = 0.2;
+    aura = Math.max(aura, Number(v));
+  }
+
+  const expiry = hasTraitId('expires_after_waves') || hasTraitId('decay_per_wave')
+    ? 1 : 0;
+
+  // Best upgrade DPS gain ratio (regular upgrade or branch transform),
+  // expressed as fraction of 2x current DPS so it stays in [0, 1].
+  let bestUpDps = dps;
+  for (const up of def.upgrades ?? []) {
+    const uf = Math.max(0.05, (up.fireRate || 1000) / 1000);
+    if (up.damage > 0) bestUpDps = Math.max(bestUpDps, up.damage / uf);
+    for (const br of up.branches ?? []) {
+      const target = TOWER_TYPES[br.transformsTo];
+      if (!target || target.damage <= 0) continue;
+      const tf = Math.max(0.05, (target.fireRate || 1000) / 1000);
+      bestUpDps = Math.max(bestUpDps, target.damage / tf);
+    }
+  }
+  const upgGainRatio = dps > 0 ? clamp01((bestUpDps - dps) / (dps * 2)) : 0;
+  const hasBranch = (def.upgrades ?? []).some(up => (up.branches?.length ?? 0) > 0)
+    ? 1 : 0;
+
+  const dmgType = hasTraitId('true_damage')
+    ? 1
+    : def.damageType === 'magic' ? 0.5 : 0;
+
+  return [
+    clamp01(def.cost / 1000),      // 0 cost
+    clamp01(def.damage / 200),     // 1 damage
+    clamp01(def.range / 20),       // 2 range
+    clamp01((def.fireRate || 0) / 3000), // 3 fire rate (ms interval)
+    clamp01(dps / 200),            // 4 DPS
+    clamp01(dps / Math.max(1, def.cost)), // 5 DPS per gold
+    def.ultimate ? 1 : 0,          // 6 ultimate
+    ...RL_TOWER_ROLES.map(r => r === role ? 1 : 0), // 7..12 role one-hot
+    clamp01(splashRadius / 120),   // 13 splash radius
+    clamp01(chainCount / 5),       // 14 chain count
+    clamp01(slow),                 // 15 slow strength
+    clamp01(shred / 5),            // 16 armor shred
+    stripShield,                   // 17 shield strip/bonus
+    clamp01(dot / 50),             // 18 DoT strength
+    clamp01(econ),                 // 19 gold-on-hit / econ
+    antiAir,                       // 20 anti-air
+    hasTraitId('mobile_unit'),     // 21 mobile unit
+    hasTraitId('firewall_link'),   // 22 firewall link
+    clamp01(aura * 2),             // 23 aura strength
+    expiry,                        // 24 expiry/decay
+    upgGainRatio,                  // 25 best-upgrade DPS gain ratio
+    hasBranch,                     // 26 has branch
+    dmgType,                       // 27 damage type
   ];
 }
 /** Legacy 9-action space: actions 0-6 build, 7 save, 8 upgrade. */
@@ -688,13 +879,64 @@ export interface TrajectoryStep {
   mask: number[];
   /** True only on the last step of the episode (set by finalize). */
   done: boolean;
+  /** True when the episode stopped on a time/wave limit rather than a
+   *  true terminal. The trainer bootstraps the value of the next state
+   *  instead of treating it as absorbing. */
+  truncated?: boolean;
+  /** Optional critic estimate for the state immediately after a
+   *  truncated episode (used by GAE instead of 0). */
+  bootstrap_value?: number;
   /** Schema-2: chosen index per head in RL_HEAD_NAMES order, -1 when the
-   *  sampled kind does not use that head. */
+   *  sampled kind does not use that head. When the sampled action could
+   *  not be executed and the env downgraded to skip, this records the
+   *  executed `wait` action instead of the unreachable sampled one. */
   structuredHeads?: number[];
   /** Schema-2: decoded action (debug only; structuredHeads is canonical). */
   structuredAction?: StructuredRLAction;
+  /** True when the sampled structured action was replaced by skip. */
+  downgraded?: boolean;
   /** Schema-2 grid4: 4 x 9 candidate-cell feature bank for a build step. */
   cellFeatures?: number[];
+  /** Optional per-head teacher distributions for soft distillation.
+   *  All probabilities are masked and normalized at T=1. Conditional
+   *  rows exist only for the heads the sampled kind actually uses;
+   *  unused rows are all-zero. Shape matches distill_structured's
+   *  soft_tensors() plus the full set of argument heads. */
+  soft?: SoftHeadDistributions;
+}
+
+/** Per-head masked teacher distributions for one decision. */
+export interface SoftHeadDistributions {
+  /** p(kind), length 7. */
+  kind: number[];
+  /** p(buildTower | build), length 8. */
+  buildTower: number[];
+  /** q(buildZone | build, tower=t), shape [8][12]. */
+  buildZone: number[][];
+  /** p(upgradeTarget | upgrade), length 32. */
+  upgradeTarget: number[];
+  /** q(branch | upgrade, target=t), shape [32][4]. For cell-placement
+   *  builds, `cell` carries the 4-way shortlist distribution instead. */
+  branch: number[][];
+  /** p(sellTarget | sell), length 32. */
+  sellTarget: number[];
+  /** p(send | send), length 8. */
+  send: number[];
+  /** p(frontierBuy | frontierBuy), length 2. */
+  frontierBuy: number[];
+  /** p(manageTarget | frontierManage), length 8. */
+  manageTarget: number[];
+  /** q(manageAction | frontierManage, target=t), shape [8][3]. */
+  manageAction: number[][];
+  /** q(cell | build, tower, zone), shape [4] for topk4/grid4 builds. */
+  cell?: number[];
+  /** Conditional masks matching the distributions above. Empty rows
+   *  mean "parent not legal". Keeping these makes soft distillation
+   *  exact for alternative parents instead of reusing the chosen
+  *  parent's mask. */
+  buildZoneMasks?: number[][];
+  branchMasks?: number[][];
+  manageActionMasks?: number[][];
 }
 
 export interface RLBrainOptions {
@@ -737,6 +979,9 @@ export interface RLBrainOptions {
   policySeed?: number;
   /** Record trajectory steps. Default true. */
   recordTrajectory?: boolean;
+  /** Record per-head masked teacher distributions in each trajectory
+   *  step for soft-target distillation. Off by default. */
+  recordSoftTargets?: boolean;
   /** Reward shaping coefficients. Defaults match the originals.
    *  Override via env vars in run_episode.mts for sweeps. */
   rewardWave?: number;
@@ -780,7 +1025,7 @@ export interface RLBrainOptions {
    *  8 (122 dims, adds aura synergy & short-range coverage).
    *  A loaded policy's own state_dim wins over this — an
    *  old policy must keep seeing its old inputs. */
-  stateVersion?: 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  stateVersion?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 }
 
 /** Policy weights JSON, produced by the Python trainer.
@@ -807,7 +1052,12 @@ export interface PolicyWeights {
   /** Schema 2 metadata. Legacy files continue to derive these from dims. */
   build_slots?: number;
   base_state_version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-  arch?: 'shared' | 'decoupled_res' | 'decoupled_res_factorized' | 'entity_pointer' | 'entity_pointer_residual';
+  arch?: 'shared' | 'decoupled_res' | 'decoupled_res_factorized' | 'entity_pointer' | 'entity_pointer_residual' | 'entity_set_v2';
+  /** entity_set_v2 metadata (critic width / symlog two-hot value bins). */
+  critic_hidden?: number[];
+  value_bins?: number;
+  value_symlog_min?: number;
+  value_symlog_max?: number;
   state_dim: number;
   hidden: number[];
   action_dim: number;
@@ -953,9 +1203,10 @@ export class RLBrain implements BotBrain {
    *  (46 dims), 5 adds per-zone mazing potential (58 dims), 6 adds
    *  per-zone post-placement Total Army Exposure gain (70 dims), 7 adds
    *  map topology (94 dims), 8 adds aura synergy & short-range coverage
-   *  (122 dims). Derived from the policy's state_dim so an old policy
-   *  keeps its old inputs. */
-  private stateVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 = 2;
+   *  (122 dims), 9 is the entity_set_v2 token-pack state (1907 dims).
+   *  Derived from the policy's state_dim so an old policy keeps its old
+   *  inputs. */
+  private stateVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 = 2;
   /** Build slots for this faction (7 for <=7-tower factions, 8 for 8-tower). */
   private buildSlots: number = RL_MAX_BUILD_ACTIONS;
   /** Action-space size for this brain (86 for 7-slot, 98 for 8-slot, 9 for v1). */
@@ -965,6 +1216,7 @@ export class RLBrain implements BotBrain {
   private temperature: number;
   private policyRng: () => number;
   private recordTrajectory: boolean;
+  private recordSoftTargets: boolean;
   private scorer: PlacementScorer;
   private warnedNoScorer = false;
   /** Lazily computed once per match from the map's grid & initial creep paths. */
@@ -999,6 +1251,10 @@ export class RLBrain implements BotBrain {
   private windowStartWave = 0;
   private windowStartGold = 0;
   private windowStartLives = 0;
+  /** Sell proceeds credited to the current reward window. Gold from
+   *  selling is a refund of prior investment, not earned income, so it
+   *  must be subtracted from the budget-delta income formula. */
+  private windowSellRefunds = 0;
 
   constructor(options: RLBrainOptions = {}) {
     this.faction = options.faction ?? 'arcane';
@@ -1017,6 +1273,7 @@ export class RLBrain implements BotBrain {
     this.planningCells = options.planningCells === true;
     this.policyRng = options.policySeed === undefined ? rng : mulberry32(options.policySeed);
     this.recordTrajectory = options.recordTrajectory ?? true;
+    this.recordSoftTargets = options.recordSoftTargets ?? false;
     this.rewardWave = options.rewardWave ?? 0.1;
     this.rewardWaveLate = options.rewardWaveLate ?? this.rewardWave;
     this.rewardLateFrom = options.rewardLateFrom ?? 20;
@@ -1184,6 +1441,24 @@ export class RLBrain implements BotBrain {
     this.windowStartWave = 0;
     this.windowStartGold = 0;
     this.windowStartLives = 0;
+    this.windowSellRefunds = 0;
+  }
+
+  /**
+   * Log-probability of the forced `wait` action under the current
+   * policy. Used when a sampled structured action is downgraded so
+   * the trajectory records the behavior-policy probability of the
+   * action the environment actually executed.
+   */
+  private waitLogProb(state: number[], flatMask: readonly number[]): number {
+    const waitHeads = encodeStructuredAction({ kind: 'wait' });
+    if (this.policy) {
+      return structuredLogProb(this.policy, state, flatMask, waitHeads).logprob;
+    }
+    // Uniform random policy: only the kind head is used.
+    const legal = flatMask.slice(0, RL_ACTION_KINDS.length)
+      .reduce((a, b) => a + (b === 1 ? 1 : 0), 0);
+    return legal > 0 ? -Math.log(legal) : 0;
   }
 
   /**
@@ -1193,13 +1468,24 @@ export class RLBrain implements BotBrain {
    * shaped reward), then marks the last step done. The final wave's
    * shaped reward is intentionally left unsettled — the terminal
    * bonus stands in for it.
+   *
+   * When `truncated` is true the episode ended on a time/wave limit
+   * rather than a true terminal (e.g. endless cap reached). We keep
+   * the survival bonus but mark the step truncated so GAE bootstraps
+   * the next value instead of treating the cap as absorbing.
    */
-  finalize(won: boolean): void {
+  finalize(won: boolean, opts?: { truncated?: boolean; bootstrapValue?: number }): void {
     const last = this.trajectory[this.trajectory.length - 1];
     if (!last) return;
     this.creditWindow(won ? 1.0 : -1.0);
     this.window = [];
     last.done = true;
+    if (opts?.truncated) {
+      last.truncated = true;
+      if (opts.bootstrapValue !== undefined) {
+        last.bootstrap_value = opts.bootstrapValue;
+      }
+    }
   }
 
   // ===== State / mask / policy =====
@@ -1267,15 +1553,18 @@ export class RLBrain implements BotBrain {
       this.deterministic,
       this.temperature,
       this.policyRng,
-      cellPlacement
-        ? {
-            cellMaskFor: (towerSlot, zone) => {
-              const list = cellInfoFor(towerSlot, zone);
-              return [0, 1, 2, 3].map(i => (i < list.length ? 1 : 0));
-            },
-            gridCellFeaturesFor: gridCell ? cellFeaturesFor : undefined,
-          }
-        : undefined,
+      {
+        ...(cellPlacement
+          ? {
+              cellMaskFor: (towerSlot: number, zone: number) => {
+                const list = cellInfoFor(towerSlot, zone);
+                return [0, 1, 2, 3].map(i => (i < list.length ? 1 : 0));
+              },
+              gridCellFeaturesFor: gridCell ? cellFeaturesFor : undefined,
+            }
+          : {}),
+        soft: this.recordSoftTargets,
+      },
     );
     const action = decodeStructuredAction(sample.heads);
     const buildCellFeatures = gridCell && action.kind === 'build'
@@ -1329,6 +1618,7 @@ export class RLBrain implements BotBrain {
     const decision: BotDecision = resolved ?? { kind: 'skip' };
 
     let spent = 0;
+    let refunded = 0;
     let mazeDelta = 0;
     let exposureDelta = 0;
     let auraDelta = 0;
@@ -1349,6 +1639,10 @@ export class RLBrain implements BotBrain {
       spent = ctx.sendOptions.find(o => o.id === decision.sendOptionId)?.cost ?? 0;
     } else if (decision.kind === 'frontier') {
       spent = ctx.frontierOptions.find(o => o.id === decision.buildingId)?.cost ?? 0;
+    } else if (decision.kind === 'sell') {
+      refunded = ctx.placedTowers.find(
+        t => t.col === decision.col && t.row === decision.row,
+      )?.sellValue ?? 0;
     }
 
     let shaping =
@@ -1367,22 +1661,33 @@ export class RLBrain implements BotBrain {
     }
 
     if (this.recordTrajectory) {
+      const downgraded = !resolved;
+      const executedHeads = downgraded
+        ? encodeStructuredAction({ kind: 'wait' })
+        : sample.heads;
+      const executedAction = downgraded ? ({ kind: 'wait' } as const) : action;
       const step: TrajectoryStep = {
         step: this.trajectory.length,
         wave: ctx.wave ?? 0,
         state,
         action: 0,
-        logprob: sample.logprob,
+        logprob: downgraded
+          ? this.waitLogProb(state, sample.flatMask)
+          : sample.logprob,
         value: sample.value,
         reward: shaping,
         mask: sample.flatMask,
         done: false,
-        structuredHeads: sample.heads,
-        structuredAction: action,
-        ...(buildCellFeatures ? { cellFeatures: buildCellFeatures } : {}),
+        structuredHeads: executedHeads,
+        structuredAction: executedAction,
+        ...(downgraded ? { downgraded: true } : {}),
+        ...(sample.soft ? { soft: sample.soft } : {}),
+        ...(buildCellFeatures && !downgraded
+          ? { cellFeatures: buildCellFeatures } : {}),
       };
       this.trajectory.push(step);
       this.window.push({ step, spent });
+      this.windowSellRefunds += refunded;
     }
     return decision;
   }
@@ -2015,7 +2320,8 @@ export class RLBrain implements BotBrain {
     const totalSpent = this.window.reduce((sum, p) => sum + p.spent, 0);
     const goldIncome = Math.max(
       0,
-      (ctx.budget ?? 0) - this.windowStartGold + totalSpent,
+      (ctx.budget ?? 0) - this.windowStartGold + totalSpent
+        - this.windowSellRefunds,
     );
     const goldReward = Math.min(
       this.rewardGoldCoef * goldIncome,
@@ -2031,6 +2337,7 @@ export class RLBrain implements BotBrain {
       goldReward;
     this.creditWindow(total);
     this.window = [];
+    this.windowSellRefunds = 0;
   }
 
   /** Distribute `total` across the window's decisions, weighted by
@@ -2075,7 +2382,8 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
       throw new Error(`RLBrain: schema-2 policy ${source} must declare base_state_version 8`);
     }
     const ssv = raw.structured_state_version ?? 1;
-    if (ssv !== 1 && ssv !== 2 && ssv !== 3 && ssv !== 4 && ssv !== 5 && ssv !== 6 && ssv !== 7 && ssv !== 8) {
+    if (ssv !== 1 && ssv !== 2 && ssv !== 3 && ssv !== 4 && ssv !== 5 &&
+        ssv !== 6 && ssv !== 7 && ssv !== 8 && ssv !== 9) {
       throw new Error(`RLBrain: schema-2 policy ${source} has unknown structured_state_version ${String(ssv)}`);
     }
     const stateDim = structuredStateDim(ssv);
@@ -2087,12 +2395,16 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
     }
     const isEntityPointer = raw.arch === 'entity_pointer';
     const isResidual = raw.arch === 'entity_pointer_residual';
+    const isEntitySet = raw.arch === 'entity_set_v2';
     const isTokenArch = isEntityPointer || isResidual;
-    if (!isTokenArch && raw.arch !== 'decoupled_res_factorized') {
+    if (!isTokenArch && !isEntitySet && raw.arch !== 'decoupled_res_factorized') {
       throw new Error(
         `RLBrain: schema-2 policy ${source} must use arch 'decoupled_res_factorized', ` +
-        `'entity_pointer' or 'entity_pointer_residual'`,
+        `'entity_pointer', 'entity_pointer_residual' or 'entity_set_v2'`,
       );
+    }
+    if (isEntitySet && ssv !== 9) {
+      throw new Error(`RLBrain: entity_set_v2 policy ${source} must use structured_state_version 9`);
     }
     if (isTokenArch && ssv !== 6) {
       throw new Error(`RLBrain: ${String(raw.arch)} policy ${source} must use structured_state_version 6`);
@@ -2117,6 +2429,78 @@ export function validatePolicyWeights(raw: PolicyWeights, source: string): Polic
         throw new Error(`RLBrain: schema-2 policy ${source} has invalid ${name} (want ${out}x${inp})`);
       }
     };
+    if (isEntitySet) {
+      const D = 128;
+      const DC = 64;
+      if (raw.hidden?.[0] !== D || (raw.hidden[1] ?? D) !== D) {
+        throw new Error(`RLBrain: entity_set_v2 policy ${source} must use hidden [128,128]`);
+      }
+      if (!raw.critic_hidden || raw.critic_hidden[0] !== DC || raw.critic_hidden[1] !== DC) {
+        throw new Error(`RLBrain: entity_set_v2 policy ${source} must use critic_hidden [64,64]`);
+      }
+      if (raw.value_bins !== 41) {
+        throw new Error(`RLBrain: entity_set_v2 policy ${source} must use 41 value bins`);
+      }
+      if (raw.value_symlog_min !== -10 || raw.value_symlog_max !== 10) {
+        throw new Error(`RLBrain: entity_set_v2 policy ${source} must use value_symlog range [-10, 10]`);
+      }
+      const checkVec = (name: string, len: number) => {
+        const v = L[name] as number[] | undefined;
+        if (!v || v.length !== len) {
+          throw new Error(`RLBrain: schema-2 policy ${source} has invalid ${name} (want ${len})`);
+        }
+      };
+      const checkMatrix = (name: string, rows: number, cols: number) => {
+        const v = L[name] as number[][] | undefined;
+        if (!v || v.length !== rows || v.some(r => r.length !== cols)) {
+          throw new Error(`RLBrain: schema-2 policy ${source} has invalid ${name} (want ${rows}x${cols})`);
+        }
+      };
+      const typeDims: [string, number][] = [
+        ['global', RL_STRUCTURED_V9_GLOBAL_DIM],
+        ['build', RL_STRUCTURED_V9_BUILD_TOKEN_DIM],
+        ['tower', RL_STRUCTURED_V9_TOWER_TOKEN_DIM],
+        ['zone', RL_STRUCTURED_V9_ZONE_TOKEN_DIM],
+        ['frontier', RL_STRUCTURED_V9_FRONTIER_TOKEN_DIM],
+      ];
+      for (const [name, inDim] of typeDims) {
+        for (const prefix of [`enc_${name}`, `critic_enc_${name}`]) {
+          const out = prefix.startsWith('critic_') ? DC : D;
+          check(prefix, out, inDim);
+          checkVec(`${prefix}_ln_w`, out);
+          checkVec(`${prefix}_ln_b`, out);
+        }
+      }
+      checkMatrix('type_emb', 5, D);
+      checkMatrix('critic_type_emb', 5, DC);
+      for (let i = 0; i < 2; i++) {
+        const pre = `layer${i}`;
+        checkVec(`${pre}_ln1_w`, D);
+        checkVec(`${pre}_ln1_b`, D);
+        checkVec(`${pre}_ln2_w`, D);
+        checkVec(`${pre}_ln2_b`, D);
+        for (const nm of ['q', 'k', 'v', 'o']) check(`${pre}_${nm}`, D, D);
+        check(`${pre}_ff1`, 256, D);
+        check(`${pre}_ff2`, D, 256);
+      }
+      check('head_kind1', D, 4 * D);
+      check('head_kind2', RL_HEAD_SIZES.kind, D);
+      for (const nm of ['build_tower', 'upgrade_target', 'sell_target', 'manage_target']) {
+        check(`head_${nm}`, D, D);
+      }
+      check('head_build_zone', D, 2 * D);
+      for (const [nm, size] of [
+        ['branch', RL_HEAD_SIZES.branch],
+        ['send', RL_HEAD_SIZES.send],
+        ['frontier_buy', RL_HEAD_SIZES.frontierBuy],
+        ['manage_action', RL_HEAD_SIZES.manageAction],
+      ] as [string, number][]) {
+        check(`head_${nm}`, size, 2 * D);
+      }
+      check('critic_fc1', DC, 2 * DC);
+      check('critic_out', 41, DC);
+      return raw;
+    }
     for (const trunk of ['actor', 'critic']) {
       check(`${trunk}_in`, H, stateDim);
       check(`${trunk}_res1`, H, H);
@@ -2243,7 +2627,7 @@ export function derivePolicyShape(policy: PolicyWeights): {
   policySchema: RLPolicySchema;
   policyVersion: 1 | 2;
   buildSlots: number;
-  stateVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  stateVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
   actionDim: number;
 } {
   const policySchema = policy.policySchema ?? RL_POLICY_SCHEMA_LEGACY;
@@ -2252,7 +2636,7 @@ export function derivePolicyShape(policy: PolicyWeights): {
       policySchema,
       policyVersion: 2,
       buildSlots: RL_STRUCTURED_BUILD_SLOTS,
-      stateVersion: 8,
+      stateVersion: (policy.structured_state_version ?? 1) === 9 ? 9 : 8,
       actionDim: policy.action_dim,
     };
   }
@@ -2377,9 +2761,10 @@ export function forwardPolicy(
 export function extractState(
   ctx: BotContext,
   towerIds: readonly string[] = ARCANE_TOWER_IDS,
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 = 2,
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 = 2,
   slots: number = buildSlotsForTowers(towerIds),
 ): number[] {
+  if (version === 9) return extractStructuredStateV9(ctx, towerIds);
   const base = extractStateBase(ctx, towerIds, version === 1 ? 1 : 2, slots);
   if (version <= 2) return base;
   const v3 = [...base, ...extractSpatialFeatures(ctx)];
@@ -2549,12 +2934,12 @@ export function simulatePlacementState(
   if (!ctx.grid) return null;
   const mobile = isMobileTower(tower);
   const newPaths: (PathPoint[] | null)[] = [];
-  if (!mobile) {
-    const rowArr = ctx.grid.cells[row];
-    if (!rowArr) return null;
-    const orig = rowArr[col];
-    rowArr[col] = CellType.Blocked;
-    try {
+  const rowArr = ctx.grid.cells[row];
+  if (!mobile && !rowArr) return null;
+  const orig = rowArr?.[col];
+  if (!mobile) rowArr![col] = CellType.Tower;
+  try {
+    if (!mobile) {
       for (const p of ctx.allPaths ?? []) {
         if (!p || p.length === 0) { newPaths.push(p); continue; }
         if (!p.some(pt => pt.col === col && pt.row === row)) {
@@ -2565,34 +2950,337 @@ export function simulatePlacementState(
         if (!np) return null;
         newPaths.push(np);
       }
-    } finally {
-      rowArr[col] = orig;
+    } else {
+      for (const p of ctx.allPaths ?? []) newPaths.push(p);
     }
+    const nextUp = tower.upgrades?.find(u => u.level > 1);
+    const branches = nextUp?.branches ?? [];
+    const branchUpgradeCosts: Record<string, number> = {};
+    for (const b of branches) {
+      const target = TOWER_TYPES[b.transformsTo];
+      if (target) branchUpgradeCosts[b.id] = target.cost;
+    }
+    const placed: PlacedTower = {
+      col, row, towerId: tower.id, level: 1,
+      upgradeCost: nextUp?.cost ?? 0,
+      upgradeBranches: branches.map(b => b.id),
+      branchUpgradeCosts,
+      sellValue: Math.floor(tower.cost * (tower.sellRefundRatio ?? 0.5)),
+    };
+    const simCtx: BotContext = {
+      ...ctx,
+      budget: Math.max(0, ctx.budget - tower.cost),
+      allPaths: newPaths,
+      candidateCells: ctx.candidateCells.filter(c => !(c.col === col && c.row === row)),
+      placedTowers: [...ctx.placedTowers, placed],
+    };
+    // Extract while the candidate cell is still blocked: the state
+    // must reflect the post-placement board (path features, density,
+    // zone roles), not the pre-placement grid.
+    return extractStructuredState(simCtx, towerIds, stateVersion);
+  } finally {
+    if (!mobile && rowArr) rowArr[col] = orig;
+  }
+}
+
+/** Per-upcoming-wave 9-dim threat vector used by structured state v9
+ *  (same normalization as the legacy v7 wave-detail block). */
+function structuredV9WaveDetail(
+  wd: NonNullable<BotContext['upcomingWaves']>[number] | undefined,
+): number[] {
+  if (!wd) return new Array<number>(RL_STRUCTURED_V9_WAVE_DETAIL_DIM).fill(0);
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  let hp = 0, count = 0, flying = 0, armored = 0, shielded = 0;
+  let swarm = 0, evasive = 0, splitter = 0;
+  for (const g of wd.groups) {
+    hp += g.count * g.hpScale;
+    count += g.count;
+    const ct = g.creepType;
+    if (ct.includes('fly')) flying += g.count;
+    if (ct.includes('armor')) armored += g.count;
+    if (ct.includes('shield')) shielded += g.count;
+    if (ct.includes('swarm')) swarm += g.count;
+    if (ct.includes('evasive')) evasive += g.count;
+    if (ct.includes('splitter')) splitter += g.count;
+  }
+  return [
+    clamp01(count / 60),
+    clamp01(Math.log1p(hp) / 12),
+    clamp01(flying / 20),
+    clamp01(armored / 10),
+    clamp01(shielded / 10),
+    clamp01(swarm / 10),
+    clamp01(evasive / 10),
+    clamp01(splitter / 10),
+    wd.isBoss ? 1 : 0,
+  ];
+}
+
+/** Structured state v9: explicit semantic entity-token pack (1907 dims).
+ *  See the layout comment on RL_STRUCTURED_STATE_DIM_V9. Unlike the
+ *  v1..v8 prefix layouts this extractor emits only the token pack, so
+ *  placed towers carry towerDefinitionFeaturesV2(t.towerId) directly
+ *  (branch-transformed and arbitrary Random/Chaos rosters included). */
+export function extractStructuredStateV9(
+  ctx: BotContext,
+  towerIds: readonly string[] = ARCANE_TOWER_IDS,
+): number[] {
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  const gridCols = ctx.grid?.cols ?? RL_GRID_COLS;
+  const gridRows = ctx.grid?.rows ?? RL_GRID_ROWS;
+  const nGrid = Math.max(1, gridCols * gridRows);
+  const towers = orderedPlacedTowers(ctx);
+  const paths = (ctx.allPaths ?? []).filter(
+    (p): p is PathPoint[] => !!p && p.length > 0,
+  );
+
+  // ── Shared board aggregates ──────────────────────────────────
+  const pathSet = new Set<string>();
+  let meanPathLenSum = 0;
+  let maxPathLen = 0;
+  for (const p of paths) {
+    meanPathLenSum += p.length;
+    if (p.length > maxPathLen) maxPathLen = p.length;
+    for (const pt of p) pathSet.add(`${pt.col},${pt.row}`);
+  }
+  const zoneCand = new Array<number>(RL_ZONE_DIM).fill(0);
+  const zoneOnPath = new Array<number>(RL_ZONE_DIM).fill(0);
+  let onPathTotal = 0;
+  for (const c of ctx.candidateCells) {
+    const z = zoneOfCell(c.col, c.row, gridCols, gridRows);
+    zoneCand[z]++;
+    if (pathSet.has(`${c.col},${c.row}`)) { zoneOnPath[z]++; onPathTotal++; }
+  }
+
+  const zoneLevels = new Array<number>(RL_ZONE_DIM).fill(0);
+  const zoneDps = new Array<number>(RL_ZONE_DIM).fill(0);
+  const zoneRoles = Array.from({ length: RL_ZONE_DIM }, () => [0, 0, 0, 0]);
+  let totalLevels = 0;
+  let totalDps = 0;
+  let affordableUpgrades = 0;
+  let cheapestUpg = Infinity;
+  let totalUpgCost = 0;
+  let mobileCount = 0;
+  let auraCount = 0;
+  let levelSum = 0;
+  for (const t of ctx.placedTowers) {
+    levelSum += t.level;
+    totalLevels += t.level;
+    const def = TOWER_TYPES[t.towerId];
+    const st = towerStatsAtLevel(t.towerId, t.level);
+    const dps = st?.dps ?? 0;
+    totalDps += dps;
+    const z = zoneOfCell(t.col, t.row, gridCols, gridRows);
+    zoneLevels[z] += t.level;
+    zoneDps[z] += dps;
+    const choices = upgradeChoices(t);
+    if (choices.length > 0) {
+      const cheapest = Math.min(...choices.map(c => c.cost));
+      totalUpgCost += cheapest;
+      if (choices.some(c => c.cost <= ctx.budget)) affordableUpgrades++;
+      if (cheapest < cheapestUpg) cheapestUpg = cheapest;
+    }
+    if (isMobileTower(def)) mobileCount++;
+    const role = def ? getTowerRole(def) : 'utility';
+    if (role === 'aura') auraCount++;
+    if (role === 'wall') zoneRoles[z][0]++;
+    else if (role === 'dps-single' || role === 'dps-splash') zoneRoles[z][1]++;
+    else if (role === 'slow') zoneRoles[z][2]++;
+    else zoneRoles[z][3]++;
+  }
+  let totalCoverage = 0;
+  for (const p of paths) {
+    for (const t of ctx.placedTowers) {
+      const st = towerStatsAtLevel(t.towerId, t.level);
+      if (!st) continue;
+      totalCoverage += pathCellsWithinRange({ col: t.col, row: t.row }, p, st.range);
+    }
+  }
+  const owned = ctx.frontierOwned ?? [];
+  let frontierIncome = 0;
+  let frontierStacks = 0;
+  for (const b of owned) {
+    frontierIncome += b.income;
+    frontierStacks += b.growthStacks ?? 0;
+  }
+  const spatial = extractSpatialFeatures(ctx);
+  const fw = firewallBoardFeatures(ctx);
+  const auraFeatures = extractAuraFeatures(ctx);
+
+  // ── Global token (75) ────────────────────────────────────────
+  // 34 core: wave/mode/economy/board/readiness/aura-network/synergy.
+  const core = [
+    clamp01(Math.log1p(Math.max(0, ctx.wave ?? 0)) / 6), // 0 wave progress
+    ctx.matchMode === 'endless' ? 1 : 0,                  // 1 endless
+    clamp01((ctx.waveCap ?? 0) / 100),                    // 2 wave cap
+    ctx.matchMode !== undefined ? 1 : 0,                  // 3 mode known
+    clamp01(ctx.budget / 1000),                           // 4 budget
+    clamp01(ctx.lives / 100),                             // 5 lives
+    clamp01(ctx.placedTowers.length / 32),                // 6 tower count
+    clamp01(totalLevels / 160),                           // 7 total levels
+    clamp01(totalDps / 1000),                             // 8 total DPS
+    clamp01(affordableUpgrades / 32),                     // 9 affordable upgrades
+    clamp01((Number.isFinite(cheapestUpg) ? cheapestUpg : 0) / 1000), // 10
+    clamp01(totalUpgCost / 5000),                         // 11 upgrade cost sum
+    clamp01(totalCoverage / 400),                         // 12 path coverage
+    clamp01((ctx.placedTowers.length > 0 ? levelSum / ctx.placedTowers.length : 0) / 5), // 13
+    clamp01(mobileCount / 8),                             // 14 mobile towers
+    clamp01(auraCount / 8),                               // 15 aura towers
+    clamp01(owned.length / 8),                            // 16 owned frontier
+    clamp01(frontierIncome / 100),                        // 17 frontier income
+    clamp01(frontierStacks / 20),                         // 18 frontier stacks
+    clamp01(ctx.candidateCells.length / 200),             // 19 candidates
+    clamp01(onPathTotal / 40),                            // 20 on-path candidates
+    ...spatial.slice(0, 5).map(clamp01),                  // 21..25 v3 spatial
+    clamp01(fw.pairs / 8),                                // 26 firewall pairs
+    clamp01(fw.unpaired / 8),                             // 27 unpaired firewalls
+    clamp01(fw.coverage / 20),                            // 28 beam coverage
+    clamp01(Math.log1p(fw.dpsValue) / 10),                // 29 beam DPS value
+    ...auraFeatures.slice(0, 4).map(clamp01),             // 30..33 aura network
+  ];
+  // 8 topology summary: lanes, path footprint, unwalkable/buildable terrain.
+  let unwalkable = 0;
+  let buildable = 0;
+  if (ctx.grid) {
+    for (let r = 0; r < gridRows; r++) {
+      for (let c = 0; c < gridCols; c++) {
+        if (!ctx.grid.isWalkable(c, r)) unwalkable++;
+        if (ctx.grid.canPlaceTower(c, r)) buildable++;
+      }
+    }
+  }
+  const topology = [
+    clamp01((ctx.grid?.entries?.length ?? 0) / 4),
+    clamp01((ctx.grid?.exits?.length ?? 0) / 4),
+    clamp01(paths.length / 16),
+    clamp01(pathSet.size / nGrid),
+    clamp01((paths.length > 0 ? meanPathLenSum / paths.length : 0) / nGrid),
+    clamp01(maxPathLen / nGrid),
+    clamp01(unwalkable / nGrid),
+    clamp01(buildable / nGrid),
+  ];
+  const state: number[] = [...core, ...topology];
+  for (let k = 0; k < RL_STRUCTURED_V9_WAVES; k++) {
+    state.push(...structuredV9WaveDetail(ctx.upcomingWaves?.[k]));
+  }
+  const v = ctx.versus;
+  if (!v) {
+    state.push(0, 0, 0, 0, 0, 0);
   } else {
-    for (const p of ctx.allPaths ?? []) newPaths.push(p);
+    const incoming = v.incomingSends.reduce((s, x) => s + x.count, 0);
+    state.push(
+      1,
+      clamp01(v.opponentLives / 100),
+      clamp01(v.opponentWave / 20),
+      clamp01(v.sendIncome / 100),
+      clamp01(incoming / 50),
+      clamp01(((ctx.wave ?? 0) - v.opponentWave + 20) / 40),
+    );
   }
-  const nextUp = tower.upgrades?.find(u => u.level > 1);
-  const branches = nextUp?.branches ?? [];
-  const branchUpgradeCosts: Record<string, number> = {};
-  for (const b of branches) {
-    const target = TOWER_TYPES[b.transformsTo];
-    if (target) branchUpgradeCosts[b.id] = target.cost;
+
+  // ── Build-option tokens (8 x 32) ─────────────────────────────
+  const onboardByTower = new Map<string, number>();
+  for (const t of ctx.placedTowers) {
+    onboardByTower.set(t.towerId, (onboardByTower.get(t.towerId) ?? 0) + 1);
   }
-  const placed: PlacedTower = {
-    col, row, towerId: tower.id, level: 1,
-    upgradeCost: nextUp?.cost ?? 0,
-    upgradeBranches: branches.map(b => b.id),
-    branchUpgradeCosts,
-    sellValue: Math.floor(tower.cost * (tower.sellRefundRatio ?? 0.5)),
-  };
-  const simCtx: BotContext = {
-    ...ctx,
-    budget: Math.max(0, ctx.budget - tower.cost),
-    allPaths: newPaths,
-    candidateCells: ctx.candidateCells.filter(c => !(c.col === col && c.row === row)),
-    placedTowers: [...ctx.placedTowers, placed],
-  };
-  return extractStructuredState(simCtx, towerIds, stateVersion);
+  for (let i = 0; i < RL_STRUCTURED_V9_BUILD_SLOTS; i++) {
+    const towerId = towerIds[i];
+    const def = towerId ? TOWER_TYPES[towerId] : undefined;
+    if (!def) {
+      for (let k = 0; k < RL_STRUCTURED_V9_BUILD_TOKEN_DIM; k++) state.push(0);
+      continue;
+    }
+    state.push(
+      1,
+      ctx.budget >= def.cost ? 1 : 0,
+      clamp01(def.cost / 1000),
+      clamp01((onboardByTower.get(towerId!) ?? 0) / 16),
+      ...towerDefinitionFeaturesV2(towerId),
+    );
+  }
+
+  // ── Placed-tower tokens (32 x 40) ────────────────────────────
+  for (let i = 0; i < RL_STRUCTURED_V9_TOWER_SLOTS; i++) {
+    const t = towers[i];
+    if (!t) {
+      for (let k = 0; k < RL_STRUCTURED_V9_TOWER_TOKEN_DIM; k++) state.push(0);
+      continue;
+    }
+    const choices = upgradeChoices(t);
+    const cheapest = choices.length > 0 ? Math.min(...choices.map(c => c.cost)) : 0;
+    const v2 = towerValueFeatures(ctx, t);
+    state.push(
+      1,
+      clamp01(t.level / 5),
+      choices.some(c => c.cost <= ctx.budget) ? 1 : 0,
+      clamp01(cheapest / 1000),
+      clamp01(t.sellValue / 1000),
+      zoneOfCell(t.col, t.row, gridCols, gridRows) / (RL_ZONE_DIM - 1),
+      clamp01(t.col / Math.max(1, gridCols - 1)),
+      clamp01(t.row / Math.max(1, gridRows - 1)),
+      clamp01(v2.cells / 40),
+      clamp01(Math.log1p(v2.dmgPerCreep) / 10),
+      clamp01(Math.log1p(v2.upgGain) / 10),
+      clamp01(Math.log1p(v2.upgCost > 0 ? 100 * v2.upgGain / v2.upgCost : 0) / 10),
+      ...towerDefinitionFeaturesV2(t.towerId),
+    );
+  }
+
+  // ── Zone tokens (12 x 18) ────────────────────────────────────
+  const zoneSpatial = extractZoneSpatialFeatures(ctx);
+  const zoneMaze = extractZoneMazeFeatures(ctx);
+  const zoneExposure = extractZoneExposureFeatures(ctx);
+  const zoneTopology = extractZoneTopologyFeatures(ctx);
+  const zoneSynergy = extractZoneSynergyFeatures(ctx);
+  const zoneW = gridCols / RL_ZONE_COLS;
+  const zoneH = gridRows / RL_ZONE_ROWS;
+  for (let z = 0; z < RL_STRUCTURED_V9_ZONE_SLOTS; z++) {
+    const cb = z % RL_ZONE_COLS;
+    const rb = Math.floor(z / RL_ZONE_COLS);
+    const cx = ((cb + 0.5) * zoneW) / Math.max(1, gridCols - 1);
+    const cy = ((rb + 0.5) * zoneH) / Math.max(1, gridRows - 1);
+    state.push(
+      clamp01(zoneSpatial[z] ?? 0),
+      clamp01(zoneSpatial[RL_ZONE_DIM + z] ?? 0),
+      clamp01(zoneMaze[z] ?? 0),
+      clamp01(zoneExposure[z] ?? 0),
+      clamp01(zoneTopology[z] ?? 0),
+      clamp01(zoneTopology[RL_ZONE_DIM + z] ?? 0),
+      clamp01(zoneSynergy[z] ?? 0),
+      clamp01(zoneSynergy[RL_ZONE_DIM + z] ?? 0),
+      clamp01(zoneCand[z] / 50),
+      clamp01(zoneOnPath[z] / 10),
+      clamp01(zoneLevels[z] / 30),
+      clamp01(zoneDps[z] / 400),
+      clamp01(zoneRoles[z][0] / 8),
+      clamp01(zoneRoles[z][1] / 8),
+      clamp01(zoneRoles[z][2] / 8),
+      clamp01(zoneRoles[z][3] / 8),
+      clamp01(cx),
+      clamp01(cy),
+    );
+  }
+
+  // ── Frontier tokens (8 x 10) ─────────────────────────────────
+  const ownedOrdered = orderedOwnedFrontier(ctx);
+  for (let i = 0; i < RL_STRUCTURED_V9_FRONTIER_SLOTS; i++) {
+    const b = ownedOrdered[i];
+    if (!b) {
+      for (let k = 0; k < RL_STRUCTURED_V9_FRONTIER_TOKEN_DIM; k++) state.push(0);
+      continue;
+    }
+    const mech = RL_FRONTIER_MECHANICS.indexOf(b.mechanic);
+    if (mech < 0) throw new Error(`extractStructuredState: unknown frontier mechanic ${b.mechanic}`);
+    state.push(
+      1,
+      ...RL_FRONTIER_MECHANICS.map((_, j) => (j === mech ? 1 : 0)),
+      frontierManageActions(b).length > 0 ? 1 : 0,
+      clamp01(b.income / 100),
+      clamp01((b.growthStacks ?? 0) / 20),
+      clamp01((b.dormantWaves ?? 0) / 10),
+    );
+  }
+  return applyFeatureAblation(state, 9);
 }
 
 /** Schema-2 state (RL_STRUCTURED_STATE_DIM). See the layout comment on
@@ -2603,6 +3291,7 @@ export function extractStructuredState(
   towerIds: readonly string[] = ARCANE_TOWER_IDS,
   stateVersion: RLStructuredStateVersion = 1,
 ): number[] {
+  if (stateVersion === 9) return extractStructuredStateV9(ctx, towerIds);
   const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
   const gridCols = ctx.grid?.cols ?? RL_GRID_COLS;
   const gridRows = ctx.grid?.rows ?? RL_GRID_ROWS;
@@ -2620,12 +3309,19 @@ export function extractStructuredState(
   for (let i = 0; i < RL_MAX_TOWER_TARGETS; i++) {
     const t = towers[i];
     if (!t) { state.push(0, 0, 0, 0, 0, 0, 0); continue; }
-    const rosterIdx = towerIds.indexOf(t.towerId);
+    let rosterIdx = towerIds.indexOf(t.towerId);
+    if (rosterIdx < 0) {
+      // A branch-transformed tower's new typeId may not be in the
+      // faction's base roster. Don't let it masquerade as slot 0:
+      // 0 is the explicit "not in build roster" sentinel. Valid
+      // slots encode as 1..8 (see policy.py tower-def gather).
+      rosterIdx = -1;
+    }
     const choices = upgradeChoices(t);
     const cheapest = choices.length > 0 ? Math.min(...choices.map(c => c.cost)) : 0;
     state.push(
       1,
-      (rosterIdx + 1) / RL_STRUCTURED_BUILD_SLOTS,
+      rosterIdx < 0 ? 0 : (rosterIdx + 1) / RL_STRUCTURED_BUILD_SLOTS,
       clamp01(t.level / 5),
       choices.some(c => c.cost <= ctx.budget) ? 1 : 0,
       clamp01(cheapest / 1000),
@@ -2807,10 +3503,15 @@ export function extractStructuredState(
       const st = towerStatsAtLevel(t.towerId, t.level);
       const dps = st?.dps ?? 0;
       totalDps += dps;
-      if (t.upgradeCost > 0) {
-        totalUpgCost += t.upgradeCost;
-        if (t.upgradeCost <= ctx.budget) affordable++;
-        if (t.upgradeCost < cheapestUpg) cheapestUpg = t.upgradeCost;
+      // Branch-only upgrade points have upgradeCost 0 with non-empty
+      // branchUpgradeCosts; they are not maxed. Use the same canonical
+      // choice set as the action masks.
+      const choices = upgradeChoices(t);
+      if (choices.length > 0) {
+        const cheapestChoice = Math.min(...choices.map(c => c.cost));
+        totalUpgCost += cheapestChoice;
+        if (choices.some(c => c.cost <= ctx.budget)) affordable++;
+        if (cheapestChoice < cheapestUpg) cheapestUpg = cheapestChoice;
       } else {
         maxed++;
       }
@@ -2854,6 +3555,39 @@ export function extractStructuredState(
       state.push(clamp01(zoneRoles[z][0] / 8), clamp01(zoneRoles[z][1] / 8),
                  clamp01(zoneRoles[z][2] / 8), clamp01(zoneRoles[z][3] / 8));
     }
+  }
+  return applyFeatureAblation(state, stateVersion);
+}
+
+/** Zero the requested feature blocks for ablation evaluation.
+
+Only the selected block is zeroed; earlier version prefixes are preserved
+(v6 keeps v5, v7 keeps v6, v8 keeps v7). This makes it possible to test
+whether a widened policy actually depends on the block that was added.
+*/
+export function applyFeatureAblation(
+  state: number[],
+  stateVersion: RLStructuredStateVersion,
+  zero: { v6?: boolean; v7?: boolean; v8?: boolean } = {
+    v6: RL_FEATURE_ZERO_V6,
+    v7: RL_FEATURE_ZERO_V7,
+    v8: RL_FEATURE_ZERO_V8,
+  },
+): number[] {
+  // v9 has its own semantic token layout; legacy prefix ranges do not
+  // map onto it (see extractStructuredStateV9 for direct block tests).
+  if (stateVersion === 9) return state;
+  if (stateVersion >= 6 && zero.v6) {
+    for (let i = RL_STRUCTURED_STATE_DIM_V5;
+      i < Math.min(state.length, RL_STRUCTURED_STATE_DIM_V6); i++) state[i] = 0;
+  }
+  if (stateVersion >= 7 && zero.v7) {
+    for (let i = RL_STRUCTURED_STATE_DIM_V6;
+      i < Math.min(state.length, RL_STRUCTURED_STATE_DIM_V7); i++) state[i] = 0;
+  }
+  if (stateVersion >= 8 && zero.v8) {
+    for (let i = RL_STRUCTURED_STATE_DIM_V7;
+      i < Math.min(state.length, RL_STRUCTURED_STATE_DIM_V8); i++) state[i] = 0;
   }
   return state;
 }
@@ -2920,6 +3654,685 @@ export function structuredHeadInputDim(head: RLHeadName, hidden: number): number
   return hidden + (parent ? RL_HEAD_SIZES[parent] : 0);
 }
 
+
+// ===== entity_set_v2: semantic entity-set transformer (state v9) =====
+//
+// Mirrors ml/desktop/rl/policy.py EntitySetActorCritic. State v9 is
+// parsed into active global / build / tower / zone / frontier tokens
+// (inactive padded slots are skipped). Each entity type has a linear +
+// LayerNorm + tanh-GELU encoder plus a learned type embedding; two
+// Pre-LN 4-head masked self-attention layers attend over active tokens
+// only. Heads are pointer queries over the post-attention entity tokens
+// (buildTower/upgradeTarget/sellTarget/manageTarget), a bilinear query
+// from [global, chosen build token] over zone tokens (buildZone), and
+// linear [global, parent token] heads for branch/send/frontierBuy/
+// manageAction. The decoupled critic has its own 64-d token encoders,
+// mean+max active-token pooling, and a 41-bin symlog two-hot value
+// distribution whose expected raw return is exposed as `value`.
+
+const ES_D = 128;
+const ES_CRITIC_D = 64;
+const ES_HEADS = 4;
+const ES_HEAD_DIM = 32;
+const ES_FF = 256;
+const ES_LAYERS = 2;
+const ES_VALUE_BINS = 41;
+const ES_VALUE_MIN = -10;
+const ES_VALUE_MAX = 10;
+const ES_MAX_TOKENS = 61;
+const ES_GELU_A = Math.sqrt(2 / Math.PI);
+const ES_GELU_B = 0.044715;
+const ES_ATTN_SCALE = 1 / Math.sqrt(ES_HEAD_DIM);
+const ES_POINTER_SCALE = 1 / Math.sqrt(ES_D);
+const ES_ZERO128: Float32Array<ArrayBufferLike> = new Float32Array(ES_D);
+
+type ESGroup = 'global' | 'build' | 'tower' | 'zone' | 'frontier';
+const ES_GROUPS: readonly ESGroup[] = ['global', 'build', 'tower', 'zone', 'frontier'];
+const ES_IN_DIMS: Record<ESGroup, number> = {
+  global: RL_STRUCTURED_V9_GLOBAL_DIM,
+  build: RL_STRUCTURED_V9_BUILD_TOKEN_DIM,
+  tower: RL_STRUCTURED_V9_TOWER_TOKEN_DIM,
+  zone: RL_STRUCTURED_V9_ZONE_TOKEN_DIM,
+  frontier: RL_STRUCTURED_V9_FRONTIER_TOKEN_DIM,
+};
+
+interface ESMat { w: Float32Array; b: Float32Array; }
+interface ESEncoder { fc: ESMat; lnW: Float32Array; lnB: Float32Array; }
+interface ESLayer {
+  ln1W: Float32Array; ln1B: Float32Array;
+  q: ESMat; k: ESMat; v: ESMat; o: ESMat;
+  ln2W: Float32Array; ln2B: Float32Array;
+  ff1: ESMat; ff2: ESMat;
+}
+interface ESWorkspace {
+  norm1: Float32Array; norm2: Float32Array;
+  q: Float32Array; k: Float32Array; v: Float32Array;
+  ctx: Float32Array; proj: Float32Array;
+  ff1: Float32Array; ff2: Float32Array;
+  scores: Float32Array;
+  encRaw: Float32Array; encTmp: Float32Array;
+  criticX: Float32Array;
+}
+interface EntitySetWeights {
+  enc: Record<ESGroup, ESEncoder>;
+  criticEnc: Record<ESGroup, ESEncoder>;
+  typeEmb: Float32Array;
+  criticTypeEmb: Float32Array;
+  layers: ESLayer[];
+  kind1: ESMat;
+  kind2: ESMat;
+  ptrBuildTower: ESMat;
+  ptrUpgradeTarget: ESMat;
+  ptrSellTarget: ESMat;
+  ptrManageTarget: ESMat;
+  buildZone: ESMat;
+  branch: ESMat;
+  send: ESMat;
+  frontierBuy: ESMat;
+  manageAction: ESMat;
+  criticFc1: ESMat;
+  criticOut: ESMat;
+  ws: ESWorkspace;
+}
+
+export interface EntitySetTokens {
+  arch: 'entity_set_v2';
+  x: Float32Array;
+  T: number;
+  buildIdx: Int32Array;
+  towerIdx: Int32Array;
+  zoneIdx: Int32Array;
+  frontierIdx: Int32Array;
+  buildStart: number;
+  buildCount: number;
+  towerStart: number;
+  towerCount: number;
+  zoneStart: number;
+  zoneCount: number;
+  frontierStart: number;
+  frontierCount: number;
+}
+
+const esWeightCache = new WeakMap<PolicyWeights, EntitySetWeights>();
+
+function esF32(raw: unknown, len: number, name: string): Float32Array {
+  if (!Array.isArray(raw) || raw.length !== len) {
+    throw new Error(`RLBrain: entity_set_v2 layer ${name} has invalid length`);
+  }
+  const out = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    const v = raw[i];
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      throw new Error(`RLBrain: entity_set_v2 layer ${name} has non-numeric entry`);
+    }
+    out[i] = v;
+  }
+  return out;
+}
+
+function esRowsF32(raw: unknown, rows: number, cols: number, name: string): Float32Array {
+  if (!Array.isArray(raw) || raw.length !== rows) {
+    throw new Error(`RLBrain: entity_set_v2 layer ${name} has invalid shape`);
+  }
+  const out = new Float32Array(rows * cols);
+  for (let r = 0; r < rows; r++) {
+    const row = raw[r];
+    if (!Array.isArray(row) || row.length !== cols) {
+      throw new Error(`RLBrain: entity_set_v2 layer ${name} has invalid shape`);
+    }
+    const off = r * cols;
+    for (let c = 0; c < cols; c++) {
+      const v = row[c];
+      if (typeof v !== 'number' || !Number.isFinite(v)) {
+        throw new Error(`RLBrain: entity_set_v2 layer ${name} has non-numeric entry`);
+      }
+      out[off + c] = v;
+    }
+  }
+  return out;
+}
+
+function esReadMat(
+  L: Record<string, unknown>, name: string, outDim: number, inDim: number,
+): ESMat {
+  const w = esRowsF32(L[`${name}_w`], outDim, inDim, `${name}_w`);
+  const b = esF32(L[`${name}_b`], outDim, `${name}_b`);
+  return { w, b };
+}
+
+function esReadEncoder(
+  L: Record<string, unknown>, prefix: string, outDim: number, inDim: number,
+): ESEncoder {
+  return {
+    fc: esReadMat(L, prefix, outDim, inDim),
+    lnW: esF32(L[`${prefix}_ln_w`], outDim, `${prefix}_ln_w`),
+    lnB: esF32(L[`${prefix}_ln_b`], outDim, `${prefix}_ln_b`),
+  };
+}
+
+function getEntitySetWeights(p: PolicyWeights): EntitySetWeights {
+  const hit = esWeightCache.get(p);
+  if (hit) return hit;
+  const L = (p.layers ?? {}) as unknown as Record<string, unknown>;
+  const D = ES_D;
+  const DC = ES_CRITIC_D;
+  const enc = {} as Record<ESGroup, ESEncoder>;
+  const criticEnc = {} as Record<ESGroup, ESEncoder>;
+  for (const g of ES_GROUPS) {
+    enc[g] = esReadEncoder(L, `enc_${g}`, D, ES_IN_DIMS[g]);
+    criticEnc[g] = esReadEncoder(L, `critic_enc_${g}`, DC, ES_IN_DIMS[g]);
+  }
+  const typeEmb = esRowsF32(L.type_emb, 5, D, 'type_emb');
+  const criticTypeEmb = esRowsF32(L.critic_type_emb, 5, DC, 'critic_type_emb');
+  const layers: ESLayer[] = [];
+  for (let i = 0; i < ES_LAYERS; i++) {
+    const pre = `layer${i}`;
+    layers.push({
+      ln1W: esF32(L[`${pre}_ln1_w`], D, `${pre}_ln1_w`),
+      ln1B: esF32(L[`${pre}_ln1_b`], D, `${pre}_ln1_b`),
+      q: esReadMat(L, `${pre}_q`, D, D),
+      k: esReadMat(L, `${pre}_k`, D, D),
+      v: esReadMat(L, `${pre}_v`, D, D),
+      o: esReadMat(L, `${pre}_o`, D, D),
+      ln2W: esF32(L[`${pre}_ln2_w`], D, `${pre}_ln2_w`),
+      ln2B: esF32(L[`${pre}_ln2_b`], D, `${pre}_ln2_b`),
+      ff1: esReadMat(L, `${pre}_ff1`, ES_FF, D),
+      ff2: esReadMat(L, `${pre}_ff2`, D, ES_FF),
+    });
+  }
+  const W: EntitySetWeights = {
+    enc,
+    criticEnc,
+    typeEmb,
+    criticTypeEmb,
+    layers,
+    kind1: esReadMat(L, 'head_kind1', D, 4 * D),
+    kind2: esReadMat(L, 'head_kind2', RL_HEAD_SIZES.kind, D),
+    ptrBuildTower: esReadMat(L, 'head_build_tower', D, D),
+    ptrUpgradeTarget: esReadMat(L, 'head_upgrade_target', D, D),
+    ptrSellTarget: esReadMat(L, 'head_sell_target', D, D),
+    ptrManageTarget: esReadMat(L, 'head_manage_target', D, D),
+    buildZone: esReadMat(L, 'head_build_zone', D, 2 * D),
+    branch: esReadMat(L, 'head_branch', RL_HEAD_SIZES.branch, 2 * D),
+    send: esReadMat(L, 'head_send', RL_HEAD_SIZES.send, 2 * D),
+    frontierBuy: esReadMat(L, 'head_frontier_buy', RL_HEAD_SIZES.frontierBuy, 2 * D),
+    manageAction: esReadMat(L, 'head_manage_action', RL_HEAD_SIZES.manageAction, 2 * D),
+    criticFc1: esReadMat(L, 'critic_fc1', DC, 2 * DC),
+    criticOut: esReadMat(L, 'critic_out', ES_VALUE_BINS, DC),
+    ws: {
+      norm1: new Float32Array(ES_MAX_TOKENS * D),
+      norm2: new Float32Array(ES_MAX_TOKENS * D),
+      q: new Float32Array(ES_MAX_TOKENS * D),
+      k: new Float32Array(ES_MAX_TOKENS * D),
+      v: new Float32Array(ES_MAX_TOKENS * D),
+      ctx: new Float32Array(ES_MAX_TOKENS * D),
+      proj: new Float32Array(ES_MAX_TOKENS * D),
+      ff1: new Float32Array(ES_MAX_TOKENS * ES_FF),
+      ff2: new Float32Array(ES_MAX_TOKENS * D),
+      scores: new Float32Array(ES_MAX_TOKENS),
+      encRaw: new Float32Array(32 * 40),
+      encTmp: new Float32Array(32 * D),
+      criticX: new Float32Array(ES_MAX_TOKENS * DC),
+    },
+  };
+  esWeightCache.set(p, W);
+  return W;
+}
+
+function esGelu(x: number): number {
+  return 0.5 * x * (1 + Math.tanh(ES_GELU_A * (x + ES_GELU_B * x * x * x)));
+}
+
+/** Y[T,N] = X[T,K] * W^T + b, with a 4-token x 4-output register-blocked
+ *  kernel for the main 128/256-wide actor projections. All storage is
+ *  Float32Array; accumulators are plain JS numbers (f64) and are only
+ *  narrowed to f32 when written, matching float32 network outputs. */
+function matmulF32(
+  input: Float32Array, T: number, K: number,
+  w: Float32Array, b: Float32Array,
+  N: number, out: Float32Array,
+): void {
+  let t = 0;
+  if (N % 4 === 0) {
+    for (; t + 3 < T; t += 4) {
+      const x0 = t * K;
+      const x1 = x0 + K;
+      const x2 = x1 + K;
+      const x3 = x2 + K;
+      const o0 = t * N;
+      const o1 = o0 + N;
+      const o2 = o1 + N;
+      const o3 = o2 + N;
+      for (let j = 0; j < N; j += 4) {
+        const w0 = j * K;
+        const w1 = w0 + K;
+        const w2 = w1 + K;
+        const w3 = w2 + K;
+        const b0 = b[j];
+        const b1 = b[j + 1];
+        const b2 = b[j + 2];
+        const b3 = b[j + 3];
+        let a00 = b0, a01 = b1, a02 = b2, a03 = b3;
+        let a10 = b0, a11 = b1, a12 = b2, a13 = b3;
+        let a20 = b0, a21 = b1, a22 = b2, a23 = b3;
+        let a30 = b0, a31 = b1, a32 = b2, a33 = b3;
+        for (let k = 0; k < K; k++) {
+          const xa = input[x0 + k];
+          const xb = input[x1 + k];
+          const xc = input[x2 + k];
+          const xd = input[x3 + k];
+          const wa = w[w0 + k];
+          const wb = w[w1 + k];
+          const wc = w[w2 + k];
+          const wd = w[w3 + k];
+          a00 += wa * xa; a01 += wb * xa; a02 += wc * xa; a03 += wd * xa;
+          a10 += wa * xb; a11 += wb * xb; a12 += wc * xb; a13 += wd * xb;
+          a20 += wa * xc; a21 += wb * xc; a22 += wc * xc; a23 += wd * xc;
+          a30 += wa * xd; a31 += wb * xd; a32 += wc * xd; a33 += wd * xd;
+        }
+        out[o0 + j] = a00; out[o0 + j + 1] = a01; out[o0 + j + 2] = a02; out[o0 + j + 3] = a03;
+        out[o1 + j] = a10; out[o1 + j + 1] = a11; out[o1 + j + 2] = a12; out[o1 + j + 3] = a13;
+        out[o2 + j] = a20; out[o2 + j + 1] = a21; out[o2 + j + 2] = a22; out[o2 + j + 3] = a23;
+        out[o3 + j] = a30; out[o3 + j + 1] = a31; out[o3 + j + 2] = a32; out[o3 + j + 3] = a33;
+      }
+    }
+  }
+  for (; t < T; t++) {
+    const xo = t * K;
+    const oo = t * N;
+    if (N % 4 === 0) {
+      for (let j = 0; j < N; j += 4) {
+        const w0 = j * K;
+        const w1 = w0 + K;
+        const w2 = w1 + K;
+        const w3 = w2 + K;
+        let a0 = b[j], a1 = b[j + 1], a2 = b[j + 2], a3 = b[j + 3];
+        for (let k = 0; k < K; k++) {
+          const xv = input[xo + k];
+          a0 += w[w0 + k] * xv;
+          a1 += w[w1 + k] * xv;
+          a2 += w[w2 + k] * xv;
+          a3 += w[w3 + k] * xv;
+        }
+        out[oo + j] = a0; out[oo + j + 1] = a1; out[oo + j + 2] = a2; out[oo + j + 3] = a3;
+      }
+    } else {
+      for (let j = 0; j < N; j++) {
+        let s = b[j];
+        const wo = j * K;
+        for (let k = 0; k < K; k++) s += w[wo + k] * input[xo + k];
+        out[oo + j] = s;
+      }
+    }
+  }
+}
+
+function esEncodeGroup(
+  enc: ESEncoder, typeEmb: Float32Array, typeIdx: number, D: number,
+  state: ArrayLike<number>, baseStart: number, slotDim: number,
+  slots: readonly number[], count: number,
+  dst: Float32Array, dstStart: number,
+  raw: Float32Array, tmp: Float32Array,
+): void {
+  if (count === 0) return;
+  for (let a = 0; a < count; a++) {
+    const src = baseStart + slots[a] * slotDim;
+    const off = a * slotDim;
+    for (let k = 0; k < slotDim; k++) {
+      const v = state[src + k];
+      raw[off + k] = v === undefined ? 0 : v;
+    }
+  }
+  matmulF32(raw, count, slotDim, enc.fc.w, enc.fc.b, D, tmp);
+  const embBase = typeIdx * D;
+  for (let a = 0; a < count; a++) {
+    const ro = a * D;
+    let mean = 0;
+    for (let d = 0; d < D; d++) mean += tmp[ro + d];
+    mean /= D;
+    let varr = 0;
+    for (let d = 0; d < D; d++) {
+      const q = tmp[ro + d] - mean;
+      varr += q * q;
+    }
+    varr /= D;
+    const inv = 1 / Math.sqrt(varr + 1e-5);
+    const doff = (dstStart + a) * D;
+    for (let d = 0; d < D; d++) {
+      const y = (tmp[ro + d] - mean) * inv * enc.lnW[d] + enc.lnB[d];
+      dst[doff + d] = esGelu(y) + typeEmb[embBase + d];
+    }
+  }
+}
+
+function esApplyAttentionLayer(
+  layer: ESLayer, x: Float32Array, T: number, ws: ESWorkspace,
+): void {
+  const D = ES_D;
+  for (let t = 0; t < T; t++) {
+    esLayerNormRow(x, t * D, D, layer.ln1W, layer.ln1B, ws.norm1, t * D, false);
+  }
+  matmulF32(ws.norm1, T, D, layer.q.w, layer.q.b, D, ws.q);
+  matmulF32(ws.norm1, T, D, layer.k.w, layer.k.b, D, ws.k);
+  matmulF32(ws.norm1, T, D, layer.v.w, layer.v.b, D, ws.v);
+
+  const scores = ws.scores;
+  for (let t = 0; t < T; t++) {
+    const qBase = t * D;
+    for (let ho = 0; ho < ES_HEADS; ho++) {
+      const seg = ho * ES_HEAD_DIM;
+      const qSeg = qBase + seg;
+      let max = -Infinity;
+      for (let j = 0; j < T; j++) {
+        const kSeg = j * D + seg;
+        let s = 0;
+        for (let d = 0; d < ES_HEAD_DIM; d++) s += ws.q[qSeg + d] * ws.k[kSeg + d];
+        s *= ES_ATTN_SCALE;
+        scores[j] = s;
+        if (s > max) max = s;
+      }
+      let sum = 0;
+      for (let j = 0; j < T; j++) {
+        const e = Math.exp(scores[j] - max);
+        scores[j] = e;
+        sum += e;
+      }
+      const invSum = 1 / sum;
+      const cSeg = qBase + seg;
+      for (let d = 0; d < ES_HEAD_DIM; d++) ws.ctx[cSeg + d] = 0;
+      for (let j = 0; j < T; j++) {
+        const a = scores[j] * invSum;
+        const vSeg = j * D + seg;
+        for (let d = 0; d < ES_HEAD_DIM; d++) {
+          ws.ctx[cSeg + d] += a * ws.v[vSeg + d];
+        }
+      }
+    }
+  }
+  matmulF32(ws.ctx, T, D, layer.o.w, layer.o.b, D, ws.proj);
+  for (let i = 0; i < T * D; i++) x[i] += ws.proj[i];
+  for (let t = 0; t < T; t++) {
+    esLayerNormRow(x, t * D, D, layer.ln2W, layer.ln2B, ws.norm2, t * D, false);
+  }
+  matmulF32(ws.norm2, T, D, layer.ff1.w, layer.ff1.b, ES_FF, ws.ff1);
+  for (let i = 0; i < T * ES_FF; i++) ws.ff1[i] = esGelu(ws.ff1[i]);
+  matmulF32(ws.ff1, T, ES_FF, layer.ff2.w, layer.ff2.b, D, ws.ff2);
+  for (let i = 0; i < T * D; i++) x[i] += ws.ff2[i];
+}
+
+function esLayerNormRow(
+  src: Float32Array, srcOff: number, D: number,
+  w: Float32Array, b: Float32Array,
+  dst: Float32Array, dstOff: number, gelu: boolean,
+): void {
+  let mean = 0;
+  for (let d = 0; d < D; d++) mean += src[srcOff + d];
+  mean /= D;
+  let varr = 0;
+  for (let d = 0; d < D; d++) {
+    const q = src[srcOff + d] - mean;
+    varr += q * q;
+  }
+  varr /= D;
+  const inv = 1 / Math.sqrt(varr + 1e-5);
+  for (let d = 0; d < D; d++) {
+    let y = (src[srcOff + d] - mean) * inv * w[d] + b[d];
+    if (gelu) y = esGelu(y);
+    dst[dstOff + d] = y;
+  }
+}
+
+function esLinearVec(mat: ESMat, input: Float32Array, outDim: number, inDim: number): Float32Array {
+  const out = new Float32Array(outDim);
+  for (let j = 0; j < outDim; j++) {
+    let s = mat.b[j];
+    const wo = j * inDim;
+    for (let k = 0; k < inDim; k++) s += mat.w[wo + k] * input[k];
+    out[j] = s;
+  }
+  return out;
+}
+
+function esPoolMean(
+  x: Float32Array, start: number, count: number, D: number,
+): Float32Array {
+  const out = new Float32Array(D);
+  if (count <= 0) return out;
+  for (let i = 0; i < count; i++) {
+    const off = (start + i) * D;
+    for (let d = 0; d < D; d++) out[d] += x[off + d];
+  }
+  const inv = 1 / count;
+  for (let d = 0; d < D; d++) out[d] *= inv;
+  return out;
+}
+
+function entitySetForwardCore(
+  p: PolicyWeights, state: ArrayLike<number>,
+): { features: number[]; value: number; tokens: EntitySetTokens } {
+  const W = getEntitySetWeights(p);
+  const ws = W.ws;
+  const D = ES_D;
+  const DC = ES_CRITIC_D;
+
+  const buildSlots: number[] = [];
+  for (let i = 0; i < RL_STRUCTURED_V9_BUILD_SLOTS; i++) {
+    if ((state[RL_STRUCTURED_V9_BUILD_START + i * RL_STRUCTURED_V9_BUILD_TOKEN_DIM] ?? 0) > 0.5) {
+      buildSlots.push(i);
+    }
+  }
+  const towerSlots: number[] = [];
+  for (let i = 0; i < RL_STRUCTURED_V9_TOWER_SLOTS; i++) {
+    if ((state[RL_STRUCTURED_V9_TOWER_START + i * RL_STRUCTURED_V9_TOWER_TOKEN_DIM] ?? 0) > 0.5) {
+      towerSlots.push(i);
+    }
+  }
+  const zoneSlots: number[] = [];
+  for (let i = 0; i < RL_STRUCTURED_V9_ZONE_SLOTS; i++) zoneSlots.push(i);
+  const frontierSlots: number[] = [];
+  for (let i = 0; i < RL_STRUCTURED_V9_FRONTIER_SLOTS; i++) {
+    if ((state[RL_STRUCTURED_V9_FRONTIER_START + i * RL_STRUCTURED_V9_FRONTIER_TOKEN_DIM] ?? 0) > 0.5) {
+      frontierSlots.push(i);
+    }
+  }
+
+  const nB = buildSlots.length;
+  const nT = towerSlots.length;
+  const nZ = zoneSlots.length;
+  const nF = frontierSlots.length;
+  const T = 1 + nB + nT + nZ + nF;
+  const buildStart = 1;
+  const towerStart = buildStart + nB;
+  const zoneStart = towerStart + nT;
+  const frontierStart = zoneStart + nZ;
+  const x = new Float32Array(T * D);
+
+  const globalSlots = [0];
+  esEncodeGroup(W.enc.global, W.typeEmb, 0, D, state,
+    RL_STRUCTURED_V9_GLOBAL_START, ES_IN_DIMS.global, globalSlots, 1,
+    x, 0, ws.encRaw, ws.encTmp);
+  esEncodeGroup(W.enc.build, W.typeEmb, 1, D, state,
+    RL_STRUCTURED_V9_BUILD_START, ES_IN_DIMS.build, buildSlots, nB,
+    x, buildStart, ws.encRaw, ws.encTmp);
+  esEncodeGroup(W.enc.tower, W.typeEmb, 2, D, state,
+    RL_STRUCTURED_V9_TOWER_START, ES_IN_DIMS.tower, towerSlots, nT,
+    x, towerStart, ws.encRaw, ws.encTmp);
+  esEncodeGroup(W.enc.zone, W.typeEmb, 3, D, state,
+    RL_STRUCTURED_V9_ZONE_START, ES_IN_DIMS.zone, zoneSlots, nZ,
+    x, zoneStart, ws.encRaw, ws.encTmp);
+  esEncodeGroup(W.enc.frontier, W.typeEmb, 4, D, state,
+    RL_STRUCTURED_V9_FRONTIER_START, ES_IN_DIMS.frontier, frontierSlots, nF,
+    x, frontierStart, ws.encRaw, ws.encTmp);
+
+  for (const layer of W.layers) esApplyAttentionLayer(layer, x, T, ws);
+
+  const buildIdx = new Int32Array(RL_STRUCTURED_V9_BUILD_SLOTS).fill(-1);
+  for (let a = 0; a < nB; a++) buildIdx[buildSlots[a]] = buildStart + a;
+  const towerIdx = new Int32Array(RL_STRUCTURED_V9_TOWER_SLOTS).fill(-1);
+  for (let a = 0; a < nT; a++) towerIdx[towerSlots[a]] = towerStart + a;
+  const zoneIdx = new Int32Array(RL_STRUCTURED_V9_ZONE_SLOTS);
+  for (let a = 0; a < nZ; a++) zoneIdx[zoneSlots[a]] = zoneStart + a;
+  const frontierIdx = new Int32Array(RL_STRUCTURED_V9_FRONTIER_SLOTS).fill(-1);
+  for (let a = 0; a < nF; a++) frontierIdx[frontierSlots[a]] = frontierStart + a;
+
+  // ---- Decoupled critic: own encoders + mean/max pool + two-hot value ----
+  const xc = ws.criticX;
+  esEncodeGroup(W.criticEnc.global, W.criticTypeEmb, 0, DC, state,
+    RL_STRUCTURED_V9_GLOBAL_START, ES_IN_DIMS.global, globalSlots, 1,
+    xc, 0, ws.encRaw, ws.encTmp);
+  esEncodeGroup(W.criticEnc.build, W.criticTypeEmb, 1, DC, state,
+    RL_STRUCTURED_V9_BUILD_START, ES_IN_DIMS.build, buildSlots, nB,
+    xc, buildStart, ws.encRaw, ws.encTmp);
+  esEncodeGroup(W.criticEnc.tower, W.criticTypeEmb, 2, DC, state,
+    RL_STRUCTURED_V9_TOWER_START, ES_IN_DIMS.tower, towerSlots, nT,
+    xc, towerStart, ws.encRaw, ws.encTmp);
+  esEncodeGroup(W.criticEnc.zone, W.criticTypeEmb, 3, DC, state,
+    RL_STRUCTURED_V9_ZONE_START, ES_IN_DIMS.zone, zoneSlots, nZ,
+    xc, zoneStart, ws.encRaw, ws.encTmp);
+  esEncodeGroup(W.criticEnc.frontier, W.criticTypeEmb, 4, DC, state,
+    RL_STRUCTURED_V9_FRONTIER_START, ES_IN_DIMS.frontier, frontierSlots, nF,
+    xc, frontierStart, ws.encRaw, ws.encTmp);
+  const pooledCritic = new Float32Array(2 * DC);
+  for (let t = 0; t < T; t++) {
+    const off = t * DC;
+    for (let d = 0; d < DC; d++) {
+      const v = xc[off + d];
+      pooledCritic[d] += v;
+      if (t === 0 || v > pooledCritic[DC + d]) pooledCritic[DC + d] = v;
+    }
+  }
+  const invT = 1 / T;
+  for (let d = 0; d < DC; d++) pooledCritic[d] *= invT;
+  const critH = esLinearVec(W.criticFc1, pooledCritic, DC, 2 * DC);
+  for (let i = 0; i < DC; i++) critH[i] = esGelu(critH[i]);
+  const critLogits = esLinearVec(W.criticOut, critH, ES_VALUE_BINS, DC);
+  let maxLogit = -Infinity;
+  for (let i = 0; i < ES_VALUE_BINS; i++) if (critLogits[i] > maxLogit) maxLogit = critLogits[i];
+  let sumExp = 0;
+  const probs = new Float32Array(ES_VALUE_BINS);
+  for (let i = 0; i < ES_VALUE_BINS; i++) {
+    const e = Math.exp(critLogits[i] - maxLogit);
+    probs[i] = e;
+    sumExp += e;
+  }
+  let value = 0;
+  for (let i = 0; i < ES_VALUE_BINS; i++) {
+    const c = ES_VALUE_MIN + (ES_VALUE_MAX - ES_VALUE_MIN) * i / (ES_VALUE_BINS - 1);
+    const sym = c > 0 ? Math.expm1(c) : c < 0 ? -Math.expm1(-c) : 0;
+    value += (probs[i] / sumExp) * sym;
+  }
+
+  const tokens: EntitySetTokens = {
+    arch: 'entity_set_v2',
+    x,
+    T,
+    buildIdx,
+    towerIdx,
+    zoneIdx,
+    frontierIdx,
+    buildStart,
+    buildCount: nB,
+    towerStart,
+    towerCount: nT,
+    zoneStart,
+    zoneCount: nZ,
+    frontierStart,
+    frontierCount: nF,
+  };
+  const features = Array.from(x.subarray(0, D));
+  return { features, value, tokens };
+}
+
+function esTokenRow(tokens: EntitySetTokens, idx: number): Float32Array<ArrayBufferLike> {
+  if (idx < 0) return ES_ZERO128;
+  return tokens.x.subarray(idx * ES_D, idx * ES_D + ES_D);
+}
+
+function entitySetHeadLogits(
+  W: EntitySetWeights, head: RLHeadName, tokens: EntitySetTokens, parentIdx: number,
+): number[] {
+  const D = ES_D;
+  const x = tokens.x;
+  const global = x.subarray(0, D);
+  if (head === 'kind') {
+    const pooledBuild = esPoolMean(x, tokens.buildStart, tokens.buildCount, D);
+    const pooledTower = esPoolMean(x, tokens.towerStart, tokens.towerCount, D);
+    const pooledZone = esPoolMean(x, tokens.zoneStart, tokens.zoneCount, D);
+    const input = new Float32Array(4 * D);
+    input.set(global, 0);
+    input.set(pooledBuild, D);
+    input.set(pooledTower, 2 * D);
+    input.set(pooledZone, 3 * D);
+    const h = esLinearVec(W.kind1, input, D, 4 * D);
+    for (let i = 0; i < D; i++) h[i] = esGelu(h[i]);
+    return Array.from(esLinearVec(W.kind2, h, RL_HEAD_SIZES.kind, D));
+  }
+  if (head === 'buildTower' || head === 'upgradeTarget' ||
+      head === 'sellTarget' || head === 'manageTarget') {
+    const mat = head === 'buildTower' ? W.ptrBuildTower
+      : head === 'upgradeTarget' ? W.ptrUpgradeTarget
+      : head === 'sellTarget' ? W.ptrSellTarget : W.ptrManageTarget;
+    const q = esLinearVec(mat, global, D, D);
+    for (let i = 0; i < D; i++) q[i] = Math.tanh(q[i]);
+    const size = RL_HEAD_SIZES[head];
+    const map = head === 'buildTower' ? tokens.buildIdx
+      : head === 'manageTarget' ? tokens.frontierIdx : tokens.towerIdx;
+    const out = new Array<number>(size);
+    for (let j = 0; j < size; j++) {
+      const idx = map[j];
+      if (idx < 0) {
+        out[j] = 0;
+        continue;
+      }
+      const off = idx * D;
+      let s = 0;
+      for (let d = 0; d < D; d++) s += q[d] * x[off + d];
+      out[j] = s * ES_POINTER_SCALE;
+    }
+    return out;
+  }
+  if (head === 'buildZone') {
+    let parentTok = ES_ZERO128;
+    if (parentIdx >= 0 && parentIdx < tokens.buildIdx.length) {
+      const idx = tokens.buildIdx[parentIdx];
+      if (idx >= 0) parentTok = esTokenRow(tokens, idx);
+    }
+    const input = new Float32Array(2 * D);
+    input.set(global, 0);
+    input.set(parentTok, D);
+    const q = esLinearVec(W.buildZone, input, D, 2 * D);
+    for (let i = 0; i < D; i++) q[i] = Math.tanh(q[i]);
+    const out = new Array<number>(tokens.zoneIdx.length);
+    for (let j = 0; j < tokens.zoneIdx.length; j++) {
+      const idx = tokens.zoneIdx[j];
+      if (idx < 0) { out[j] = 0; continue; }
+      const off = idx * D;
+      let s = 0;
+      for (let d = 0; d < D; d++) s += q[d] * x[off + d];
+      out[j] = s * ES_POINTER_SCALE;
+    }
+    return out;
+  }
+  if (head === 'branch' || head === 'send' || head === 'frontierBuy' || head === 'manageAction') {
+    let parentTok = ES_ZERO128;
+    if (head === 'branch' && parentIdx >= 0 && parentIdx < tokens.towerIdx.length) {
+      const idx = tokens.towerIdx[parentIdx];
+      if (idx >= 0) parentTok = esTokenRow(tokens, idx);
+    } else if (head === 'manageAction' && parentIdx >= 0 && parentIdx < tokens.frontierIdx.length) {
+      const idx = tokens.frontierIdx[parentIdx];
+      if (idx >= 0) parentTok = esTokenRow(tokens, idx);
+    }
+    const mat = head === 'branch' ? W.branch
+      : head === 'send' ? W.send
+      : head === 'frontierBuy' ? W.frontierBuy : W.manageAction;
+    const input = new Float32Array(2 * D);
+    input.set(global, 0);
+    input.set(parentTok, D);
+    return Array.from(esLinearVec(mat, input, RL_HEAD_SIZES[head], 2 * D));
+  }
+  throw new Error(`RLBrain: entity_set_v2 unknown head ${String(head)}`);
+}
+
 export interface EntityPointerTokens {
   build: number[][];
   tower: number[][];
@@ -2962,14 +4375,18 @@ function encodeEntityPointerTokens(
     const x: number[] = [];
     const ts = V6_TOWER_START + i * RL_STRUCTURED_TOWER_SLOT_DIM;
     for (let k = 0; k < RL_STRUCTURED_TOWER_SLOT_DIM; k++) x.push(state[ts + k] ?? 0);
-    const rosterRaw = Math.round((state[ts + 1] ?? 0) * RL_STRUCTURED_BUILD_SLOTS) - 1;
-    const roster = Math.max(0, Math.min(RL_STRUCTURED_BUILD_SLOTS - 1, rosterRaw));
+    const rosterRaw = Math.round((state[ts + 1] ?? 0) * RL_STRUCTURED_BUILD_SLOTS);
+    // 0 is the explicit "not in build roster" sentinel (e.g. a
+    // branch-transformed tower). Match policy.py: gather slot 0's def
+    // but zero it out for unknown slots instead of using slot 0.
+    const known = (state[ts] ?? 0) > 0 && rosterRaw > 0;
+    const roster = Math.max(0, Math.min(RL_STRUCTURED_BUILD_SLOTS - 1, rosterRaw - 1));
     const vs = V6_VALUE_START + i * RL_STRUCTURED_TOWER_VALUE_DIM;
     for (let k = 0; k < RL_STRUCTURED_TOWER_VALUE_DIM; k++) x.push(state[vs + k] ?? 0);
     const ps = V6_POS_START + i * RL_STRUCTURED_TOWER_POS_DIM;
     for (let k = 0; k < RL_STRUCTURED_TOWER_POS_DIM; k++) x.push(state[ps + k] ?? 0);
     const ds = V6_DEF_START + roster * RL_STRUCTURED_TOWER_DEF_DIM;
-    for (let k = 0; k < RL_STRUCTURED_TOWER_DEF_DIM; k++) x.push(state[ds + k] ?? 0);
+    for (let k = 0; k < RL_STRUCTURED_TOWER_DEF_DIM; k++) x.push(known ? (state[ds + k] ?? 0) : 0);
     tower.push(matvecTanh(tw, tb, x));
   }
 
@@ -2998,7 +4415,8 @@ function encodeEntityPointerTokens(
 export function forwardStructuredTrunk(
   p: PolicyWeights,
   state: number[],
-): { features: number[]; value: number; tokens?: EntityPointerTokens } {
+): { features: number[]; value: number; tokens?: EntityPointerTokens | EntitySetTokens } {
+  if (p.arch === 'entity_set_v2') return entitySetForwardCore(p, state);
   const L = p.layers;
   const a0 = matvecTanh(L.actor_in_w!, L.actor_in_b!, state);
   const a1 = vecAdd(a0, matvecTanh(L.actor_res1_w!, L.actor_res1_b!, a0));
@@ -3025,32 +4443,39 @@ export function structuredHeadLogits(
   head: RLHeadName,
   features: number[],
   parentIdx = -1,
-  tokens?: EntityPointerTokens,
+  tokens?: EntityPointerTokens | EntitySetTokens,
 ): number[] {
+  if (p.arch === 'entity_set_v2') {
+    if (!tokens || !('arch' in tokens) || tokens.arch !== 'entity_set_v2') {
+      throw new Error(`structuredHeadLogits: ${head} needs entity_set_v2 tokens`);
+    }
+    return entitySetHeadLogits(getEntitySetWeights(p), head, tokens as EntitySetTokens, parentIdx);
+  }
+  const entityTokens = tokens as EntityPointerTokens | undefined;
   const L = p.layers as unknown as Record<string, number[][] | number[]>;
   const name = structuredHeadLayer(head);
   if (p.arch === 'entity_pointer' && head === 'buildZone') {
-    if (!tokens) throw new Error('structuredHeadLogits: buildZone needs entity tokens');
-    const parentTok = parentIdx >= 0 && parentIdx < tokens.build.length
-      ? tokens.build[parentIdx]
+    if (!entityTokens) throw new Error('structuredHeadLogits: buildZone needs entity tokens');
+    const parentTok = parentIdx >= 0 && parentIdx < entityTokens.build.length
+      ? entityTokens.build[parentIdx]
       : new Array<number>(features.length).fill(0);
     const q = matvecTanh(
       L[`${name}_w`] as number[][], L[`${name}_b`] as number[],
       [...features, ...parentTok],
     );
     const invRoot = 1 / Math.sqrt(features.length);
-    return tokens.zone.map(k => {
+    return entityTokens.zone.map(k => {
       let s = 0;
       for (let i = 0; i < q.length; i++) s += q[i] * k[i];
       return s * invRoot;
     });
   }
   if (p.arch === 'entity_pointer' && ENTITY_POINTER_HEADS.has(head)) {
-    if (!tokens) throw new Error(`structuredHeadLogits: ${head} needs entity tokens`);
+    if (!entityTokens) throw new Error(`structuredHeadLogits: ${head} needs entity tokens`);
     const q = matvecTanh(L[`${name}_w`] as number[][], L[`${name}_b`] as number[], features);
     const keys = head === 'buildTower'
-      ? tokens.build
-      : head === 'manageTarget' ? tokens.frontier : tokens.tower;
+      ? entityTokens.build
+      : head === 'manageTarget' ? entityTokens.frontier : entityTokens.tower;
     const invRoot = 1 / Math.sqrt(features.length);
     return keys.map(k => {
       let s = 0;
@@ -3070,19 +4495,19 @@ export function structuredHeadLogits(
   );
   if (p.arch !== 'entity_pointer_residual') return baseLogits;
   if (head !== 'buildZone' && !ENTITY_POINTER_HEADS.has(head)) return baseLogits;
-  if (!tokens) throw new Error(`structuredHeadLogits: ${head} needs entity tokens`);
+  if (!entityTokens) throw new Error(`structuredHeadLogits: ${head} needs entity tokens`);
   const resName = `res_${name}`;
   const rw = L[`${resName}_w`] as number[][] | undefined;
   const rb = L[`${resName}_b`] as number[] | undefined;
   if (!rw || !rb) throw new Error(`structuredHeadLogits: missing ${resName} layers`);
   const invRoot = 1 / Math.sqrt(features.length);
   if (head === 'buildZone') {
-    const parentTok = parentIdx >= 0 && parentIdx < tokens.build.length
-      ? tokens.build[parentIdx]
+    const parentTok = parentIdx >= 0 && parentIdx < entityTokens.build.length
+      ? entityTokens.build[parentIdx]
       : new Array<number>(features.length).fill(0);
     const q = matvecTanh(rw, rb, [...features, ...parentTok]);
     return baseLogits.map((v, j) => {
-      const k = tokens!.zone[j];
+      const k = entityTokens!.zone[j];
       let s = 0;
       for (let i = 0; i < q.length; i++) s += q[i] * k[i];
       return v + s * invRoot;
@@ -3090,8 +4515,8 @@ export function structuredHeadLogits(
   }
   const q = matvecTanh(rw, rb, features);
   const keys = head === 'buildTower'
-    ? tokens.build
-    : head === 'manageTarget' ? tokens.frontier : tokens.tower;
+    ? entityTokens.build
+    : head === 'manageTarget' ? entityTokens.frontier : entityTokens.tower;
   return baseLogits.map((v, j) => {
     const k = keys[j];
     let s = 0;
@@ -3140,6 +4565,11 @@ export function structuredGridCellLogits(
   });
 }
 
+function maskedProbs(logits: number[], mask: readonly number[]): number[] {
+  const logp = maskedLogSoftmax(logits, mask);
+  return logp.map(v => (Number.isFinite(v) ? Math.exp(v) : 0));
+}
+
 function maskedLogSoftmax(logits: number[], mask: readonly number[]): number[] {
   let max = -Infinity;
   for (let i = 0; i < logits.length; i++) if (mask[i] === 1 && logits[i] > max) max = logits[i];
@@ -3169,14 +4599,40 @@ export function sampleStructuredPolicy(
   opts?: {
     cellMaskFor?: (towerSlot: number, zone: number) => number[];
     gridCellFeaturesFor?: (towerSlot: number, zone: number) => number[];
+    /** Record full masked T=1 distributions for soft distillation. */
+    soft?: boolean;
   },
-): { heads: number[]; logprob: number; value: number; flatMask: number[] } {
+): {
+  heads: number[];
+  logprob: number;
+  value: number;
+  flatMask: number[];
+  soft?: SoftHeadDistributions;
+} {
   const trunk = policy ? forwardStructuredTrunk(policy, state) : null;
   const heads = new Array<number>(RL_HEAD_NAMES.length).fill(-1);
   const used: Record<RLHeadName, number[]> = { ...masks };
   const useCell = policy?.placement === 'topk4' || policy?.placement === 'grid4';
   const useGrid = policy?.placement === 'grid4';
   let logprob = 0;
+  let kindForSoft: RLActionKind | undefined;
+  const soft: SoftHeadDistributions | undefined = opts?.soft
+    ? {
+        kind: [],
+        buildTower: [],
+        buildZone: Array.from({ length: RL_HEAD_SIZES.buildTower }, () => []),
+        upgradeTarget: [],
+        branch: Array.from({ length: RL_HEAD_SIZES.upgradeTarget }, () => []),
+        sellTarget: [],
+        send: [],
+        frontierBuy: [],
+        manageTarget: [],
+        manageAction: Array.from({ length: RL_HEAD_SIZES.manageTarget }, () => []),
+        buildZoneMasks: Array.from({ length: RL_HEAD_SIZES.buildTower }, () => []),
+        branchMasks: Array.from({ length: RL_HEAD_SIZES.upgradeTarget }, () => []),
+        manageActionMasks: Array.from({ length: RL_HEAD_SIZES.manageTarget }, () => []),
+      }
+    : undefined;
 
   const pick = (
     head: RLHeadName,
@@ -3191,6 +4647,21 @@ export function sampleStructuredPolicy(
       ? structuredHeadLogits(policy!, head, trunk.features, parentIdx, trunk.tokens)
       : new Array<number>(RL_HEAD_SIZES[head]).fill(0));
     const logp = maskedLogSoftmax(logits, mask);
+    if (soft) {
+      const probs = maskedProbs(logits, mask);
+      if (head === 'kind') soft.kind = probs;
+      else if (head === 'buildTower') soft.buildTower = probs;
+      else if (head === 'buildZone') soft.buildZone[parentIdx] = probs;
+      else if (head === 'upgradeTarget') soft.upgradeTarget = probs;
+      else if (head === 'branch') {
+        if (kindForSoft === 'build') soft.cell = probs;
+        else soft.branch[parentIdx] = probs;
+      } else if (head === 'sellTarget') soft.sellTarget = probs;
+      else if (head === 'send') soft.send = probs;
+      else if (head === 'frontierBuy') soft.frontierBuy = probs;
+      else if (head === 'manageTarget') soft.manageTarget = probs;
+      else if (head === 'manageAction') soft.manageAction[parentIdx] = probs;
+    }
     let idx = -1;
     if (deterministic) {
       for (let i = 0; i < logp.length; i++) if (mask[i] === 1 && (idx < 0 || logp[i] > logp[idx])) idx = i;
@@ -3212,6 +4683,7 @@ export function sampleStructuredPolicy(
 
   const kindIdx = pick('kind', masks.kind, -1);
   const kind = RL_ACTION_KINDS[kindIdx];
+  kindForSoft = kind;
   if (useCell && kind === 'build') {
     const towerIdx = pick('buildTower', maskFor('buildTower', -1), -1);
     const zoneIdx = pick('buildZone', maskFor('buildZone', towerIdx), towerIdx);
@@ -3222,9 +4694,11 @@ export function sampleStructuredPolicy(
       ? (opts?.gridCellFeaturesFor?.(towerIdx, zoneIdx)
         ?? new Array<number>(PLACEMENT_CELL_SLOTS * PLACEMENT_CELL_FEATURES).fill(0))
       : [];
-    const cellLogits = useGrid && trunk && trunk.tokens
+    const cellLogits = useGrid && trunk && trunk.tokens &&
+        (policy!.arch === 'entity_pointer' || policy!.arch === 'entity_pointer_residual')
       ? structuredGridCellLogits(
-          policy!, trunk.features, trunk.tokens, towerIdx, zoneIdx, cellFeatures,
+          policy!, trunk.features, trunk.tokens as EntityPointerTokens,
+          towerIdx, zoneIdx, cellFeatures,
         )
       : undefined;
     pick('branch', cellMask, zoneIdx, cellLogits);
@@ -3236,9 +4710,73 @@ export function sampleStructuredPolicy(
     }
   }
 
+  // Complete the distribution over EVERY legal head and every legal
+  // parent, not only the sampled path. Soft distillation must teach the
+  // student what to do under alternative build towers, upgrade targets
+  // and frontier buildings; the chosen-path distributions alone cannot
+  // do that (and a build-only sampled action has no upgrade/sell/etc
+  // distributions at all).
+  if (soft && trunk) {
+    const altDist = (head: RLHeadName, parentIdx: number): number[] | null => {
+      const mask = maskFor(head, parentIdx);
+      if (!mask.some(m => m === 1)) return null;
+      const logits = structuredHeadLogits(
+        policy!, head, trunk.features, parentIdx, trunk.tokens);
+      return maskedProbs(logits, mask);
+    };
+    const fillFlat = (
+      head: RLHeadName,
+      legal: number[],
+      assign: (probs: number[]) => void,
+    ) => {
+      if (!legal.some(m => m === 1)) return;
+      const probs = altDist(head, -1);
+      if (probs) assign(probs);
+    };
+    if (soft.buildTower.length === 0) {
+      fillFlat('buildTower', masks.buildTower, p => { soft.buildTower = p; });
+    }
+    if (soft.upgradeTarget.length === 0) {
+      fillFlat('upgradeTarget', masks.upgradeTarget,
+        p => { soft.upgradeTarget = p; });
+    }
+    if (soft.sellTarget.length === 0) {
+      fillFlat('sellTarget', masks.sellTarget, p => { soft.sellTarget = p; });
+    }
+    if (soft.send.length === 0) {
+      fillFlat('send', masks.send, p => { soft.send = p; });
+    }
+    if (soft.frontierBuy.length === 0) {
+      fillFlat('frontierBuy', masks.frontierBuy, p => { soft.frontierBuy = p; });
+    }
+    if (soft.manageTarget.length === 0) {
+      fillFlat('manageTarget', masks.manageTarget,
+        p => { soft.manageTarget = p; });
+    }
+    for (let t = 0; t < RL_HEAD_SIZES.buildTower; t++) {
+      if (masks.buildTower[t] !== 1) continue;
+      soft.buildZoneMasks![t] = maskFor('buildZone', t);
+      const probs = altDist('buildZone', t);
+      if (probs) soft.buildZone[t] = probs;
+    }
+    for (let t = 0; t < RL_HEAD_SIZES.upgradeTarget; t++) {
+      if (masks.upgradeTarget[t] !== 1) continue;
+      soft.branchMasks![t] = maskFor('branch', t);
+      const probs = altDist('branch', t);
+      if (probs) soft.branch[t] = probs;
+    }
+    for (let t = 0; t < RL_HEAD_SIZES.manageTarget; t++) {
+      if (masks.manageTarget[t] !== 1) continue;
+      soft.manageActionMasks![t] = maskFor('manageAction', t);
+      const probs = altDist('manageAction', t);
+      if (probs) soft.manageAction[t] = probs;
+    }
+  }
+
   const flatMask: number[] = [];
   for (const head of RL_HEAD_NAMES) flatMask.push(...used[head]);
-  return { heads, logprob, value: trunk ? trunk.value : 0, flatMask };
+  return { heads, logprob, value: trunk ? trunk.value : 0, flatMask,
+    ...(soft ? { soft } : {}) };
 }
 
 function extractStateBase(
@@ -3366,7 +4904,7 @@ export interface PolicyRanking {
   /** Slots the policy was trained with (for state extraction). */
   buildSlots: number;
   /** State feature version the policy expects. */
-  stateVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  stateVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 }
 
 /** Run a policy over a state + mask and return its ranking. Pure;
@@ -3438,7 +4976,8 @@ export function structuredLogProb(
         const towerIdx = heads[RL_HEAD_NAMES.indexOf('buildTower')];
         const zoneIdx = heads[RL_HEAD_NAMES.indexOf('buildZone')];
         logits = structuredGridCellLogits(
-          policy, features, tokens!, towerIdx, zoneIdx, cellFeatures,
+          policy, features, tokens as EntityPointerTokens,
+          towerIdx, zoneIdx, cellFeatures,
         );
       } else {
         if (policy.placement === 'topk4' && head === 'branch') {

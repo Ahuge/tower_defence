@@ -263,6 +263,22 @@ RL_DISABLED_KINDS=sell python3 ml/desktop/rl/train_ppo.py --structured --faction
   --anchor-data 'ml/desktop/rl/sbc/arcane/*.jsonl' --anchor-coef 1.0 --anchor-final 0.1
 ```
 
+### Evaluation hygiene (2026-12-20)
+
+- Seed `50007` is retired: it has been reused for many sequential selection
+  rounds. `eval_protocol.py` rejects it unless `--allow-legacy-seeds` is
+  passed. Use `eval_protocol.FRESH_SEED_STARTS` (310007, 420011, 530017,
+  640021) and `--require-fresh`; add standard-30 (`--waves 30`), Random
+  maps (`--maps random`), and sampled play (`--stochastic --repeats`) to
+  every adoption gate.
+- `ablate_features.py` runs the same eval with `RL_ZERO_FEATURES=v7|v8`
+  to test whether a widened state block actually caused the measured
+  gain. A gain that survives zeroing the new features is not caused by
+  them.
+- `eval_protocol.py` supports standard-30 on fresh seeds directly
+  (`--waves 30 --seed-start 310007 --n-seeds 25`).
+
+
 #### Sampled play and soft-target distillation
 
 Both legacy teachers win more when they **sample** their moves than when
@@ -1123,6 +1139,64 @@ shared state-v8 flat StructuredActorCritic from per-faction teacher rollouts
 by joint log-prob + value MSE. The 30-epoch shared student was evaluated
 zero-shot across all 11 factions; see `shared_distillation_zero_shot.csv`.
 
+Since 2026-12-20 the shared distiller also supports:
+- `--soft`: consume per-head teacher distributions recorded with
+  `run_episode.mts --soft-targets`. The full 10-head loss covers
+  sell/send/frontier/manage/cell placement, using the recorded conditional
+  masks for alternative parents (the old `soft_loss` covers only
+  build/wait/upgrade and is used for the legacy 441-dim data).
+- `--pt-out`: best-in-memory `.pt` checkpoint (policy + optimizer + state
+  version metadata), not just JSON.
+- `--gamma`, `--value-coef`, `--normalize-returns`, `--grad-clip`,
+  `--device`, and actor-NLL checkpoint selection.
+
+`run_episode.mts --soft-targets` (or `RL_SOFT_TARGETS=1`) records masked
+per-head teacher distributions and conditional parent masks in every
+trajectory row; `RLBrain` must have a structured policy loaded. Generate
+teacher data on fresh seeds and evaluate the student with sampled play.
+
+
+
+### Entity-set v2 transformer (state v9, 2026-12-21)
+
+The next-generation generic policy is `arch: entity_set_v2`
+(`EntitySetActorCritic` in `policy.py`, mirrored in pure TypeScript in
+`RLBrain.ts`). It consumes structured state v9 (1907 dims), which packs
+semantic entity tokens instead of flat slot features:
+
+- global 75
+- 8 build tokens x 32 (present, affordable, cost, onboard count, 28-dim
+  `towerDefinitionFeaturesV2` vector)
+- 32 tower tokens x 40 (present, level, upgrade/cost/sell, zone, col/row,
+  cells/range, damage/upgrade stats, 28-dim definition vector)
+- 12 zone tokens x 18 (v4–v8 zone features + centroid)
+- 8 frontier tokens x 10 (mechanic one-hot, actionable, income, growth)
+
+The network is a d=128, 2-layer Pre-LN 4-head masked self-attention
+encoder over active tokens with per-type encoders. Action heads are
+pointer queries over the matching entity tokens (`buildTower`,
+`upgradeTarget`, `sellTarget`, `manageTarget`), cross-attention
+`buildZone` from `[global, chosen build token]` to zones, and
+parent-conditioned heads for `branch`/`send`/`frontierBuy`/`manageAction`.
+The critic is decoupled and predicts a 41-bin symlog two-hot distribution
+whose expectation is the scalar value.
+
+Training entry points:
+
+```bash
+python3 ml/desktop/rl/distill_shared.py --data 'trajectories/*.jsonl' \
+  --out shared-es.json --arch entity_set_v2 --soft
+python3 ml/desktop/rl/train_ppo.py --structured --arch entity_set_v2 \
+  --init-policy shared-es.json --train-factions arcane,mechanical
+```
+
+`make_entity_set_fixture.py` regenerates the Python<->TS parity fixture
+(`entity-set-parity.json`) and the 61-token latency benchmark state
+(`entity-set-bench-state.json`). Gate 1 status: parity (<1e-4),
+permutation equivariance (<1e-5), and export size (4.81 MB < 5 MB) pass;
+single-decision latency on the max 61-token board is ~7 ms and does not
+meet the <2 ms pure-TS target. Phase 2 is on hold pending a latency
+decision.
 
 ### Scaled shared distillation (2026-12-19)
 

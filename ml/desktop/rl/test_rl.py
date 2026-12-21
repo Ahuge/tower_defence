@@ -341,6 +341,23 @@ def test_per_faction_action_and_state_dims():
     assert env.state_dim('arcane', 8) == env.STATE_DIM_V8 == 122
     assert len(env.action_names('arcane')) == 86
     assert len(env.state_names('arcane', 8)) == 122
+    # v9: semantic entity-token pack (1907 dims), layout offsets mirrored
+    # with RLBrain.ts and the EntitySetActorCritic token block specs.
+    assert env.STRUCTURED_TOWER_DEF_V2_DIM == 28
+    assert env.STRUCTURED_V9_GLOBAL_DIM == 75
+    assert env.STRUCTURED_V9_BUILD_START == 75
+    assert env.STRUCTURED_V9_TOWER_START == 331
+    assert env.STRUCTURED_V9_ZONE_START == 1611
+    assert env.STRUCTURED_V9_FRONTIER_START == 1827
+    assert env.STRUCTURED_STATE_DIM_V9 == 1907
+    assert env.state_dim('arcane', 9) == 1907
+    names_v9 = env.state_names('arcane', 9)
+    assert len(names_v9) == 1907
+    assert names_v9[0] == 'v9_global_core_0'
+    assert names_v9[env.STRUCTURED_V9_BUILD_START] == 'v9_build0_0'
+    assert names_v9[env.STRUCTURED_V9_TOWER_START] == 'v9_tower0_0'
+    assert names_v9[env.STRUCTURED_V9_ZONE_START] == 'v9_zone0_0'
+    assert names_v9[env.STRUCTURED_V9_FRONTIER_START] == 'v9_frontier0_0'
 
     # 8-tower factions get one extra build slot and one extra base feature.
     for f in ('mechanical', 'nature', 'aliens'):
@@ -683,6 +700,743 @@ def test_structured_policy():
     print('structured policy evaluate / export-load / PPO step / warmup / anchor: OK')
 
 
+def test_gae_truncation_bootstrap():
+    """Time-limit truncation bootstraps V(s_T); death does not."""
+    trunc = [
+        {'reward': 0.0, 'value': 1.0, 'done': False},
+        {'reward': 0.5, 'value': 2.0, 'done': True, 'truncated': True,
+         'bootstrap_value': 3.0},
+    ]
+    env.compute_gae([trunc], gamma=0.9, lam=1.0)
+    # A_1 = 0.5 + 0.9*3 - 2 = 1.2; A_0 = 0 + 0.9*2 - 1 + 0.9*1.2 = 1.88
+    assert np.allclose([s['advantage'] for s in trunc], [1.88, 1.2]), trunc
+    assert np.allclose([s['return'] for s in trunc], [2.88, 3.2])
+
+    death = [
+        {'reward': 0.0, 'value': 1.0, 'done': False},
+        {'reward': -1.0, 'value': 2.0, 'done': True},
+    ]
+    env.compute_gae([death], gamma=0.9, lam=1.0)
+    # A_1 = -1 - 2 = -3; A_0 = 0 + 0.9*2 - 1 + 0.9*(-3) = -1.9
+    assert np.allclose([s['advantage'] for s in death], [-1.9, -3.0])
+    print('GAE truncation bootstrap vs death terminal: OK')
+
+
+def test_potential_shaping_truncation_and_wave_gamma():
+    import sys
+    if 'torch' not in sys.modules:
+        try:
+            import torch  # noqa: F401
+        except ImportError:
+            print('potential shaping truncation: SKIPPED (no torch)')
+            return
+    import train_ppo
+    s0 = [0.0] * env.STRUCTURED_STATE_DIM_V2
+    s1 = list(s0)
+    s0[441 + 1] = np.log1p(10.0) / 10.0
+    s1[441 + 1] = np.log1p(20.0) / 10.0
+    phi = train_ppo.structured_board_potential(np.array([s0, s1], dtype=np.float32))
+
+    # Truncation keeps phi(s_T) rather than forcing it to 0.
+    ep = [{'state': s0, 'reward': 0.0, 'wave': 5},
+          {'state': s1, 'reward': 0.0, 'wave': 6, 'truncated': True}]
+    train_ppo.add_potential_shaping([ep], gamma=0.9, coef=1.0,
+                                    wave_gamma=0.5, wave_lam=0.9)
+    assert np.isclose(ep[0]['reward'], 0.5 * phi[1] - phi[0], atol=1e-5)
+    assert np.isclose(ep[1]['reward'], 0.5 * phi[1] - phi[1], atol=1e-5), ep[1]
+
+    # True terminal still has next potential 0.
+    ep2 = [{'state': s0, 'reward': 0.0, 'wave': 5},
+           {'state': s1, 'reward': 0.0, 'wave': 6}]
+    train_ppo.add_potential_shaping([ep2], gamma=0.9, coef=1.0,
+                                    wave_gamma=0.5, wave_lam=0.9)
+    assert np.isclose(ep2[1]['reward'], -phi[1], atol=1e-5)
+    print('potential shaping truncation + wave-gamma: OK')
+
+
+def test_grouped_advantage_normalization():
+    from train_ppo import normalize_advantages_by_group
+    batch = {
+        'advantages': np.array([1.0, 2.0, 3.0, 10.0, 20.0, 30.0], dtype=np.float32),
+        'groups': np.array(['endless', 'endless', 'endless',
+                            'standard', 'standard', 'standard'], dtype=object),
+    }
+    normalize_advantages_by_group(batch)
+    adv = batch['advantages']
+    for sl in (slice(0, 3), slice(3, 6)):
+        assert abs(float(adv[sl].mean())) < 1e-6, adv
+        assert abs(float(adv[sl].std()) - 1.0) < 1e-5, adv
+    # Different raw scales both become unit variance; the standard
+    # group's large raw values do not dominate the endless group.
+    assert np.allclose(adv[3:], [-1.2247449, 0.0, 1.2247449], atol=1e-5)
+    assert np.allclose(adv[:3], [-1.2247449, 0.0, 1.2247449], atol=1e-5)
+
+    no_groups = {'advantages': np.array([1.0, 2.0, 3.0], dtype=np.float32)}
+    normalize_advantages_by_group(no_groups)
+    assert abs(float(no_groups['advantages'].mean())) < 1e-6
+    print('grouped advantage normalization: OK')
+
+
+def test_base_kl_exact_and_gradient_direction():
+    try:
+        import torch
+    except ImportError:
+        print('base KL: SKIPPED (no torch)')
+        return
+    import copy
+    from policy import StructuredActorCritic
+    from train_ppo import _structured_kl_to_base
+    torch.manual_seed(0)
+    m = StructuredActorCritic(hidden=16)
+    base = copy.deepcopy(m)
+    B = 8
+    states = torch.rand(B, env.STRUCTURED_STATE_DIM)
+    masks = torch.ones(B, env.STRUCTURED_HEAD_DIM)
+    heads = torch.full((B, len(env.STRUCTURED_HEAD_NAMES)), -1, dtype=torch.long)
+    for b in range(B):
+        kind = ['build', 'wait', 'upgrade'][b % 3]
+        heads[b, 0] = env.ACTION_KINDS.index(kind)
+        if kind == 'build':
+            heads[b, env.STRUCTURED_HEAD_NAMES.index('buildTower')] = b % 8
+            heads[b, env.STRUCTURED_HEAD_NAMES.index('buildZone')] = b % 12
+        elif kind == 'upgrade':
+            heads[b, env.STRUCTURED_HEAD_NAMES.index('upgradeTarget')] = 1
+            heads[b, env.STRUCTURED_HEAD_NAMES.index('branch')] = 0
+
+    # Identical policies have exactly zero KL.
+    assert abs(_structured_kl_to_base(m, base, states, heads, masks).item()) < 1e-7
+
+    # Shift the base distribution: minimizing KL must move the policy
+    # TOWARD the base (the old detached-logprob bug moved it away).
+    with torch.no_grad():
+        base.heads['kind'].bias[env.ACTION_KINDS.index('build')] += 2.0
+    target = torch.full((len(env.ACTION_KINDS),),
+                        base.heads['kind'].bias[0].item())
+    opt = torch.optim.SGD(m.parameters(), lr=1.0)
+    for _ in range(15):
+        opt.zero_grad()
+        loss = _structured_kl_to_base(m, base, states, heads, masks)
+        loss.backward()
+        opt.step()
+    bias = m.heads['kind'].bias.detach()
+    base_bias = base.heads['kind'].bias.detach()
+    assert bias[0] > 2.5, (bias, base_bias)
+    # The old (new_logprob - detached base_logprob) objective pushed the
+    # sampled build logprob down, i.e. bias[0] toward -inf, not +2.
+    assert _structured_kl_to_base(m, base, states, heads, masks).item() < 0.05
+
+    # All structured architectures (flat, entity pointer, topk4/grid4,
+    # residual) must support the exact-KL helper. The residual arch
+    # needs its token encoders for pointer heads.
+    from policy import (EntityPointerActorCritic,
+                        ResidualEntityPointerActorCritic)
+    for cls, kwargs in [
+        (EntityPointerActorCritic, {}),
+        (EntityPointerActorCritic, {'placement': 'topk4'}),
+        (EntityPointerActorCritic, {'placement': 'grid4'}),
+        (ResidualEntityPointerActorCritic, {}),
+    ]:
+        em = cls(state_dim=env.STRUCTURED_STATE_DIM_V6, hidden=16, **kwargs)
+        eb = copy.deepcopy(em)
+        est = torch.rand(4, env.STRUCTURED_STATE_DIM_V6)
+        emask = torch.ones(4, env.STRUCTURED_HEAD_DIM)
+        eh = torch.full((4, len(env.STRUCTURED_HEAD_NAMES)), -1,
+                        dtype=torch.long)
+        eh[:, 0] = env.ACTION_KINDS.index('wait')
+        assert abs(_structured_kl_to_base(
+            em, eb, est, eh, emask).item()) < 1e-7
+    print('base-KL exact distribution + gradient direction: OK')
+
+
+def test_value_clip_disabled_by_default():
+    """PPO must not reuse the 0.2 policy ratio clip for raw returns."""
+    import inspect
+    import train_ppo
+    sig = inspect.signature(train_ppo.ppo_update)
+    assert sig.parameters['clip_value'].default is False
+    assert sig.parameters['value_clip'].default is None  # resolved from --value-clip (1.0)
+
+    try:
+        import torch
+    except ImportError:
+        print('value clip defaults: OK (no torch)')
+        return
+    from policy import StructuredActorCritic
+    torch.manual_seed(0)
+    m = StructuredActorCritic(hidden=8)
+    states = torch.rand(4, env.STRUCTURED_STATE_DIM)
+    heads = torch.tensor([[1, -1, -1, -1, -1, -1, -1, -1, -1, -1]] * 4)
+    masks = torch.ones(4, env.STRUCTURED_HEAD_DIM)
+    lp, ent, v = m.evaluate(states, heads, masks)
+    batch = {
+        'states': states.numpy(), 'actions': np.zeros(4, dtype=np.int64),
+        'old_logprobs': lp.detach().numpy(), 'old_values': np.zeros(4, dtype=np.float32),
+        'masks': masks.numpy(), 'heads': heads.numpy(),
+        'advantages': np.zeros(4, dtype=np.float32),
+        # Deliberately far outside the old +/-0.2 clip.
+        'returns': np.full(4, 8.0, dtype=np.float32),
+    }
+    opt = torch.optim.SGD(m.parameters(), lr=0.1)
+    before = m.value_head.bias.detach().item()
+    for _ in range(5):
+        train_ppo.ppo_update(m, opt, batch, torch.device('cpu'), 0.2, 1, 4,
+                             0.0, 1.0)
+    after = m.value_head.bias.detach().item()
+    assert abs(after - before) > 0.01, (before, after)
+    print('value clip disabled by default + raw-return learning: OK')
+
+
+def test_entity_unknown_roster_gets_zero_def():
+    try:
+        import torch
+    except ImportError:
+        print('entity unknown roster: SKIPPED (no torch)')
+        return
+    from policy import EntityPointerActorCritic
+    m = EntityPointerActorCritic(hidden=8)
+    state = torch.zeros(1, env.STRUCTURED_STATE_DIM_V6)
+    # Slot 0 occupied, roster feature 0 = branch-only/unknown.
+    from policy import _V6_TOWER_START, STRUCTURED_TOWER_SLOT_DIM
+    off = _V6_TOWER_START
+    state[0, off] = 1.0
+    state[0, off + 1] = 0.0
+    _, _, tokens = m._encode(state)
+    # Compare against a normal tower with slot 1's definition.
+    state2 = state.clone()
+    state2[0, off + 1] = 1.0 / 8.0
+    _, _, tokens2 = m._encode(state2)
+    assert not torch.allclose(tokens['tower'], tokens2['tower'])
+    print('entity unknown-roster zero def (no slot-0 collision): OK')
+
+
+def test_distill_shared_soft_and_pt_checkpoint():
+    try:
+        import torch  # noqa: F401
+    except ImportError:
+        print('distill shared soft/.pt: SKIPPED (no torch)')
+        return
+    import subprocess
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        rows = []
+        for ep in range(2):
+            for step in range(3):
+                rows.append({
+                    'episode': ep, 'step': step,
+                    'state': [0.01 * (ep + 1)] * env.STRUCTURED_STATE_DIM_V8,
+                    'heads': [env.ACTION_KINDS.index('wait')] + [-1] * 9,
+                    'mask': [1] * env.STRUCTURED_HEAD_DIM,
+                    'reward': 0.1, 'done': step == 2,
+                })
+        data = d / 'traj.jsonl'
+        data.write_text('\n'.join(json.dumps(r) for r in rows) + '\n')
+        out = d / 'policy.json'
+        subprocess.run([
+            sys.executable, str(Path(__file__).parent / 'distill_shared.py'),
+            '--data', str(data), '--out', str(out), '--epochs', '1',
+            '--batch', '4', '--val-every', '2', '--hidden', '16',
+            '--pt-out', str(d / 'ckpt.pt'),
+        ], check=True, capture_output=True)
+        assert out.exists() and (d / 'ckpt.pt').exists()
+        ckpt = torch.load(d / 'ckpt.pt', map_location='cpu', weights_only=False)
+        assert ckpt['state_dim'] == env.STRUCTURED_STATE_DIM_V8
+        assert 'policy_state' in ckpt and 'optimizer_state' in ckpt
+        assert (d / 'ckpt.pt').stat().st_size > 0
+
+        # Soft-target path: synthesize teacher distributions for the
+        # same rows (kind one-hot + conditional build heads) and ensure
+        # the trainer can consume them and export a checkpoint.
+        for r in rows:
+            kind = [0.0] * len(env.ACTION_KINDS)
+            kind[env.ACTION_KINDS.index('wait')] = 1.0
+            r['soft'] = {
+                'kind': kind, 'tower': [0.0] * env.MAX_BUILD_SLOTS,
+                'zone': [[0.0] * env.ZONE_DIM
+                         for _ in range(env.MAX_BUILD_SLOTS)],
+                'upgradeSlot': -1, 'branchSlot': -1,
+            }
+        data.write_text('\n'.join(json.dumps(r) for r in rows) + '\n')
+        subprocess.run([
+            sys.executable, str(Path(__file__).parent / 'distill_shared.py'),
+            '--data', str(data), '--out', str(out), '--epochs', '1',
+            '--batch', '4', '--val-every', '2', '--hidden', '16',
+            '--soft', '--normalize-returns',
+        ], check=True, capture_output=True)
+        assert out.with_suffix('.pt').exists()
+    print('distill_shared --pt-out + --soft + normalized returns: OK')
+
+def test_full_soft_loss_real_shape():
+    """The full 10-head soft loss must consume realistic recorded rows.
+
+    Regression for the run_episode `--soft-targets` format: every
+    argument head distribution plus conditional parent masks, including
+    empty rows (no legal tower/zone/target) that need rectangular
+    padding.
+    """
+    try:
+        import torch
+    except ImportError:
+        print('full soft loss: SKIPPED (no torch)')
+        return
+    from policy import StructuredActorCritic
+    from distill_structured import soft_tensors, soft_loss_full
+    B = 4
+    nH = len(env.STRUCTURED_HEAD_NAMES)
+    state = [0.01] * env.STRUCTURED_STATE_DIM_V8
+    mask = [1] * env.STRUCTURED_HEAD_DIM
+    heads = [env.ACTION_KINDS.index('build'), 0, 0, -1, -1, -1, -1, -1, -1, -1]
+    soft = {
+        'kind': [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        'buildTower': [1.0] + [0.0] * 7,
+        'buildZone': [[1.0] + [0.0] * 11] + [[0.0] * 12] * 7,
+        'upgradeTarget': [0.0] * 32,
+        'branch': [[0.0] * 4] * 32,
+        'sellTarget': [0.0] * 32,
+        'send': [0.0] * 8,
+        'frontierBuy': [0.0] * 2,
+        'manageTarget': [0.0] * 8,
+        'manageAction': [[0.0] * 3] * 8,
+        'buildZoneMasks': [[1] * 12] + [[0] * 12] * 7,
+        'branchMasks': [[0] * 4] * 32,
+        'manageActionMasks': [[0] * 3] * 8,
+    }
+    rows = [{'state': state, 'mask': mask, 'heads': heads, 'soft': soft}
+            for _ in range(B)]
+    Q = soft_tensors([rows])
+    assert Q['zone'].shape == (B, 8, 12), Q['zone'].shape
+    assert Q['branch_masks'].shape == (B, 32, 4)
+    m = StructuredActorCritic(state_dim=env.STRUCTURED_STATE_DIM_V8, hidden=16)
+    feats, _ = m.trunk(torch.tensor([state] * B, dtype=torch.float32))
+    loss = soft_loss_full(m, feats, Q)
+    assert loss.shape == (B,) and torch.isfinite(loss).all()
+    loss.mean().backward()
+    # A build+tower+zone one-hot teacher must have finite NLL; the
+    # build kind is legal under this mask, so the loss is < inf.
+    assert float(loss.mean()) > 0
+    print('full 10-head soft loss with conditional masks: OK')
+
+
+def _entity_set_state(rng, n_build=4, n_tower=4, n_frontier=3):
+    """Build a state-v9 token pack with active slots and a matching mask."""
+    state = [0.0] * env.STRUCTURED_STATE_DIM_V9
+    for k in range(env.STRUCTURED_V9_GLOBAL_DIM):
+        state[env.STRUCTURED_V9_GLOBAL_START + k] = rng.random()
+    builds = sorted(rng.sample(range(env.STRUCTURED_V9_BUILD_SLOTS), n_build))
+    for slot in builds:
+        off = env.STRUCTURED_V9_BUILD_START + slot * env.STRUCTURED_V9_BUILD_TOKEN_DIM
+        state[off] = 1.0
+        for k in range(1, env.STRUCTURED_V9_BUILD_TOKEN_DIM):
+            state[off + k] = rng.random()
+    towers = sorted(rng.sample(range(env.STRUCTURED_V9_TOWER_SLOTS), n_tower))
+    for slot in towers:
+        off = env.STRUCTURED_V9_TOWER_START + slot * env.STRUCTURED_V9_TOWER_TOKEN_DIM
+        state[off] = 1.0
+        for k in range(1, env.STRUCTURED_V9_TOWER_TOKEN_DIM):
+            state[off + k] = rng.random()
+    for slot in range(env.STRUCTURED_V9_ZONE_SLOTS):
+        off = env.STRUCTURED_V9_ZONE_START + slot * env.STRUCTURED_V9_ZONE_TOKEN_DIM
+        for k in range(env.STRUCTURED_V9_ZONE_TOKEN_DIM):
+            state[off + k] = rng.random()
+    frontiers = sorted(rng.sample(range(env.STRUCTURED_V9_FRONTIER_SLOTS), n_frontier))
+    for slot in frontiers:
+        off = env.STRUCTURED_V9_FRONTIER_START + slot * env.STRUCTURED_V9_FRONTIER_TOKEN_DIM
+        state[off] = 1.0
+        for k in range(1, env.STRUCTURED_V9_FRONTIER_TOKEN_DIM):
+            state[off + k] = rng.random()
+    return state, {'build': builds, 'tower': towers, 'frontier': frontiers}
+
+
+def _entity_set_swap(state, group, a, b):
+    """Return a copy of state with two slot tokens of `group` swapped."""
+    starts = {
+        'build': (env.STRUCTURED_V9_BUILD_START, env.STRUCTURED_V9_BUILD_TOKEN_DIM),
+        'tower': (env.STRUCTURED_V9_TOWER_START, env.STRUCTURED_V9_TOWER_TOKEN_DIM),
+        'zone': (env.STRUCTURED_V9_ZONE_START, env.STRUCTURED_V9_ZONE_TOKEN_DIM),
+        'frontier': (env.STRUCTURED_V9_FRONTIER_START,
+                     env.STRUCTURED_V9_FRONTIER_TOKEN_DIM),
+    }
+    start, width = starts[group]
+    out = list(state)
+    oa, ob = start + a * width, start + b * width
+    out[oa:oa + width], out[ob:ob + width] = (
+        state[ob:ob + width], state[oa:oa + width])
+    return out
+
+
+def test_entity_set_policy():
+    try:
+        import torch
+        import train_ppo
+    except ImportError:
+        print('entity_set_v2 policy: SKIPPED (no torch)')
+        return
+    import random
+    from policy import EntitySetActorCritic, HEAD_OFFSETS, load_any_policy
+    from distill_structured import soft_loss, soft_loss_full, soft_tensors
+    torch.manual_seed(0)
+    m = EntitySetActorCritic()
+    with torch.no_grad():
+        for n, p in m.named_parameters():
+            p.normal_(0, 0.1)
+    rng = random.Random(5)
+    states = torch.stack([torch.tensor(_entity_set_state(rng)[0])
+                          for _ in range(len(env.ACTION_KINDS))])
+    states = states.float()
+    names = list(env.STRUCTURED_HEAD_NAMES)
+    B = states.shape[0]
+    masks = torch.zeros(B, env.STRUCTURED_HEAD_DIM)
+    heads = torch.full((B, len(names)), -1, dtype=torch.long)
+    for b, kind in enumerate(env.ACTION_KINDS):
+        k = env.ACTION_KINDS.index(kind)
+        heads[b, 0] = k
+        mp = masks[b]
+        lo, hi = HEAD_OFFSETS['kind']
+        mp[lo + k] = 1
+        if kind == 'build':
+            lo, hi = HEAD_OFFSETS['buildTower']
+            mp[lo:hi] = 1
+            heads[b, names.index('buildTower')] = 1
+            lo, hi = HEAD_OFFSETS['buildZone']
+            mp[lo:hi] = 1
+            heads[b, names.index('buildZone')] = 2
+        elif kind == 'upgrade':
+            lo, hi = HEAD_OFFSETS['upgradeTarget']
+            mp[lo:hi] = 1
+            heads[b, names.index('upgradeTarget')] = 1
+            lo, hi = HEAD_OFFSETS['branch']
+            mp[lo:hi] = 1
+            heads[b, names.index('branch')] = 0
+        elif kind in ('sell', 'send', 'frontierBuy'):
+            h = {'sell': 'sellTarget', 'send': 'send',
+                 'frontierBuy': 'frontierBuy'}[kind]
+            lo, hi = HEAD_OFFSETS[h]
+            mp[lo:hi] = 1
+            heads[b, names.index(h)] = 0
+        elif kind == 'frontierManage':
+            for h, idx in (('manageTarget', 0), ('manageAction', 1)):
+                lo, hi = HEAD_OFFSETS[h]
+                mp[lo:hi] = 1
+                heads[b, names.index(h)] = idx
+    lp, ent, v = m.evaluate(states, heads, masks)
+    assert lp.shape == (B,) and ent.shape == (B,) and v.shape == (B,)
+    assert torch.isfinite(lp).all() and torch.isfinite(v).all()
+
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / 'entity_set.json'
+        m.export_json(path)
+        data = json.loads(path.read_text())
+        assert data['arch'] == 'entity_set_v2'
+        assert data['structured_state_version'] == 9
+        assert data['state_dim'] == env.STRUCTURED_STATE_DIM_V9
+        assert data['hidden'] == [128, 128]
+        assert data['critic_hidden'] == [64, 64]
+        assert data['value_bins'] == 41
+        assert data['value_symlog_min'] == -10
+        assert data['value_symlog_max'] == 10
+        assert path.stat().st_size < 5_000_000, path.stat().st_size
+        m2 = load_any_policy(path)
+        assert isinstance(m2, EntitySetActorCritic)
+        lp2, _, v2 = m2.evaluate(states, heads, masks)
+        assert torch.allclose(lp, lp2, atol=1e-4)
+        assert torch.allclose(v, v2, atol=1e-3)
+
+    # Exact masked KL helper and PPO update with entity-set tokens.
+    base = EntitySetActorCritic()
+    with torch.no_grad():
+        for p in base.parameters():
+            p.normal_(0, 0.1)
+    kl = train_ppo._structured_kl_to_base(m, base, states, heads, masks)
+    assert torch.isfinite(kl) and kl.item() >= -1e-5, kl
+    batch = {
+        'states': states.numpy(), 'heads': heads.numpy(),
+        'actions': np.zeros(B, dtype=np.int64),
+        'old_logprobs': lp.detach().numpy(), 'old_values': v.detach().numpy(),
+        'masks': masks.numpy(),
+        'advantages': np.linspace(-1, 1, B).astype(np.float32),
+        'returns': np.ones(B, dtype=np.float32),
+    }
+    stats = train_ppo.ppo_update(
+        m, torch.optim.Adam(m.parameters(), lr=1e-3), batch,
+        torch.device('cpu'), 0.2, 1, 4, 0.01, 0.5,
+        base_policy=base, base_kl_coef=0.1)
+    assert all(np.isfinite(x) for x in stats.values()), stats
+
+    # soft_loss (per-row expected joint NLL) and soft_loss_full with tokens.
+    feats, _, tokens = m._encode(states)
+    q = {
+        'kind': torch.zeros(B, len(env.ACTION_KINDS)),
+        'tower': torch.zeros(B, env.STRUCTURED_ACTION_HEADS['buildTower']),
+        'zone': torch.zeros(B, env.STRUCTURED_ACTION_HEADS['buildTower'],
+                            env.STRUCTURED_ACTION_HEADS['buildZone']),
+        'up': torch.full((B,), -1, dtype=torch.long),
+        'branch': torch.full((B,), -1, dtype=torch.long),
+    }
+    q['kind'][:, env.ACTION_KINDS.index('wait')] = 1.0
+    kind_mask_full = masks.clone()
+    lo, hi = HEAD_OFFSETS['kind']
+    kind_mask_full[:, lo:hi] = 1
+    sl = soft_loss(m, feats, kind_mask_full, q, tokens=tokens)
+    assert sl.shape == (B,) and torch.isfinite(sl).all()
+    wait_heads = heads.clone()
+    wait_heads[:, 0] = env.ACTION_KINDS.index('wait')
+    assert torch.allclose(sl, -m.evaluate(states, wait_heads, kind_mask_full)[0],
+                          atol=1e-4)
+
+    soft = {
+        'kind': [0.0] * len(env.ACTION_KINDS),
+        'buildTower': [1.0] + [0.0] * 7,
+        'buildZone': [[1.0] + [0.0] * 11] + [[0.0] * 12] * 7,
+        'upgradeTarget': [0.0] * 32,
+        'branch': [[0.0] * 4] * 32,
+        'sellTarget': [0.0] * 32,
+        'send': [0.0] * 8,
+        'frontierBuy': [0.0] * 2,
+        'manageTarget': [0.0] * 8,
+        'manageAction': [[0.0] * 3] * 8,
+        'buildZoneMasks': [[1] * 12] + [[0] * 12] * 7,
+        'branchMasks': [[0] * 4] * 32,
+        'manageActionMasks': [[0] * 3] * 8,
+    }
+    soft['kind'][env.ACTION_KINDS.index('wait')] = 1.0
+    rows = [{'state': states[0].tolist(), 'mask': masks[0].tolist(),
+             'heads': heads[0].tolist(), 'soft': soft} for _ in range(2)]
+    Q = soft_tensors([rows])
+    tok2 = {k: v[:2] for k, v in tokens.items()}
+    sl_full = soft_loss_full(m, feats[:2], {k: v[:2] for k, v in Q.items()},
+                             tokens=tok2)
+    assert sl_full.shape == (2,) and torch.isfinite(sl_full).all()
+    sl_full.mean().backward()
+    print('entity_set_v2 policy export/load/KL/PPO/soft: OK')
+
+
+def test_entity_set_soft_loss_full_all_kinds():
+    try:
+        import torch
+    except ImportError:
+        print('entity_set_v2 full soft loss: SKIPPED (no torch)')
+        return
+    import random
+    from policy import EntitySetActorCritic
+    from distill_structured import soft_loss_full, soft_tensors
+    torch.manual_seed(17)
+    m = EntitySetActorCritic().eval()
+    with torch.no_grad():
+        for p in m.parameters():
+            p.normal_(0, 0.1)
+    rng = random.Random(21)
+    names = list(env.STRUCTURED_HEAD_NAMES)
+    all_mask = [1] * env.STRUCTURED_HEAD_DIM
+    states, heads_rows, soft_rows = [], [], []
+    for kind_i, kind in enumerate(env.ACTION_KINDS):
+        state, active = _entity_set_state(rng, n_build=4, n_tower=4, n_frontier=3)
+        states.append(state)
+        heads = [-1] * len(names)
+        heads[0] = kind_i
+        soft = {
+            'kind': [0.0] * len(env.ACTION_KINDS),
+            'buildTower': [0.0] * env.STRUCTURED_ACTION_HEADS['buildTower'],
+            'buildZone': [[0.0] * env.STRUCTURED_ACTION_HEADS['buildZone']
+                          for _ in range(env.STRUCTURED_ACTION_HEADS['buildTower'])],
+            'upgradeTarget': [0.0] * env.STRUCTURED_ACTION_HEADS['upgradeTarget'],
+            'branch': [[0.0] * env.STRUCTURED_ACTION_HEADS['branch']
+                       for _ in range(env.STRUCTURED_ACTION_HEADS['upgradeTarget'])],
+            'sellTarget': [0.0] * env.STRUCTURED_ACTION_HEADS['sellTarget'],
+            'send': [0.0] * env.STRUCTURED_ACTION_HEADS['send'],
+            'frontierBuy': [0.0] * env.STRUCTURED_ACTION_HEADS['frontierBuy'],
+            'manageTarget': [0.0] * env.STRUCTURED_ACTION_HEADS['manageTarget'],
+            'manageAction': [[0.0] * env.STRUCTURED_ACTION_HEADS['manageAction']
+                             for _ in range(env.STRUCTURED_ACTION_HEADS['manageTarget'])],
+            'buildZoneMasks': [[1] * env.STRUCTURED_ACTION_HEADS['buildZone']
+                               for _ in range(env.STRUCTURED_ACTION_HEADS['buildTower'])],
+            'branchMasks': [[1] * env.STRUCTURED_ACTION_HEADS['branch']
+                            for _ in range(env.STRUCTURED_ACTION_HEADS['upgradeTarget'])],
+            'manageActionMasks': [[1] * env.STRUCTURED_ACTION_HEADS['manageAction']
+                                  for _ in range(env.STRUCTURED_ACTION_HEADS['manageTarget'])],
+        }
+        soft['kind'][kind_i] = 1.0
+        if kind == 'build':
+            t_slot, z_slot = active['build'][1], 3
+            soft['buildTower'][t_slot] = 1.0
+            soft['buildZone'][t_slot][z_slot] = 1.0
+            heads[names.index('buildTower')] = t_slot
+            heads[names.index('buildZone')] = z_slot
+        elif kind == 'upgrade':
+            t_slot, br = active['tower'][1], 2
+            soft['upgradeTarget'][t_slot] = 1.0
+            soft['branch'][t_slot][br] = 1.0
+            heads[names.index('upgradeTarget')] = t_slot
+            heads[names.index('branch')] = br
+        elif kind == 'sell':
+            t_slot = active['tower'][2]
+            soft['sellTarget'][t_slot] = 1.0
+            heads[names.index('sellTarget')] = t_slot
+        elif kind == 'send':
+            s_slot = 5
+            soft['send'][s_slot] = 1.0
+            heads[names.index('send')] = s_slot
+        elif kind == 'frontierBuy':
+            f_slot = 1
+            soft['frontierBuy'][f_slot] = 1.0
+            heads[names.index('frontierBuy')] = f_slot
+        elif kind == 'frontierManage':
+            f_slot, action = active['frontier'][1], 2
+            soft['manageTarget'][f_slot] = 1.0
+            soft['manageAction'][f_slot][action] = 1.0
+            heads[names.index('manageTarget')] = f_slot
+            heads[names.index('manageAction')] = action
+        heads_rows.append(heads)
+        soft_rows.append({'state': state, 'mask': all_mask, 'heads': heads,
+                          'soft': soft})
+    states_t = torch.tensor(states, dtype=torch.float32)
+    heads_t = torch.tensor(heads_rows, dtype=torch.long)
+    masks_t = torch.ones(len(states), env.STRUCTURED_HEAD_DIM)
+    Q = soft_tensors([soft_rows])
+    feats, _, tokens = m._encode(states_t)
+    sl = soft_loss_full(m, feats, Q, tokens=tokens)
+    assert sl.shape == (len(states),) and torch.isfinite(sl).all()
+    ref, _, _ = m.evaluate(states_t, heads_t, masks_t)
+    assert torch.allclose(sl, -ref, atol=1e-4), (sl + ref).abs().max().item()
+    sl.mean().backward()
+    print('entity_set_v2 full soft loss (all kinds): OK')
+
+
+def test_entity_set_permutation_equivariance():
+    try:
+        import torch
+    except ImportError:
+        print('entity_set_v2 permutation equivariance: SKIPPED (no torch)')
+        return
+    import random
+    from policy import EntitySetActorCritic
+    torch.manual_seed(3)
+    m = EntitySetActorCritic().double().eval()
+    with torch.no_grad():
+        for p in m.parameters():
+            p.normal_(0, 0.05)
+    rng = random.Random(9)
+    state, active = _entity_set_state(rng, n_build=5, n_tower=5, n_frontier=4)
+
+    def run(s):
+        with torch.no_grad():
+            feats, val, tok = m._encode(torch.tensor([s], dtype=torch.double))
+            logs = {}
+            for h in ('kind', 'buildTower', 'buildZone', 'upgradeTarget',
+                      'branch', 'sellTarget', 'send', 'frontierBuy',
+                      'manageTarget', 'manageAction'):
+                if h == 'buildZone':
+                    p = m._gather_token(tok, 'build', torch.tensor([0], dtype=torch.long),
+                                        env.STRUCTURED_V9_BUILD_SLOTS)
+                    q = torch.tanh(m.build_zone_query(
+                        torch.cat([tok['global'], p], dim=-1)))
+                    logs[h] = (torch.einsum('bd,bnd->bn', q, tok['zone']) / (128 ** 0.5))[0]
+                elif h in ('buildTower', 'upgradeTarget', 'sellTarget', 'manageTarget'):
+                    group = {'buildTower': 'build', 'upgradeTarget': 'tower',
+                             'sellTarget': 'tower', 'manageTarget': 'frontier'}[h]
+                    lin = {'buildTower': m.head_build_tower,
+                           'upgradeTarget': m.head_upgrade_target,
+                           'sellTarget': m.head_sell_target,
+                           'manageTarget': m.head_manage_target}[h]
+                    q = torch.tanh(lin(tok['global']))
+                    logs[h] = (torch.einsum('bd,bnd->bn', q, tok[group]) / (128 ** 0.5))[0]
+                elif h in ('branch', 'send', 'frontierBuy', 'manageAction'):
+                    if h == 'branch':
+                        p = m._gather_token(tok, 'tower', torch.tensor([0], dtype=torch.long),
+                                            env.STRUCTURED_V9_TOWER_SLOTS)
+                    elif h == 'manageAction':
+                        p = m._gather_token(tok, 'frontier', torch.tensor([0], dtype=torch.long),
+                                            env.STRUCTURED_V9_FRONTIER_SLOTS)
+                    else:
+                        p = torch.zeros_like(tok['global'])
+                    lin = {'branch': m.head_branch, 'send': m.head_send,
+                           'frontierBuy': m.head_frontier_buy,
+                           'manageAction': m.head_manage_action}[h]
+                    logs[h] = lin(torch.cat([tok['global'], p], dim=-1))[0]
+                else:
+                    logs[h] = m.head_logits('kind', feats, tokens=tok)[0]
+            logs['_val'] = val[0]
+            logs['_buildTok'] = tok['build'][0].clone()
+            logs['_towerTok'] = tok['tower'][0].clone()
+            logs['_zoneTok'] = tok['zone'][0].clone()
+            logs['_frontierTok'] = tok['frontier'][0].clone()
+            return logs
+
+    orig = run(state)
+    atol = 1e-5
+
+    def check_swap(group, a, b, perm_head, other_heads, token_key):
+        s2 = _entity_set_swap(state, group, a, b)
+        got = run(s2)
+        # Value and kind invariant under within-group token permutation.
+        assert torch.allclose(orig['_val'], got['_val'], rtol=0, atol=atol)
+        assert torch.allclose(orig['kind'], got['kind'], rtol=0, atol=atol)
+        # Token representations permute within the group.
+        tok = orig[token_key].clone()
+        tok[a], tok[b] = orig[token_key][b].clone(), orig[token_key][a].clone()
+        assert torch.allclose(got[token_key], tok, rtol=0, atol=atol)
+        # The pointer head logits at the swapped slots exchange.
+        expect = orig[perm_head].clone()
+        expect[a], expect[b] = orig[perm_head][b].clone(), orig[perm_head][a].clone()
+        assert torch.allclose(got[perm_head], expect, rtol=0, atol=atol), perm_head
+        # The conditioned parent-swap checks below use explicit parent indices.
+        for h in other_heads:
+            assert torch.allclose(orig[h], got[h], rtol=0, atol=atol), h
+
+    # Build slot swap: buildTower logits permute; buildZone parent check.
+    b0, b1 = active['build'][0], active['build'][1]
+    check_swap('build', b0, b1, 'buildTower', ['upgradeTarget', 'sellTarget',
+                                                'manageTarget', 'send',
+                                                'frontierBuy'], '_buildTok')
+    s2 = _entity_set_swap(state, 'build', b0, b1)
+    with torch.no_grad():
+        f1, _, t1 = m._encode(torch.tensor([state], dtype=torch.double))
+        f2, _, t2 = m._encode(torch.tensor([s2], dtype=torch.double))
+        idx0 = torch.tensor([0], dtype=torch.long)
+        p1 = m._gather_token(t1, 'build', idx0, env.STRUCTURED_V9_BUILD_SLOTS)
+        # parent token at b0 in original is at b1 in swapped; gather idx
+        p2 = t2['build'][:, b1]
+        q1 = torch.tanh(m.build_zone_query(torch.cat([t1['global'], p1], dim=-1)))
+        q2 = torch.tanh(m.build_zone_query(torch.cat([t2['global'], p2], dim=-1)))
+        assert torch.allclose(q1, q2, rtol=0, atol=atol)
+        bz1 = m.head_logits('buildZone', f1, torch.tensor([b0]), t1)
+        bz2 = m.head_logits('buildZone', f2, torch.tensor([b1]), t2)
+        assert torch.allclose(bz1, bz2, rtol=0, atol=atol)
+
+    # Tower slot swap: upgradeTarget/sellTarget permute; branch conditioned
+    # on swapped target token is invariant.
+    t0, t1_ = active['tower'][0], active['tower'][1]
+    check_swap('tower', t0, t1_, 'upgradeTarget', ['buildTower', 'manageTarget',
+                                                   'send', 'frontierBuy'], '_towerTok')
+    s3 = _entity_set_swap(state, 'tower', t0, t1_)
+    got3 = run(s3)
+    expect_sell = orig['sellTarget'].clone()
+    expect_sell[t0], expect_sell[t1_] = orig['sellTarget'][t1_].clone(), orig['sellTarget'][t0].clone()
+    assert torch.allclose(got3['sellTarget'], expect_sell, rtol=0, atol=atol)
+    with torch.no_grad():
+        feat1, _, tt1 = m._encode(torch.tensor([state], dtype=torch.double))
+        feat2, _, tt2 = m._encode(torch.tensor([s3], dtype=torch.double))
+        br1 = m.head_logits('branch', feat1, torch.tensor([t0]), tt1)
+        br2 = m.head_logits('branch', feat2, torch.tensor([t1_]), tt2)
+        assert torch.allclose(br1, br2, rtol=0, atol=atol)
+    # Zone swap: buildZone permutes.
+    z0, z1 = 0, 5
+    check_swap('zone', z0, z1, 'buildZone', ['buildTower', 'upgradeTarget',
+                                              'sellTarget', 'manageTarget'], '_zoneTok')
+    # Frontier swap: manageTarget permutes; manageAction conditioned on
+    # the swapped frontier parent token is invariant.
+    f0, f1 = active['frontier'][0], active['frontier'][1]
+    check_swap('frontier', f0, f1, 'manageTarget', ['buildTower',
+                                                     'upgradeTarget', 'sellTarget'],
+               '_frontierTok')
+    s4 = _entity_set_swap(state, 'frontier', f0, f1)
+    with torch.no_grad():
+        feat1, _, tt1 = m._encode(torch.tensor([state], dtype=torch.double))
+        feat2, _, tt2 = m._encode(torch.tensor([s4], dtype=torch.double))
+        ma1 = m.head_logits('manageAction', feat1, torch.tensor([f0]), tt1)
+        ma2 = m.head_logits('manageAction', feat2, torch.tensor([f1]), tt2)
+        assert torch.allclose(ma1, ma2, rtol=0, atol=atol)
+    print('entity_set_v2 permutation equivariance: OK')
+
+
 if __name__ == '__main__':
     test_soft_distillation_loss()
     test_structured_contract_constants()
@@ -701,4 +1455,15 @@ if __name__ == '__main__':
     test_entity_pointer_grid4_policy()
     test_residual_entity_pointer_policy()
     test_structured_policy()
+    test_gae_truncation_bootstrap()
+    test_potential_shaping_truncation_and_wave_gamma()
+    test_grouped_advantage_normalization()
+    test_base_kl_exact_and_gradient_direction()
+    test_value_clip_disabled_by_default()
+    test_entity_unknown_roster_gets_zero_def()
+    test_distill_shared_soft_and_pt_checkpoint()
+    test_full_soft_loss_real_shape()
+    test_entity_set_policy()
+    test_entity_set_soft_loss_full_all_kinds()
+    test_entity_set_permutation_equivariance()
     print('ALL TESTS DONE')

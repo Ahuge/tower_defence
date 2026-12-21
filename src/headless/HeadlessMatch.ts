@@ -87,6 +87,7 @@ export async function runMatch(
     return {
       config,
       outcome: 'error',
+      capReached: false,
       waveReached: 0,
       livesRemaining: 0,
       goldEarned: 0,
@@ -316,7 +317,28 @@ async function runMatchInner(
   // BotAI cooldown infra doesn't apply here (we call decide directly).
   let brainTicksSinceProgress = 0;
 
+  let capReached = false;
   while (simTime < maxSimMs && currentWave <= maxWaves) {
+    // Stop at the match's wave limit before opening another build
+    // phase. Without this the loop would let the brain place/upgrade
+    // for wave maxWaves+1 (and endless's waveReached would become
+    // maxWaves+1) even though that wave is never simulated.
+    const endlessCapHere = config.matchMode === 'endless'
+      && currentWave >= maxWaves;
+    if (waveMgr.betweenWaves && creepMgr.creeps.length === 0
+        && (!waveMgr.hasMoreWaves() || endlessCapHere)) {
+      if (endlessCapHere) {
+        // Clearing the endless cap is a successful time-limit
+        // truncation, not a wall-clock timeout. Keep the distinct
+        // outcome 'timeout' but mark capReached so scoring doesn't
+        // confuse it with a mid-wave maxSimMs timeout.
+        capReached = true;
+        outcome = 'timeout';
+      } else {
+        outcome = 'win';
+      }
+      break;
+    }
     // Between-waves brain loop — let the brain spend its budget
     // until it skips, then advance to the next wave.
     while (waveMgr.betweenWaves) {
@@ -333,10 +355,6 @@ async function runMatchInner(
     if (waveMgr.betweenWaves) emitFrame(true);
 
     // Advance the wave.
-    if (!waveMgr.hasMoreWaves() && creepMgr.creeps.length === 0) {
-      outcome = 'win';
-      break;
-    }
     if (waveMgr.betweenWaves) {
       const started = waveMgr.startWave(allPaths);
       if (!started) {
@@ -384,6 +402,7 @@ async function runMatchInner(
   return {
     config,
     outcome,
+    capReached,
     waveReached: currentWave,
     livesRemaining: Math.max(0, lives),
     goldEarned: statsTracker.stats.totalGoldEarned,

@@ -228,6 +228,49 @@ STRUCTURED_STATE_DIM_V7 = STRUCTURED_STATE_DIM_V6 + STRUCTURED_V7_DIM  # 868
 # role mix (12 zones x 4 roles = 48) -> 60 dims (state v8 = 928).
 STRUCTURED_V8_DIM = 60
 STRUCTURED_STATE_DIM_V8 = STRUCTURED_STATE_DIM_V7 + STRUCTURED_V8_DIM  # 928
+# Structured state v9: explicit semantic entity token pack used by
+# EntitySetActorCritic (RLBrain.ts extractStructuredStateV9, 1907 dims).
+# Layout: global 75 (34 core + 8 topology + 3 upcoming waves x9 + 6 versus)
+# + 8 build tokens x32 (4 slot + 28-dim towerDefinitionFeaturesV2)
+# + 32 tower tokens x40 (12 slot/value/pos + 28-dim def v2)
+# + 12 zone tokens x18 + 8 frontier tokens x10.
+STRUCTURED_TOWER_DEF_V2_DIM = 28
+STRUCTURED_V9_GLOBAL_CORE_DIM = 34
+STRUCTURED_V9_TOPOLOGY_DIM = 8
+STRUCTURED_V9_WAVES = 3
+STRUCTURED_V9_WAVE_DETAIL_DIM = 9
+STRUCTURED_V9_VERSUS_DIM = 6
+STRUCTURED_V9_GLOBAL_DIM = (
+    STRUCTURED_V9_GLOBAL_CORE_DIM + STRUCTURED_V9_TOPOLOGY_DIM
+    + STRUCTURED_V9_WAVES * STRUCTURED_V9_WAVE_DETAIL_DIM
+    + STRUCTURED_V9_VERSUS_DIM
+)  # 75
+STRUCTURED_V9_BUILD_SLOTS = MAX_BUILD_SLOTS
+STRUCTURED_V9_BUILD_TOKEN_DIM = 4 + STRUCTURED_TOWER_DEF_V2_DIM  # 32
+STRUCTURED_V9_TOWER_SLOTS = MAX_TOWER_TARGETS
+STRUCTURED_V9_TOWER_TOKEN_DIM = 12 + STRUCTURED_TOWER_DEF_V2_DIM  # 40
+STRUCTURED_V9_ZONE_SLOTS = ZONE_DIM
+STRUCTURED_V9_ZONE_TOKEN_DIM = 18
+STRUCTURED_V9_FRONTIER_SLOTS = MAX_OWNED_FRONTIER
+STRUCTURED_V9_FRONTIER_TOKEN_DIM = 10
+STRUCTURED_V9_GLOBAL_START = 0
+STRUCTURED_V9_BUILD_START = STRUCTURED_V9_GLOBAL_START + STRUCTURED_V9_GLOBAL_DIM  # 75
+STRUCTURED_V9_TOWER_START = (
+    STRUCTURED_V9_BUILD_START
+    + STRUCTURED_V9_BUILD_SLOTS * STRUCTURED_V9_BUILD_TOKEN_DIM
+)  # 331
+STRUCTURED_V9_ZONE_START = (
+    STRUCTURED_V9_TOWER_START
+    + STRUCTURED_V9_TOWER_SLOTS * STRUCTURED_V9_TOWER_TOKEN_DIM
+)  # 1611
+STRUCTURED_V9_FRONTIER_START = (
+    STRUCTURED_V9_ZONE_START
+    + STRUCTURED_V9_ZONE_SLOTS * STRUCTURED_V9_ZONE_TOKEN_DIM
+)  # 1827
+STRUCTURED_STATE_DIM_V9 = (
+    STRUCTURED_V9_FRONTIER_START
+    + STRUCTURED_V9_FRONTIER_SLOTS * STRUCTURED_V9_FRONTIER_TOKEN_DIM
+)  # 1907
 # grid4 cell-placement feature bank: 4 shortlisted cells x 9 geometric
 # features (state vector stays v6; features travel per build step).
 STRUCTURED_PLACEMENT_CELL_FEATURES = 9
@@ -324,6 +367,8 @@ def state_dim(faction, version=2):
     version 8 appends the global aura-network features + per-zone aura
     coverage / short-range coverage features (28 dims).
     """
+    if version >= 9:
+        return STRUCTURED_STATE_DIM_V9
     base = 10 + build_slots(faction)  # 17 for 7 slots, 18 for 8
     extra = (len(SPATIAL_FEATURE_NAMES) if version >= 3 else 0)
     extra += (len(ZONE_SPATIAL_FEATURE_NAMES) if version >= 4 else 0)
@@ -353,6 +398,44 @@ def build_towers(faction):
     return FACTION_TOWERS[faction]
 
 
+def _v9_state_names():
+    """Canonical 1907-dim names for structured state v9 (semantic tokens).
+    Layout must match RLBrain.ts extractStructuredStateV9 and the
+    STRUCTURED_V9_* offsets above."""
+    names = (
+        [f'v9_global_core_{i}' for i in range(STRUCTURED_V9_GLOBAL_CORE_DIM)]
+        + [f'v9_topology_{i}' for i in range(STRUCTURED_V9_TOPOLOGY_DIM)]
+        + [
+            f'v9_wave{k}_{j}'
+            for k in range(STRUCTURED_V9_WAVES)
+            for j in range(STRUCTURED_V9_WAVE_DETAIL_DIM)
+        ]
+        + [f'v9_versus_{i}' for i in range(STRUCTURED_V9_VERSUS_DIM)]
+    )
+    names += [
+        f'v9_build{i}_{j}'
+        for i in range(STRUCTURED_V9_BUILD_SLOTS)
+        for j in range(STRUCTURED_V9_BUILD_TOKEN_DIM)
+    ]
+    names += [
+        f'v9_tower{i}_{j}'
+        for i in range(STRUCTURED_V9_TOWER_SLOTS)
+        for j in range(STRUCTURED_V9_TOWER_TOKEN_DIM)
+    ]
+    names += [
+        f'v9_zone{i}_{j}'
+        for i in range(STRUCTURED_V9_ZONE_SLOTS)
+        for j in range(STRUCTURED_V9_ZONE_TOKEN_DIM)
+    ]
+    names += [
+        f'v9_frontier{i}_{j}'
+        for i in range(STRUCTURED_V9_FRONTIER_SLOTS)
+        for j in range(STRUCTURED_V9_FRONTIER_TOKEN_DIM)
+    ]
+    assert len(names) == STRUCTURED_STATE_DIM_V9
+    return names
+
+
 def state_names(faction, version=2):
     """Canonical state feature names for a faction.
 
@@ -365,6 +448,8 @@ def state_names(faction, version=2):
     per-zone Total Army Exposure gain, 7 per-zone topology, and 8 the
     aura-synergy / short-range coverage features.
     """
+    if version >= 9:
+        return _v9_state_names()
     towers = build_towers(faction)
     slots = build_slots(faction)
     names = [
@@ -532,8 +617,13 @@ def compute_gae(episodes, gamma=0.99, lam=0.95, wave_gamma=None, wave_lam=None):
     depend on how busy the policy is; economy towers that pay back over
     many waves were being discounted away.
 
-    V(s_{t+1}) is the recorded ``value`` of the next step; at the final
-    step of an episode (done=True) the bootstrap value is 0.
+    V(s_{t+1}) is the recorded ``value`` of the next step. At a true
+    terminal (done=True, not truncated) the bootstrap value is 0. For a
+    time/wave-limit truncation, the runner records ``truncated=True`` and
+    either a ``bootstrap_value`` (its value estimate for the state after
+    the limit) or the last in-limit ``value`` so the critic does not treat
+    survival as a zero-value terminal. Backward compatible: episodes
+    without truncation metadata behave exactly as before.
 
     Returns the same episodes list, with 'advantage' and 'return' added
     to every step dict.
@@ -546,10 +636,26 @@ def compute_gae(episodes, gamma=0.99, lam=0.95, wave_gamma=None, wave_lam=None):
         for t in reversed(range(len(ep))):
             step = ep[t]
             done = bool(step.get('done', t == len(ep) - 1))
+            truncated = bool(step.get('truncated', False))
             if t == len(ep) - 1 or done:
-                next_value = 0.0
-                g = gamma
-                l = lam
+                if truncated:
+                    # Time-limit truncation: bootstrap V(s_T), don't cut it.
+                    if 'bootstrap_value' in step:
+                        next_value = float(step['bootstrap_value'])
+                    else:
+                        next_value = float(step.get('value', 0.0))
+                    g = gamma
+                    l = lam
+                    if per_wave:
+                        dw = int(step.get('truncation_wave_delta', 1))
+                        g = wave_gamma ** dw
+                        l = wave_lam ** dw
+                    done_mask = 0.0
+                else:
+                    next_value = 0.0
+                    g = gamma
+                    l = lam
+                    done_mask = 1.0
             else:
                 next_value = float(ep[t + 1]['value'])
                 if per_wave:
@@ -559,11 +665,12 @@ def compute_gae(episodes, gamma=0.99, lam=0.95, wave_gamma=None, wave_lam=None):
                 else:
                     g = gamma
                     l = lam
+                done_mask = 0.0
             value = float(step['value'])
             delta = (float(step['reward'])
-                     + g * next_value * (0.0 if done else 1.0)
+                     + g * next_value * (1.0 - done_mask)
                      - value)
-            last_gae = delta + g * l * (0.0 if done else 1.0) * last_gae
+            last_gae = delta + g * l * (1.0 - done_mask) * last_gae
             step['advantage'] = last_gae
             step['return'] = last_gae + value
     return episodes

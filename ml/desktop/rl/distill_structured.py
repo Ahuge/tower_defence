@@ -37,7 +37,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from env import ACTION_KINDS, STRUCTURED_HEAD_NAMES, STRUCTURED_STATE_DIM
+from env import ACTION_KINDS, STRUCTURED_ACTION_HEADS, STRUCTURED_HEAD_NAMES, STRUCTURED_STATE_DIM
 from policy import HEAD_OFFSETS, StructuredActorCritic
 
 logging.basicConfig(level=logging.INFO,
@@ -76,39 +76,161 @@ def load_episodes(pattern):
     return episodes
 
 
+
+def _pad_nested(values):
+    """Recursively right-pad nested lists with zeros to a rectangular shape.
+
+    Soft heads can be empty when no legal action exists for a row (e.g.
+    no build towers). Padding keeps the tensors rectangular while the
+    corresponding mask stays all-zero, so those rows contribute no loss.
+    Nested rows use the global max width per depth so that e.g. 8x12
+    zone distributions stay rectangular even when some tower rows are
+    empty or all their zone lists are empty.
+    """
+    if not isinstance(values[0], (list, tuple)):
+        return [float(v) for v in values]
+    width = max((len(v) for v in values), default=0)
+    padded = [list(v) + [0] * (width - len(v)) for v in values]
+    if width == 0:
+        return padded
+    if not isinstance(padded[0][0], (list, tuple)):
+        return padded
+    # Determine the child width globally, not per parent row.
+    child_width = max(
+        (len(cell) for row in padded for cell in row
+         if isinstance(cell, (list, tuple))),
+        default=0,
+    )
+    out = []
+    for row in padded:
+        out_row = []
+        for cell in row:
+            vals = list(cell) if isinstance(cell, (list, tuple)) else [cell]
+            vals = vals + [0] * (child_width - len(vals))
+            if child_width and isinstance(vals[0], (list, tuple)):
+                raise ValueError('soft target nesting deeper than 2 is unsupported')
+            out_row.append(vals)
+        out.append(out_row)
+    return out
+
 def soft_tensors(episodes):
+    """Convert recorded soft targets to tensors.
+
+    Accepts both the legacy generator schema (`tower`/`zone`/`up`/
+    `branch`) and the full run_episode schema (`buildTower`/
+    `buildZone`/`upgradeTarget`/`branch` matrices plus the remaining
+    argument heads). Upgrade target/branch slots are derived from the
+    recorded hard `heads` when no explicit slot field exists.
+    """
     rows = [r['soft'] for ep in episodes for r in ep]
+    head_rows = [r.get('heads', [-1] * len(STRUCTURED_HEAD_NAMES))
+                 for ep in episodes for r in ep]
     if any(s is None for s in rows):
         raise ValueError('--soft needs data generated with soft targets')
-    return {
-        'kind': torch.tensor([s['kind'] for s in rows], dtype=torch.float32),
-        'tower': torch.tensor([s['tower'] for s in rows], dtype=torch.float32),
-        'zone': torch.tensor([s['zone'] for s in rows], dtype=torch.float32),
-        'up': torch.tensor([s['upgradeSlot'] for s in rows], dtype=torch.long),
-        'branch': torch.tensor([s['branchSlot'] for s in rows], dtype=torch.long),
+
+    def col(name, alt, dtype):
+        vals = [s.get(name, s.get(alt)) for s in rows]
+        if any(v is None for v in vals):
+            raise ValueError(f'soft targets missing `{name}`/`{alt}`')
+        if dtype == torch.float32:
+            vals = _pad_nested(vals)
+        return torch.tensor(vals, dtype=dtype)
+
+    up, branch = [], []
+    for s, h in zip(rows, head_rows):
+        up.append(s['upgradeSlot'] if 'upgradeSlot' in s
+                  else h[STRUCTURED_HEAD_NAMES.index('upgradeTarget')])
+        branch.append(s['branchSlot'] if 'branchSlot' in s
+                      else h[STRUCTURED_HEAD_NAMES.index('branch')])
+    out = {
+        'kind': col('kind', 'kind', torch.float32),
+        'tower': col('buildTower', 'tower', torch.float32),
+        'zone': col('buildZone', 'zone', torch.float32),
+        'up': torch.tensor(up, dtype=torch.long),
+        'branch': torch.tensor(branch, dtype=torch.long),
     }
+    # Marginal masks for unconditioned heads come from the flat mask
+    # recorded with each step. They are concatenated in canonical head
+    # order, so slice them out here.
+    step_rows = [r for ep in episodes for r in ep]
+    if all('mask' in r for r in step_rows):
+        flat = torch.tensor([r['mask'] for r in step_rows], dtype=torch.float32)
+        for key, head in [('kind', 'kind'), ('tower', 'buildTower'),
+                          ('up', 'upgradeTarget'), ('sell', 'sellTarget'),
+                          ('send', 'send'),
+                          ('frontier_buy', 'frontierBuy'),
+                          ('manage_target', 'manageTarget')]:
+            lo, hi = HEAD_OFFSETS[head]
+            out[key + '_mask'] = flat[:, lo:hi]
+    # Full alternative-parent masks, recorded by sampleStructuredPolicy
+    # when --soft-targets is enabled.
+    for key, name in [('zone_masks', 'buildZoneMasks'),
+                      ('branch_masks', 'branchMasks'),
+                      ('manage_action_masks', 'manageActionMasks')]:
+        if name in rows[0]:
+            width = max((len(r) for s in rows for r in s[name]), default=0)
+            out[key] = torch.tensor([
+                [(list(r) + [0] * width)[:width] for r in s[name]]
+                for s in rows
+            ], dtype=torch.float32)
+    for key, name in [('upgrade_target', 'upgradeTarget'),
+                      ('upgrade_branch', 'branch'),
+                      ('sell', 'sellTarget'), ('send', 'send'),
+                      ('frontier_buy', 'frontierBuy'),
+                      ('manage_target', 'manageTarget'),
+                      ('manage_action', 'manageAction')]:
+        if name in rows[0]:
+            out[key] = torch.tensor(_pad_nested([s[name] for s in rows]),
+                                    dtype=torch.float32)
+    if 'cell' in rows[0] or any('cell' in s for s in rows):
+        width = max(len(s.get('cell', [])) for s in rows)
+        out['cell'] = torch.tensor(
+            [(s.get('cell') or [0.0] * width) for s in rows],
+            dtype=torch.float32)
+    return out
 
 
 def masked_lsm(logits, mask):
     return torch.log_softmax(logits.masked_fill(mask == 0, -1e9), dim=-1)
 
 
-def soft_loss(policy, features, masks, q):
+def _needs_tokens(policy):
+    return getattr(policy, 'arch', '') == 'entity_set_v2'
+
+
+def _head_logits(policy, head, features, parent_idx=None, tokens=None):
+    """Shared head-logit dispatch for flat and entity-set policies."""
+    if _needs_tokens(policy):
+        if tokens is None:
+            raise ValueError(
+                f'{type(policy).__name__}.head_logits({head!r}) needs state-v9 tokens')
+        return policy.head_logits(head, features, parent_idx, tokens)
+    return policy.head_logits(head, features, parent_idx)
+
+
+def soft_loss(policy, features, masks, q, tokens=None):
     """Per-row expected joint NLL of the student under the teacher distribution."""
     seg = lambda h: masks[:, HEAD_OFFSETS[h][0]:HEAD_OFFSETS[h][1]]
     b, u = ACTION_KINDS.index('build'), ACTION_KINDS.index('upgrade')
-    loss = -(q['kind'] * masked_lsm(policy.head_logits('kind', features), seg('kind'))).sum(-1)
+    loss = -(q['kind'] * masked_lsm(
+        _head_logits(policy, 'kind', features, tokens=tokens),
+        seg('kind'))).sum(-1)
     q_build = q['kind'][:, b]
     zmask = seg('buildZone')
     if bool((q_build > 0).any()):
-        lsm_t = masked_lsm(policy.head_logits('buildTower', features), seg('buildTower'))
+        lsm_t = masked_lsm(
+            _head_logits(policy, 'buildTower', features, tokens=tokens),
+            seg('buildTower'))
         loss = loss - q_build * (q['tower'] * lsm_t).sum(-1)
         for t in range(q['tower'].shape[1]):
             w = q_build * q['tower'][:, t]
             if not bool((w > 0).any()):
                 continue
-            tidx = torch.full((features.shape[0],), t, dtype=torch.long)
-            lsm_z = masked_lsm(policy.head_logits('buildZone', features, tidx), zmask)
+            tidx = torch.full((features.shape[0],), t, dtype=torch.long,
+                              device=features.device)
+            lsm_z = masked_lsm(
+                _head_logits(policy, 'buildZone', features, tidx, tokens=tokens),
+                zmask)
             loss = loss - w * (q['zone'][:, t] * lsm_z).sum(-1)
     has_up = q['up'] >= 0
     if bool(has_up.any()):
@@ -116,12 +238,119 @@ def soft_loss(policy, features, masks, q):
         up = q['up'].clamp(min=0)
         tmask = torch.where(has_up.unsqueeze(-1), seg('upgradeTarget'),
                             torch.ones_like(seg('upgradeTarget')))
-        lp_t = masked_lsm(policy.head_logits('upgradeTarget', features), tmask) \
-            .gather(1, up.unsqueeze(1)).squeeze(1)
+        lp_t = masked_lsm(
+            _head_logits(policy, 'upgradeTarget', features, tokens=tokens),
+            tmask).gather(1, up.unsqueeze(1)).squeeze(1)
         bmask = torch.where(has_up.unsqueeze(-1), seg('branch'), torch.ones_like(seg('branch')))
-        lp_b = masked_lsm(policy.head_logits('branch', features, q['up']), bmask) \
-            .gather(1, q['branch'].clamp(min=0).unsqueeze(1)).squeeze(1)
+        lp_b = masked_lsm(
+            _head_logits(policy, 'branch', features, q['up'], tokens=tokens),
+            bmask).gather(1, q['branch'].clamp(min=0).unsqueeze(1)).squeeze(1)
         loss = loss - w * (lp_t + lp_b)
+    return loss
+
+def soft_loss_full(policy, features, q, tokens=None):
+    """Expected joint NLL under a full 10-head teacher distribution.
+
+    `q` comes from soft_tensors() for run_episode soft targets. It
+    includes the teacher's masked distributions for every argument head
+    plus the conditional masks for alternative parents. This avoids the
+    old build/upgrade/wait-only approximation and is exact for
+    sell/send/frontier/cell-placement teachers too.
+    """
+    b = ACTION_KINDS.index('build')
+    u = ACTION_KINDS.index('upgrade')
+    s = ACTION_KINDS.index('sell')
+    send_i = ACTION_KINDS.index('send')
+    fb = ACTION_KINDS.index('frontierBuy')
+    fm = ACTION_KINDS.index('frontierManage')
+    batch = features.shape[0]
+    device = features.device
+
+    def dist(name, head, parent_idx=None, mask=None):
+        logits = _head_logits(policy, head, features, parent_idx, tokens)
+        if mask is None:
+            mask = torch.ones_like(logits)
+        return masked_lsm(logits, mask)
+
+    loss = -(q['kind'] * dist('kind', 'kind', mask=q['kind_mask'])).sum(-1)
+    q_kind = q['kind']
+
+    # build: kind * tower * zone (conditional on each legal tower)
+    qb = q_kind[:, b]
+    if bool((qb > 0).any()) and 'tower' in q:
+        lsm_t = dist('buildTower', 'buildTower', mask=q.get('tower_mask'))
+        loss = loss - qb * (q['tower'] * lsm_t).sum(-1)
+        zone_masks = q.get('zone_masks')
+        for t in range(q['tower'].shape[1]):
+            w = qb * q['tower'][:, t]
+            if not bool((w > 0).any()):
+                continue
+            zm = (zone_masks[:, t] if zone_masks is not None
+                  else q.get('zone_mask'))
+            lsm_z = dist('buildZone', 'buildZone',
+                         torch.full((batch,), t, dtype=torch.long, device=device),
+                         zm)
+            loss = loss - w * (q['zone'][:, t] * lsm_z).sum(-1)
+
+    # upgrade: target + branch, target-conditioned branch masks
+    qu = q_kind[:, u]
+    up_q = q.get('upgrade_target')
+    up_mask = q.get('up_mask')
+    if up_q is None and 'up' in q:
+        up_q = torch.zeros(batch, STRUCTURED_ACTION_HEADS['upgradeTarget'],
+                           device=device)
+        valid = q['up'] >= 0
+        up_q[torch.arange(batch, device=device)[valid],
+             q['up'][valid].clamp(min=0)] = 1.0
+        up_mask = q.get('up_mask')
+    if up_q is not None and bool((qu > 0).any()):
+        lsm_t = dist('upgradeTarget', 'upgradeTarget', mask=up_mask)
+        loss = loss - qu * (up_q * lsm_t).sum(-1)
+        branch_masks = q.get('branch_masks')
+        branch_mask = q.get('branch_mask')
+        for t in range(up_q.shape[1]):
+            w = qu * up_q[:, t]
+            if not bool((w > 0).any()):
+                continue
+            bm = (branch_masks[:, t] if branch_masks is not None
+                  else q.get('branch_mask'))
+            lsm_b = dist('branch', 'branch',
+                         torch.full((batch,), t, dtype=torch.long, device=device),
+                         bm)
+            loss = loss - w * (q['upgrade_branch'][:, t] * lsm_b).sum(-1)
+
+    # Flat argument heads for the remaining kinds.
+    for kind_idx, key, head in [
+        (s, 'sell', 'sellTarget'),
+        (send_i, 'send', 'send'),
+        (fb, 'frontier_buy', 'frontierBuy'),
+        (fm, 'manage_target', 'manageTarget'),
+    ]:
+        qk = q_kind[:, kind_idx]
+        if key in q and bool((qk > 0).any()):
+            lsm = dist(key, head, mask=q.get(key + '_mask'))
+            loss = loss - qk * (q[key] * lsm).sum(-1)
+
+    # Manage action conditioned on each legal building.
+    qk = q_kind[:, fm]
+    if 'manage_target' in q and 'manage_action' in q and bool((qk > 0).any()):
+        action_masks = q.get('manage_action_masks')
+        for t in range(q['manage_target'].shape[1]):
+            w = qk * q['manage_target'][:, t]
+            if not bool((w > 0).any()):
+                continue
+            am = (action_masks[:, t] if action_masks is not None
+                  else q['manage_action_mask'])
+            lsm_a = dist('manageAction', 'manageAction',
+                         torch.full((batch,), t, dtype=torch.long, device=device),
+                         am)
+            loss = loss - w * (q['manage_action'][:, t] * lsm_a).sum(-1)
+
+    # grid4/topk4 build cell shortlist, conditioned on chosen tower+zone.
+    if 'cell' in q and bool((qb > 0).any()):
+        cell_mask = q.get('cell_mask')
+        lsm_c = dist('cell', 'branch', mask=cell_mask)
+        loss = loss - qb * (q['cell'] * lsm_c).sum(-1)
     return loss
 
 

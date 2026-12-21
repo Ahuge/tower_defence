@@ -167,3 +167,52 @@ describe('HeadlessMatch', () => {
     expect(await blockedSeen(222)).toBe(b.blocked.length);
   }, 60_000);
 });
+
+describe('endless cap vs timeout semantics', () => {
+  it('marks a maxSimMs timeout during the cap wave as NOT capReached', async () => {
+    // Skip brain: the match will survive on starting lives until the
+    // wall-clock budget expires. Set maxWaves high enough that the cap
+    // cannot be cleared, and maxSimMs short enough to time out while
+    // the current wave is still in progress.
+    const doNothing: BotBrain = {
+      name: 'idle',
+      decide: () => ({ kind: 'skip' }),
+    };
+    const result = await runMatch({
+      faction: 'arcane', difficulty: 'normal', mapId: 'plains',
+      brainId: 'unused', matchMode: 'endless', maxWaves: 60,
+      maxSimMs: 2000, seed: 3,
+    }, doNothing);
+    expect(result.outcome).toBe('timeout');
+    expect(result.capReached).toBe(false);
+    expect(result.waveReached).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('stops before opening an extra build phase after the cap wave', async () => {
+    // A brain that always tries to build records whether it is offered
+    // a build opportunity after the configured cap. The cap must end
+    // the match before the wave cap+1 build phase.
+    const seenWaves: number[] = [];
+    const buildIfPossible: BotBrain = {
+      name: 'cap-watch',
+      decide(ctx) {
+        seenWaves.push(ctx.wave ?? 0);
+        const cell = ctx.candidateCells[0];
+        const def = ctx.towerPool[0];
+        return cell && def && ctx.budget >= def.cost
+          ? { kind: 'place', col: cell.col, row: cell.row, type: def }
+          : { kind: 'skip' };
+      },
+    };
+    const result = await runMatch({
+      faction: 'arcane', difficulty: 'normal', mapId: 'plains',
+      brainId: 'unused', matchMode: 'endless', maxWaves: 2,
+      seed: 5,
+    }, buildIfPossible);
+    expect(result.outcome).not.toBe('error');
+    // If the cap were treated as a win, capReached would be false in
+    // endless mode. The important invariant is that no decision sees
+    // wave > maxWaves.
+    expect(Math.max(...seenWaves)).toBeLessThanOrEqual(2);
+  }, 60_000);
+});

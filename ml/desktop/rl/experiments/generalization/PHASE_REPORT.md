@@ -541,3 +541,179 @@ Shared-init fine-tuning substantially helps **Military** (fresh endless
 +3.52 ±2.71 vs baseline, standard wins 20→20) but still trades standard avg
 wave; does not recover Void/Aliens/Cypherpunk to their specialist baselines.
 Data: `shared_finetune_validation.csv`.
+
+
+## Audit corrections and invalidated comparisons (2026-12-20)
+
+A code audit of the policy/critic, environment, and evaluation protocol found
+bugs that invalidate or weaken several claims above. This section is the
+authoritative correction; the historical tables are left intact for
+provenance.
+
+### Numerical/documentation corrections
+
+1. **Cypherpunk comparison in "Proper shared model distillation" is wrong.**
+   The text compared distilled Cypherpunk `22.00` to `12.0` "naive pilot".
+   `shared_model_pilot.csv` contains only Arcane, Mechanical, Harmonic and
+   Psionic, so `12.0` is not a Cypherpunk measurement. The correct
+   comparisons are flat baseline `23.76` (shared_distillation_zero_shot.csv)
+   and shared zero-shot `22.00`; there is no measured Cypherpunk naive-pilot
+   number.
+2. **Infernal widen7 std-average regression was understated.** The phase
+   summary emphasized std wins `36→40` but the paired std avg wave dropped
+   about `−1.04` (see the corresponding validation data). Mechanical and
+   Cypherpunk were held for smaller regressions, so this needs the same
+   explicit gate treatment.
+3. **Military shared-init fine-tune headline is not a specialist-relative
+   win.** `shared_finetune_validation.csv` shows fresh endless `18.68` vs
+   baseline `15.15` (`+3.52 ±2.71`) but shared_big zero-shot was `18.27`,
+   so the fine-tune itself contributed only `~+0.41` while std avg fell
+   `13.13→12.53` (another `−0.60`). Its guardrail compared against the
+   shared start, not the specialist baseline. Treat the "large fresh
+   endless gain" as mostly the shared init plus a small, standard-costly
+   fine-tune.
+4. **512-wide ablation was undertrained.** It is evidence against bloating
+   per-faction JSON exports, not evidence about the capacity ceiling of a
+   shared model.
+5. **Shared distillation val loss got worse with more data** (`0.68` at 220
+   trajectories -> `1.01` at 660). This is not the signature of simple
+   "more data + longer training"; it needs diagnosis (dataset mix, teacher
+   quality, train/val distribution) before scaling again.
+
+### Claims invalidated by code bugs
+
+- **Base-KL experiments** (Military/Psionic widen6+KL, Infernal widen7+KL,
+  Military widen8 KL0.01) did not test KL anchoring: the base logprob was
+  detached, so the gradient pushed sampled-action logprobs down rather than
+  toward the base. All KL conclusions must be re-run.
+- **Mixed-mode 1:1 and 1:2 experiments** pooled endless and standard
+  advantages and used raw-return value clipping at 0.2. Re-run after
+  per-group normalization and the value-clip fix.
+- **Standard/endless guardrail resume logic** could compare standard wins to
+  endless cap-hit wins. Fixed; prior resumed guardrail runs are suspect.
+- **Deterministic-argmax-only eval.** All tables in this report are argmax.
+  The README separately documented that sampled play with temperature
+  0.7-1.0 produces different rankings. No adoption claim is cleared until
+  sampled-play and fresh-seed standard-30 evaluations agree.
+- **Seed 50007 is retired.** It has been used for 6+ sequential selection
+  rounds and is no longer held out. `eval_protocol.py` now refuses it unless
+  `--allow-legacy-seeds` is passed; use `FRESH_SEED_STARTS`.
+
+### Required evidence before the adoption list can change
+
+For each candidate (Harmonic w6, Mechanical w7, Infernal w7, Nature w7,
+Arcane/Celestial/Psionic mixed, shared-init variants):
+
+1. Fresh standard-30 deterministic **and** sampled-play results on a
+   never-used seed set (fresh seed starts 310007+, Random maps included).
+2. `ablate_features.py --zero v7 --zero v8`: the claimed feature gain must
+   disappear when the corresponding block is zeroed.
+3. Standard guardrail computed against the **specialist baseline**, not the
+   shared start, and reported with paired CIs.
+4. For shared models: soft-target distillation (`--soft`) versus hard
+   argmax, evaluated on sampled play as well as argmax.
+
+Until those rows exist, the adoption list remains experimental and is not
+cleared for production deployment.
+
+
+## Corrected held-out gate results (2026-12-20/21)
+
+Protocol: fresh seed 310007..312407 (25 seeds), 80 games per arm, hard;
+paired deltas are mean per-episode wave difference with 95% CI (same seed
+and map for both arms). Standard-30 uses `--match-mode standard --waves 30`;
+endless uses `--match-mode endless --waves 60`. Sampled arms are 2 repeats
+(160 games) at T=1.0 with private policy RNG. Random-map arms use one
+procedural map per seed. Baselines are the documented specialists
+(arcane v2w30, celestial v2w25, harmonic g30sel, infernal v2w25,
+mechanical v2w30, nature v2w25, psionic v2w25). Data:
+`corrected_gate/final_gate_summary.json` and per-arm JSONs.
+
+### Deterministic results
+
+| Candidate | Mode | Baseline | Candidate | Δ ± CI | Wins base→cand |
+|---|---|---:|---:|---:|---:|
+| Harmonic widen6 | std30 | 20.48 | 20.60 | +0.12 ±0.07 | 48→50 |
+| Harmonic widen6 | endless60 | 31.41 | 32.69 | **+1.27 ±0.46** | 10→10 |
+| Harmonic widen7 | std30 | 20.48 | 20.43 | −0.05 ±0.06 | 48→44 |
+| Harmonic widen7 | endless60 | 31.41 | 32.08 | +0.66 ±0.40 | 10→10 |
+| Mechanical widen7 | std30 | 22.32 | 22.68 | +0.35 ±0.30 | 21→21 |
+| Mechanical widen7 | endless60 | 16.27 | 17.82 | **+1.55 ±0.62** | 0→0 |
+| Nature widen7 | std30 | 15.32 | 15.60 | +0.28 ±0.30 | 0→0 |
+| Nature widen7 | endless60 | 11.93 | 12.53 | +0.60 ±0.57 | 0→0 |
+| Infernal widen7 | std30 | 27.09 | 25.95 | **−1.14 ±0.56** | 36→39 |
+| Infernal widen7 | endless60 | 22.81 | 32.11 | **+9.30 ±3.14** | 0→12 |
+| Arcane mixed | std30 | 26.20 | 26.14 | −0.06 ±0.13 | 0→4 |
+| Arcane mixed | endless60 | 22.71 | 23.00 | +0.29 ±0.26 | 0→0 |
+| Celestial mixed | std30 | 22.56 | 22.77 | +0.21 ±0.13 | 0→0 |
+| Celestial mixed | endless60 | 20.64 | 21.04 | +0.40 ±0.14 | 0→0 |
+| Psionic mixed | std30 | 18.81 | 18.68 | −0.14 ±0.23 | 9→4 |
+| Psionic mixed | endless60 | 17.25 | 17.89 | +0.64 ±0.56 | 0→0 |
+
+Key corrections to prior claims:
+
+- **Infernal widen7's standard-30 regression is real and significant**
+  (−1.14 ±0.56 on fresh standard seeds). The historical summary's
+  "std wins 36→40" hid the avg-wave regression. It is not a clean
+  adoption under the standard guardrail, even though its endless gain
+  replicates (+9.30 ±3.14) and is the largest in the set.
+- **Mechanical widen7 is a clean, modest win**: standard-30 +0.35±0.30
+  and endless +1.55±0.62; zeroing v7 removes ~44% of the endless gain
+  (+0.68±0.43 remains) and ~all of the standard gain (+0.33±0.29
+  remains), so the v7 block accounts for a real part of the gain.
+- **Harmonic widen6 replicates** on fresh seeds (+1.27±0.46 endless,
+  +0.12±0.07 std). Zeroing v6 *increases* the endless gain to +1.91±0.69,
+  so the v6 block is not what causes it — the gain is likely additional
+  training, not the new features. This is exactly the pattern the
+  v2w30-zeroing concern warned about.
+- Harmonic widen7 is strictly worse than widen6 and roughly neutral.
+- Nature widen7 is positive but not significant in either mode.
+- Arcane/Celestial/Psionic mixed gains are small and mostly within noise;
+  Psionic mixed loses standard wins 9→4 and is worse than baseline when
+  sampled on standard-30.
+
+### Sampled play (T=1.0, 2 repeats) and Random maps
+
+| Candidate | Mode | Δ sampled vs base | Δ Random-map vs base |
+|---|---|---:|---:|
+| Harmonic widen6 | std30 | +0.08 ±0.08 | +0.23 ±0.22 |
+| Harmonic widen6 | endless60 | +0.34 ±0.67 | +1.79 ±1.73 |
+| Harmonic widen7 | std30 | −0.01 ±0.03 | +0.49 ±0.46 |
+| Harmonic widen7 | endless60 | +0.76 ±0.65 | +1.14 ±1.29 |
+| Mechanical widen7 | std30 | +0.21 ±0.28 | −0.86 ±0.97 |
+| Mechanical widen7 | endless60 | +0.50 ±0.68 | +1.05 ±0.81 |
+| Nature widen7 | std30 | −0.38 ±0.37 | −0.40 ±0.56 |
+| Nature widen7 | endless60 | −0.86 ±0.49 | −0.34 ±0.16 |
+| Infernal widen7 | std30 | −0.26 ±0.30 | +1.07 ±0.77 |
+| Infernal widen7 | endless60 | **+1.75 ±0.97** | −0.35 ±0.58 |
+| Arcane mixed | std30 | −0.08 ±0.13 | 0.00 ±0.38 |
+| Arcane mixed | endless60 | −0.05 ±0.26 | −0.40 ±0.28 |
+| Celestial mixed | std30 | **−0.62 ±0.26** | +0.89 ±0.86 |
+| Celestial mixed | endless60 | −0.17 ±0.24 | +0.23 ±0.36 |
+| Psionic mixed | std30 | −0.33 ±0.27 | **+1.82 ±0.80** |
+| Psionic mixed | endless60 | +0.49 ±0.42 | +0.96 ±0.62 |
+
+Sampled play generally narrows the endless gains (Infernal +1.75±0.97
+is the only sampled endless win that stays clearly positive; Mechanical
++0.50±0.68 and Harmonic w6 +0.34±0.67 are positive but noisy). Celestial
+mixed is significantly worse than baseline when sampled on standard-30.
+Nature mixed/widen is worse than baseline when sampled in both modes.
+
+### Adoption recommendation (post-gate)
+
+| Candidate | Verdict |
+|---|---|
+| Harmonic widen6 | **Adopt for endless only.** Fresh endless gain replicates; standard-30 neutral. The v6 features themselves are not the cause (zeroing helps), so treat it as a trained-policy improvement, not evidence for v6. |
+| Mechanical widen7 | **Adopt candidate.** Best clean all-around result: std +0.35±0.30, endless +1.55±0.62, sampled positive, and v7 features account for part of the endless gain. |
+| Nature widen7 | **Hold / marginal.** Deterministic gains within noise; sampled play is worse than baseline. |
+| Infernal widen7 | **Hold for standard, optional endless specialist.** Huge endless gain (+9.30±3.14, sampled +1.75±0.97) but significant standard-30 avg regression (−1.14±0.56). Do not ship as a default; revisit with corrected standard-anchored training. |
+| Arcane mixed | **Hold / no improvement.** |
+| Celestial mixed | **Reject.** Sampled standard-30 is −0.62±0.26 vs baseline and deterministic std gain is only +0.21. |
+| Psionic mixed | **Hold.** Standard wins fall 9→4 and sampled standard is worse; Random-map std gain is intriguing but needs more evidence. |
+
+No candidate is cleared for a universal production default. The gate
+also validates the audit concern: deterministic argmax rankings and
+fresh-seed rankings differ, and feature gains do not automatically
+survive zeroing. Next experiments should target standard-anchored
+training for Mechanical/Infernal/Nature and should evaluate with both
+sampled and deterministic play on fresh seeds before any adoption.

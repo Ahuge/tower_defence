@@ -200,3 +200,88 @@ improves over shared init 35.4 dev but below 39.45 baseline, Aliens/Cypherpunk
 no gain. Shared model remains useful as a prior/initialization, not a drop-in
 replacement; standard-avg tradeoffs persist. Next: faction-conditioned
 adapters or standard-anchored fine-tuning from shared init.
+
+
+## Audit reset (2026-12-20) — previous "next steps" are not valid as written
+
+A three-way code audit (policy/critic, experiments/eval, env/features) found
+confirmed bugs that invalidate the conclusions of several recent sections
+above. Until the fixes in the 2026-12-20 CHANGELOG entry are validated, treat
+the following as **reopened**, not adopted:
+
+- **Base-KL results** (Military/Psionic widen6+KL, Infernal widen7+KL,
+  Military widen8 KL0.01): `--base-kl-coef` was detached and trained in the
+  wrong direction. The KL-anchored experiments have never actually tested KL
+  anchoring. Re-run only after the exact-KL fix.
+- **Mixed-mode conclusions** (1:1 and 1:2): advantage normalization pooled
+  endless-60 with standard-30 return scales, and value clipping (0.2 on raw
+  returns) throttled the critic. Re-run with per-group normalization.
+- **widen6/widen7/widen8 adoption claims**: no feature-zeroing ablation was
+  performed, and all eval was deterministic argmax on reused dev seeds
+  (50007 is no longer held out). Standard-30 has never been evaluated on
+  fresh seeds. The adoption list is **not** cleared to ship until these gates
+  pass.
+- **Shared-init fine-tune headline numbers**: Military's +3.52 was vs the
+  specialist baseline, only +0.41 vs shared_big zero-shot while standard avg
+  wave regressed. Guardrails compared against the shared start, not the
+  specialist. Re-evaluate with the corrected guardrail and fresh standard
+  seeds.
+
+### Corrected order of operations
+
+1. **Validate the fixes first (done 2026-12-20, tests green):** exact-KL,
+   per-group advantages, value clip, separate grad norms, truncation/GAE,
+   endless cap/timeout, branch-tower encoding, sell-income, placement sim,
+   downgraded actions, structured state version CLI.
+2. **Fix the evaluation gate before any more sweeps:**
+   - retire seed 50007; mint a fresh standard-20/standard-30 set from
+     `FRESH_SEED_STARTS` (`--require-fresh`); include Random maps.
+   - evaluate both deterministic and sampled play (`--stochastic`,
+     `--repeats >= 2`) with paired confidence intervals.
+   - run `ablate_features.py --zero v7 --zero v8` on Harmonic w6 and
+     Mechanical/Infernal w7. If zeroing the new blocks does not erase the
+     gain, the features were not the cause.
+   - re-publish the corrected adoption list with fresh standard-30 numbers.
+3. **Re-test corrected standard-anchored training:** exact KL anchor or
+   mixed-ratio training with per-group normalization. This is the first
+   valid test of the previously planned "standard-anchored fine-tuning."
+4. **Scale soft-target / DAgger distillation:** generate state-v8
+   `--soft-targets` teacher rollouts, train with `distill_shared --soft`,
+   and compare against hard argmax distillation on sampled play and fresh
+   standard-30. Only after this, consider faction-conditioned adapters/LoRA
+   (merged into per-faction exports; the live runtime has no adapter
+   support).
+
+## Audit verdict on proposed next steps (2026-12-20)
+
+| Proposed | Verdict |
+|---|---|
+| Standard-anchored mixed/KL fine-tune | Valid only after the exact-KL, value-clip, per-group-normalization and guardrail fixes; previous evidence invalid. |
+| Soft-target / DAgger distillation | Valid and highest-merit; now implemented (`--soft-targets`, `--soft`, full 10-head soft loss + .pt export). Needs teacher rollout generation + fresh eval. |
+| Faction-conditioned adapters / LoRA | Conceptually valid but premature; no runtime support, must merge into per-faction JSON. Do after distillation + normalization are proven. |
+| Ship current adoption list | Not ready. Requires sampled-play + fresh standard-30 + Random-map eval and feature-zeroing ablations. |
+
+
+## Corrected gate results (2026-12-21) — supersedes earlier adoption list
+
+Fresh-seed (310007+), paired standard-30/endless-60, sampled-play,
+Random-map and feature-zeroing evaluation is complete. Full data in
+`experiments/generalization/corrected_gate/` and PHASE_REPORT.md.
+
+- **Mechanical widen7**: clean candidate (std +0.35±0.30, endless
+  +1.55±0.62; v7 zeroing removes ~44% of endless gain). Adopt candidate.
+- **Harmonic widen6**: endless +1.27±0.46, std +0.12±0.07; v6 zeroing
+  *improves* the gain, so the features are not the cause. Endless-only
+  trained-policy win.
+- **Infernal widen7**: endless +9.30±3.14 but std −1.14±0.56. Optional
+  endless specialist, not a default.
+- **Nature widen7**: marginal deterministic, sampled worse than
+  baseline; hold.
+- **Harmonic widen7**: reject (worse than widen6).
+- **Arcane mixed**: hold (no change). **Celestial mixed**: reject
+  (sampled std −0.62±0.26). **Psionic mixed**: hold (std wins 9→4).
+
+Next: standard-anchored training for Mechanical/Infernal/Nature with
+the fixed exact-KL/per-group-normalization/value-clip/truncation stack,
+then re-run this same gate before any adoption. No candidate is cleared
+as a universal production default.

@@ -74,6 +74,9 @@ const SUMMARY = getArg('summary') ?? 'ml/desktop/rl/summary.json';
 const PLACEMENTS = getArg('placements') ?? undefined;
 const DETERMINISTIC = args.includes('--deterministic');
 const PLANNING_CELLS = process.env.RL_PLANNING_CELLS === '1';
+// Record per-head masked teacher distributions for soft distillation.
+const RECORD_SOFT = args.includes('--soft-targets')
+  || process.env.RL_SOFT_TARGETS === '1';
 // 2 = the 17-dim state all existing policies use; 3 = 22-dim
 // (adds spatial aggregates); 4 = 46-dim (adds per-zone tower & coverage);
 // 5 = 58-dim (adds per-zone mazing potential); 6 = 70-dim (adds per-zone
@@ -86,7 +89,7 @@ const REWARD_WAVE = parseFloat(process.env.RL_REWARD_WAVE ?? '0.1');
 const REWARD_WAVE_LATE = parseFloat(process.env.RL_REWARD_WAVE_LATE ?? String(REWARD_WAVE));
 const REWARD_LATE_FROM = parseInt(process.env.RL_REWARD_LATE_FROM ?? '20', 10);
 // Schema-2 state layout for policy-less runs (a policy's own version wins).
-const STRUCTURED_STATE_VERSION = parseInt(process.env.RL_STRUCTURED_STATE_VERSION ?? '1', 10) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+const STRUCTURED_STATE_VERSION = parseInt(process.env.RL_STRUCTURED_STATE_VERSION ?? '1', 10) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 const REWARD_GOLD_COEF = parseFloat(process.env.RL_REWARD_GOLD_COEF ?? '0.002');
 const REWARD_GOLD_CAP = parseFloat(process.env.RL_REWARD_GOLD_CAP ?? '0.2');
 const REWARD_LIFE_PENALTY = parseFloat(process.env.RL_REWARD_LIFE_PENALTY ?? '0.5');
@@ -102,8 +105,14 @@ const REWARD_COVERAGE_COEF = parseFloat(process.env.RL_REWARD_COVERAGE_COEF ?? '
 const TEMPERATURE = parseFloat(process.env.RL_TEMPERATURE ?? '1');
 const POLICY_SEED = process.env.RL_POLICY_SEED !== undefined
   ? parseInt(process.env.RL_POLICY_SEED, 10) : undefined;
-const DISABLED_KINDS = (process.env.RL_DISABLED_KINDS ?? '')
-  .split(',').map(k => k.trim()).filter(Boolean) as any[];
+// Unset means "use the policy's own play.disabledKinds" (exported live
+// policies usually disable sell). Set RL_DISABLED_KINDS='' to force none,
+// or a comma list to override.
+const DISABLED_KINDS_ENV = process.env.RL_DISABLED_KINDS;
+const DISABLED_KINDS_OVERRIDE = DISABLED_KINDS_ENV === undefined
+  ? undefined
+  : DISABLED_KINDS_ENV.split(',').map(k => k.trim()).filter(Boolean) as any[];
+const DISABLED_KINDS = DISABLED_KINDS_OVERRIDE ?? [];
 
 if (!(FACTION in RL_FACTION_TOWERS)) {
   console.error(`--faction must be one of ${Object.keys(RL_FACTION_TOWERS).join(', ')}, got ${FACTION}`);
@@ -236,9 +245,12 @@ function resolveMaps(nEpisodes: number): MapId[] {
 interface EpisodeSummary {
   episode: number;
   mapId: MapId;
+  faction: string;
+  matchMode: 'standard' | 'endless';
   total_reward: number;
   waveReached: number;
   won: boolean;
+  capReached: boolean;
   steps: number;
   /** Schema-2 only: sampled actions the env could not execute. */
   downgradedActions?: number;
@@ -282,6 +294,7 @@ async function main(): Promise<void> {
       deterministic: DETERMINISTIC,
       planningCells: PLANNING_CELLS,
       recordTrajectory: true,
+      recordSoftTargets: RECORD_SOFT,
       stateVersion: STATE_VERSION,
       rewardWave: REWARD_WAVE,
       rewardWaveLate: REWARD_WAVE_LATE,
@@ -295,7 +308,11 @@ async function main(): Promise<void> {
       rewardExposureCoef: REWARD_EXPOSURE_COEF,
       rewardAuraCoef: REWARD_AURA_COEF,
       rewardCoverageCoef: REWARD_COVERAGE_COEF,
-      disabledKinds: DISABLED_KINDS,
+      // Only pass disabledKinds when the env explicitly overrides;
+      // otherwise RLBrain falls back to policy.play.disabledKinds.
+      ...(DISABLED_KINDS_OVERRIDE !== undefined
+        ? { disabledKinds: DISABLED_KINDS }
+        : {}),
       temperature: TEMPERATURE,
       policySeed: POLICY_SEED === undefined ? undefined : POLICY_SEED + ep,
     });
@@ -324,18 +341,29 @@ async function main(): Promise<void> {
     );
 
     // Endless has no win condition: reaching the safety cap is a
-    // successful truncation; dying before it is a loss. Keep `won`
-    // meaningful so summary_stats/selection work for either mode.
-    const hitCap = MATCH_MODE === 'endless'
-      && result.outcome === 'timeout'
-      && result.waveReached >= MAX_WAVES;
+    // successful truncation; dying before it is a loss. A bare
+    // `outcome === 'timeout'` is NOT enough: it also covers a
+    // maxSimMs wall-clock timeout mid-wave, which is a truncated
+    // survival episode rather than a cap-hit win.
+    const hitCap = MATCH_MODE === 'endless' && result.capReached === true;
+    const simTimedOut = result.outcome === 'timeout' && !hitCap;
     const won = MATCH_MODE === 'endless' ? hitCap : result.outcome === 'win';
+    // Only time/wave-limit endings are truncations. An ordinary death
+    // (outcome 'loss') is a true terminal with zero bootstrap. For
+    // standard mode a wall-clock timeout is also a survival truncation.
+    const truncated = hitCap || simTimedOut;
     const reportedWave = MATCH_MODE === 'endless'
       ? Math.min(result.waveReached, MAX_WAVES)
       : result.waveReached;
     if (won) wins++;
-    // Terminal +1/-1 on the last step, mark it done.
-    brain.finalize(won);
+    // Terminal +1/-1 on the last step, mark it done. Truncated endless
+    // episodes (cap reached OR sim-time limit) bootstrap the value of
+    // the next state so GAE doesn't learn "survival = absorbing zero".
+    brain.finalize(won, {
+      truncated,
+      bootstrapValue: truncated
+        ? brain.getTrajectory().at(-1)?.value : undefined,
+    });
 
     const steps = brain.getTrajectory();
     let totalReward = 0;
@@ -358,8 +386,37 @@ async function main(): Promise<void> {
           reward: round6(s.reward),
           mask: s.mask,
           done: s.done,
+          ...(s.truncated ? { truncated: true } : {}),
+          ...(s.bootstrap_value !== undefined
+            ? { bootstrap_value: round6(s.bootstrap_value) } : {}),
           ...(s.structuredHeads ? { heads: s.structuredHeads } : {}),
           ...(s.cellFeatures ? { cellFeatures: s.cellFeatures.map(round6) } : {}),
+          ...(s.soft
+            ? {
+                soft: {
+                  kind: s.soft.kind.map(round6),
+                  buildTower: s.soft.buildTower.map(round6),
+                  buildZone: s.soft.buildZone.map(r => r.map(round6)),
+                  upgradeTarget: s.soft.upgradeTarget.map(round6),
+                  branch: s.soft.branch.map(r => r.map(round6)),
+                  sellTarget: s.soft.sellTarget.map(round6),
+                  send: s.soft.send.map(round6),
+                  frontierBuy: s.soft.frontierBuy.map(round6),
+                  manageTarget: s.soft.manageTarget.map(round6),
+                  manageAction: s.soft.manageAction.map(r => r.map(round6)),
+                  ...(s.soft.cell ? { cell: s.soft.cell.map(round6) } : {}),
+                  ...(s.soft.buildZoneMasks
+                    ? { buildZoneMasks: s.soft.buildZoneMasks }
+                    : {}),
+                  ...(s.soft.branchMasks
+                    ? { branchMasks: s.soft.branchMasks }
+                    : {}),
+                  ...(s.soft.manageActionMasks
+                    ? { manageActionMasks: s.soft.manageActionMasks }
+                    : {}),
+                },
+              }
+            : {}),
         }) + '\n',
       );
     }
@@ -369,11 +426,14 @@ async function main(): Promise<void> {
     summaries.push({
       episode: ep,
       mapId,
+      faction: FACTION,
+      matchMode: MATCH_MODE,
       total_reward: totalReward,
       waveReached: reportedWave,
       livesRemaining: result.livesRemaining,
       outcome: result.outcome,
       won,
+      capReached: hitCap,
       steps: steps.length,
       ...(brain.getTrajectory()[0]?.structuredHeads
         ? { downgradedActions: brain.getStructuredStats().downgraded }

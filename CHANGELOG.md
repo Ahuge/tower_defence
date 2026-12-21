@@ -1,5 +1,182 @@
 # Changelog
 
+## 2026-12-21 (entity_set_v2 Phase 0–1: state v9 + semantic token transformer)
+
+Implemented Phases 0–1 of the `plan.md` RL redesign: a genuinely
+slot-independent, cross-faction semantic entity-set policy. Stopped at
+Gate 1 (before any Phase 2 distillation/training) to report metrics.
+
+**Phase 0 — state v9 token pack (1907 dims).** Added the 28-dim semantic
+`towerDefinitionFeaturesV2` vector (role, range, AoE/chain, slow, shred,
+DoT, econ, anti-air, mobile, firewall, aura, expiry/decay, upgrade gain,
+branch availability, damage type) and packed structured state v9 as
+global 75 + 8 build × 32 + 32 tower × 40 + 12 zone × 18 + 8 frontier × 10.
+Mirrored constants in `env.py` and `RLBrain.ts`; `validatePolicyWeights`,
+`run_episode.mts`, and `RLBrainOptions` accept version 9. Added TS and
+Python v9 tests.
+
+**Phase 1 — `EntitySetActorCritic` (`arch: entity_set_v2`).** d=128,
+per-type linear/LayerNorm/tanh-GELU encoders, 2-layer Pre-LN 4-head masked
+self-attention (inactive tokens are masked keys/values), pointer heads for
+`buildTower`/`upgradeTarget`/`sellTarget`/`manageTarget`, cross-attention
+`buildZone` from `[global, chosen build token]` to zone tokens,
+parent-conditioned `branch`/`send`/`frontierBuy`/`manageAction`, and a
+pooled mean `kind` head. Decoupled critic with its own type encoders,
+active-token mean+max pooling, and a 41-bin symlog two-hot value head.
+Implemented exact masked per-head KL (`_structured_kl_to_base`), full
+10-head token-aware soft loss (`soft_loss` / `soft_loss_full`), and a
+pure-TypeScript runtime using flat `Float32Array` ops (no WASM). Added a
+compact JSON writer (`_dumps_compact_json`) to keep exports under 5 MB.
+`distill_shared.py --arch entity_set_v2` (hard and `--soft`) and
+`train_ppo.py --structured --arch entity_set_v2` now construct, train,
+export, and reload the entity-set policy (state-v9 PPO, exact base-KL
+anchor, symlog critic loss, token-aware teacher soft anchors).
+
+**Gate 1 measurements:**
+- Python↔TS parity (`entity-set-parity.json`, 14 cases covering all 7
+  action kinds): joint log-prob and value agree within `1e-4`.
+- Permutation equivariance: value, kind, token representations, and all
+  pointer/parent-conditioned heads match within `1e-5` under within-group
+  slot swaps (`rtol=0`).
+- Exported policy JSON: 4,812,564 bytes (~4.81 MB, under 5 MB).
+- Pure-TS single-decision latency on the max 61-token board (32 towers,
+  8 builds, 12 zones, 8 frontier): **~7.0–7.1 ms**, which **misses the
+  <2 ms Gate 1 target**. The forward pass is ~20M MACs and scalar JS
+  sustains ~3.5 GMAC/s, so the target is not reachable in pure JS without
+  WASM/WebGPU or a smaller model; reported honestly rather than relaxing
+  the gate silently.
+- Validation: `npx tsc --noEmit` clean; Vitest full suite green; Python
+  `ml/desktop/rl/test_rl.py` green including new entity-set
+  equivariance/roundtrip/KL/PPO/soft-loss tests; runner bundle rebuilt and
+  smoke-tested end-to-end on v9 rollouts, `distill_shared --soft`, and
+  `train_ppo` entity-set PPO step.
+
+Gate 1 is **not cleared** because of the latency miss; Phase 2 was not
+started pending a decision on the latency budget/model size or runtime.
+
+## 2026-12-21 (corrected held-out gate: adopted candidates re-evaluated)
+
+Ran the corrected evaluation gate on the candidate adoption list using
+fresh seed 310007..312407 (never used for training/selection), paired
+standard-30 and endless-60 protocols, sampled play (T=1.0, 2 repeats),
+Random maps, and feature-zeroing ablations. 132 eval JSONs saved in
+`ml/desktop/rl/experiments/generalization/corrected_gate/` with
+`final_gate_summary.json`.
+
+Headline results (paired Δ avg waves ±95% CI vs documented specialists):
+- Harmonic widen6: std +0.12±0.07 (48→50 wins), endless **+1.27±0.46**.
+  Endless gain replicates, but zeroing v6 *improves* it (+1.91±0.69), so
+  the v6 block is not the cause; treat it as a trained-policy gain.
+- Harmonic widen7: std −0.05±0.06, endless +0.66±0.40. Strictly worse
+  than widen6; reject.
+- Mechanical widen7: std +0.35±0.30, endless **+1.55±0.62**,
+  sampled endless +0.50±0.68, Random-map endless +1.05±0.81. Cleanest
+  all-around candidate; v7 zeroing removes ~44% of the endless gain.
+- Nature widen7: std +0.28±0.30, endless +0.60±0.57, but sampled play
+  is worse than baseline in both modes. Hold as marginal.
+- Infernal widen7: endless **+9.30±3.14** (sampled +1.75±0.97) but
+  standard-30 **−1.14±0.56**. Not a clean default; optional endless
+  specialist only. The standard-avg regression is now confirmed on
+  fresh seeds rather than hidden by the 36→39 wins count.
+- Arcane mixed: no meaningful change; hold.
+- Celestial mixed: deterministic std +0.21±0.13 but sampled std
+  **−0.62±0.26**; reject.
+- Psionic mixed: std wins 9→4 and sampled std −0.33±0.27; Random-map
+  std +1.82±0.80 is interesting but needs more evidence. Hold.
+
+Adoption recommendation: Mechanical widen7 is the only clean all-around
+candidate; Harmonic widen6 is an endless-only trained-policy gain;
+Infernal widen7 remains an endless specialist with a real standard
+cost. No candidate is cleared as a universal production default.
+
+## 2026-12-20 (RL audit fixes: critic, KL anchoring, truncation, soft distillation)
+
+Acted on the three-audit review of the RL model/critic/environment and fixed
+the bugs that were silently invalidating recent experiments before trying
+any new "next steps." No new architecture work until these are validated.
+
+Training/critic (ml/desktop/rl/train_ppo.py, env.py, policy.py):
+- `--base-kl-coef` was mathematically broken: the base log-prob was detached
+  inside `no_grad()`, so the gradient ignored the base policy and pushed
+  sampled-action logprobs down without bound. Replaced with the exact masked
+  per-head categorical KL(pi || base) over the heads the action uses
+  (`_structured_kl_to_base`). This is the first real test of KL anchoring.
+- Value clipping reused the 0.2 policy ratio clip on raw returns spanning
+  [-1, 10+], freezing the critic whenever it needed to move more than 0.2.
+  It is now opt-in (`--clip-value` with absolute `--value-clip`, default 1.0).
+- Actor and critic gradients are clipped independently for decoupled
+  architectures instead of one shared norm that let critic MSE shrink the
+  actor step.
+- Mixed-mode/multi-faction batches now normalize advantages per
+  `(faction, mode)` group instead of pooling endless-60 and standard-30
+  return scales. Group labels come from the runner's per-episode summary.
+- `--structured-state-version` now actually accepts and builds v7/v8.
+- `--resume` guardrail no longer compares standard-30 wins against endless
+  cap-hit wins; `guard_wins`/`guard_avg_wave` are preferred in endless mode.
+- `compute_gae` distinguishes true terminals from time/wave-limit
+  truncations. Truncated episodes bootstrap `bootstrap_value` (or the last
+  value) instead of teaching the critic that survival is absorbing. PBRS
+  uses the same per-wave gamma as GAE and no longer zeroes potential on
+  truncated episodes. `distill_shared` value targets use the same rule.
+
+Environment/runner (RLBrain.ts, HeadlessMatch.ts, run_episode.mts, types.ts):
+- Fixed endless cap accounting: the loop now stops before opening the
+  wave maxWaves+1 build phase, and `capReached` distinguishes a real cap
+  clear from a `maxSimMs` timeout that happened to be on wave MAX_WAVES.
+  A wall-clock timeout mid-cap-wave is now a truncated survival episode,
+  not a win. Ordinary endless deaths remain true terminals.
+- Trajectory rows carry `truncated` / `bootstrap_value`; summary rows carry
+  `faction`, `matchMode`, and `capReached` so mixed-mode grouping is exact.
+- Branch-transformed towers (e.g. mech_piercer, nature_razor_bramble) no
+  longer encode as `rosterIdx=-1`, which the Python/entity-pointer decoder
+  silently mapped to build-roster slot 0. Unknown/branch-only towers now
+  use an explicit roster-0 sentinel and a zeroed definition block.
+- State v8 readiness/maxed/cost features use `upgradeChoices()`, so
+  branch-only upgrade points are no longer counted as max-level.
+- Sell refunds are tracked per reward window and subtracted from the
+  budget-delta gold-income formula, removing the sell-for-income exploit.
+- `simulatePlacementState` keeps the candidate cell occupied through
+  `extractStructuredState` (and restores afterward), so the critic's
+  simulated next-state sees the actual post-placement board.
+- Downgraded structured actions now record the executed `wait` action and
+  its exact log-probability instead of the unreachable sampled action.
+
+Distillation/evaluation (distill_shared.py, distill_structured.py,
+eval_protocol.py, ablate_features.py):
+- `distill_shared` gained `--soft` (full-teacher distributions), `--pt-out`
+  best-in-memory checkpoint export, `--gamma`, `--value-coef`,
+  `--normalize-returns`, `--grad-clip`, and `--device`. Validation now
+  selects on actor NLL, not critic-dominated mixed loss. Legacy hard-mode
+  still works. `soft_loss` CUDA parent-index bug fixed.
+- New full 10-head soft loss (`soft_loss_full`) handles sell/send/frontier/
+  manage/cell-placement teachers with conditional masks, replacing the
+  build/upgrade/wait-only approximation.
+- `run_episode.mts --soft-targets` records masked per-head teacher
+  distributions (including every legal alternative parent) plus
+  conditional masks. `sampleStructuredPolicy` returns complete soft targets
+  without changing sampled actions.
+- Eval protocol now rejects the retired, repeatedly reused 50007 seed set
+  unless `--allow-legacy-seeds` is explicit; `FRESH_SEED_STARTS` and
+  `--require-fresh` support clean held-out standard-20/30, Random-map, and
+  endless sets. Sampled-play evaluation was already supported.
+- Added `ablate_features.py` + runtime `RL_ZERO_FEATURES=v7,v8` hook for
+  feature-zeroing tests of whether the new state blocks caused gains.
+
+Validation: `npx tsc --noEmit` clean; RLBrain vitest 57/57; Python RL suite
+all passing (incl. new GAE truncation, per-group normalization, exact-KL
+direction, value-clip, soft-loss, and distill checkpoint tests). Rebuilt
+`run_episode.bundle.mjs`; smoke-tested `--soft-targets` end to end.
+
+Evaluation hardening (same day, follow-up): added bootstrap 95% CIs and
+paired bootstrap deltas to `eval_protocol.py`; `--eval-seed-start` /
+`--eval-n-seeds` / `--eval-require-fresh` in `train_ppo.py` so mid-run
+selection can use fresh held-out standard-30 seeds instead of the reused
+dev set; `--checkpoint-evals` writes a .pt snapshot at every eval so
+best-of-N selection is auditable. Headless tests pin the cap-vs-timeout
+behavior (maxSimMs during cap wave is not a win; no wave max+1 build
+phase).
+
+
 ## 2026-12-19 (shared-init fine-tuning)
 
 Fine-tuned the scaled shared state-v8 model per faction with 1:1

@@ -44,6 +44,11 @@ export interface MatchConfig {
 export interface MatchResult {
   config: MatchConfig;
   outcome: 'win' | 'loss' | 'timeout' | 'error';
+  /** True only when an endless match ended by successfully clearing the
+   *  configured wave cap. A bare `outcome === 'timeout'` can also mean
+   *  the wall-clock simulation budget ran out mid-wave, which is not a
+   *  cap hit and must not be scored as a win. */
+  capReached?: boolean;
   waveReached: number;
   livesRemaining: number;
   goldEarned: number;

@@ -22,6 +22,7 @@ from pathlib import Path
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 logger = logging.getLogger(__name__)
 
@@ -255,6 +256,14 @@ from env import (  # noqa: E402
     STRUCTURED_PLACEMENT_CELL_FEATURES, STRUCTURED_PLACEMENT_CELL_SLOTS,
     STRUCTURED_TOWER_DEF_DIM, STRUCTURED_TOWER_POS_DIM,
     STRUCTURED_TOWER_SLOT_DIM, STRUCTURED_VERSUS_DIM, STATE_DIM_V8,
+    STRUCTURED_STATE_DIM_V9, STRUCTURED_V9_GLOBAL_START,
+    STRUCTURED_V9_GLOBAL_DIM, STRUCTURED_V9_BUILD_START,
+    STRUCTURED_V9_BUILD_SLOTS, STRUCTURED_V9_BUILD_TOKEN_DIM,
+    STRUCTURED_V9_TOWER_START, STRUCTURED_V9_TOWER_SLOTS,
+    STRUCTURED_V9_TOWER_TOKEN_DIM, STRUCTURED_V9_ZONE_START,
+    STRUCTURED_V9_ZONE_SLOTS, STRUCTURED_V9_ZONE_TOKEN_DIM,
+    STRUCTURED_V9_FRONTIER_START, STRUCTURED_V9_FRONTIER_SLOTS,
+    STRUCTURED_V9_FRONTIER_TOKEN_DIM,
 )
 
 
@@ -574,10 +583,15 @@ class EntityPointerActorCritic(StructuredActorCritic):
         tpos = state[:, _V6_POS_START:
                       _V6_POS_START + MAX_TOWER_TARGETS * STRUCTURED_TOWER_POS_DIM
                       ].reshape(B, MAX_TOWER_TARGETS, STRUCTURED_TOWER_POS_DIM)
-        roster = torch.round(tower_feat[:, :, 1] * MAX_BUILD_SLOTS).long() - 1
-        roster = roster.clamp(min=0, max=MAX_BUILD_SLOTS - 1)
+        roster_raw = torch.round(tower_feat[:, :, 1] * MAX_BUILD_SLOTS).long()
+        # 0 means "tower type not in the build roster" (e.g. a
+        # branch-transformed tower). Don't silently gather slot 0's
+        # definition: emit a zero def vector for those slots.
+        known = (tower_feat[:, :, 0] > 0) & (roster_raw > 0)
+        roster = (roster_raw - 1).clamp(min=0, max=MAX_BUILD_SLOTS - 1)
         gather_idx = roster.unsqueeze(-1).expand(-1, -1, STRUCTURED_TOWER_DEF_DIM)
         tdef = torch.gather(defs, 1, gather_idx)
+        tdef = tdef * known.unsqueeze(-1).to(tdef.dtype)
         tower_x = torch.cat([tower_feat, tval, tpos, tdef], dim=-1)
         tower_tok = torch.tanh(self.tower_token(tower_x))
 
@@ -873,10 +887,15 @@ class ResidualEntityPointerActorCritic(StructuredActorCritic):
         tpos = state[:, _V6_POS_START:
                       _V6_POS_START + MAX_TOWER_TARGETS * STRUCTURED_TOWER_POS_DIM
                       ].reshape(B, MAX_TOWER_TARGETS, STRUCTURED_TOWER_POS_DIM)
-        roster = torch.round(tower_feat[:, :, 1] * MAX_BUILD_SLOTS).long() - 1
-        roster = roster.clamp(min=0, max=MAX_BUILD_SLOTS - 1)
+        roster_raw = torch.round(tower_feat[:, :, 1] * MAX_BUILD_SLOTS).long()
+        # 0 means "tower type not in the build roster" (e.g. a
+        # branch-transformed tower). Don't silently gather slot 0's
+        # definition: emit a zero def vector for those slots.
+        known = (tower_feat[:, :, 0] > 0) & (roster_raw > 0)
+        roster = (roster_raw - 1).clamp(min=0, max=MAX_BUILD_SLOTS - 1)
         gather_idx = roster.unsqueeze(-1).expand(-1, -1, STRUCTURED_TOWER_DEF_DIM)
         tdef = torch.gather(defs, 1, gather_idx)
+        tdef = tdef * known.unsqueeze(-1).to(tdef.dtype)
         tower_x = torch.cat([tower_feat, tval, tpos, tdef], dim=-1)
         tower_tok = torch.tanh(self.tower_token(tower_x))
 
@@ -1025,12 +1044,566 @@ class ResidualEntityPointerActorCritic(StructuredActorCritic):
         return model
 
 
+
+# ---------------------------------------------------------------------------
+# Entity-set v2: semantic token transformer policy (state v9)
+# ---------------------------------------------------------------------------
+
+ENTITY_SET_D = 128
+ENTITY_SET_LAYERS = 2
+ENTITY_SET_HEADS = 4
+ENTITY_SET_FF = 256
+ENTITY_SET_CRITIC_D = 64
+ENTITY_SET_VALUE_BINS = 41
+ENTITY_SET_VALUE_MIN = -10.0
+ENTITY_SET_VALUE_MAX = 10.0
+_ENTITY_TYPES = ('global', 'build', 'tower', 'zone', 'frontier')
+_ENTITY_POINTER_GROUP = {
+    'buildTower': 'build',
+    'upgradeTarget': 'tower',
+    'sellTarget': 'tower',
+    'manageTarget': 'frontier',
+}
+
+
+def _symlog(x):
+    return torch.sign(x) * torch.log1p(torch.abs(x))
+
+
+def _symexp(x):
+    return torch.sign(x) * torch.expm1(torch.abs(x))
+
+
+def _round_json(x, digits):
+    if isinstance(x, dict):
+        return {k: _round_json(v, digits) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_round_json(v, digits) for v in x]
+    if isinstance(x, float):
+        return float(f'{x:.{digits}g}')
+    return x
+
+
+def _compact_float_json(x, digits):
+    """Shortest JSON number for a float rounded to ``digits`` sig figs."""
+    if not math.isfinite(x):
+        raise ValueError(f'cannot serialize non-finite float {x!r}')
+    y = float(f'{x:.{digits}g}')
+    if y == 0:
+        return '0'
+    if y.is_integer() and abs(y) < 1e16:
+        return str(int(y))
+    fixed = repr(y).replace('e-0', 'e-').replace('e+0', 'e+')
+    mant, _, exp = format(y, f'.{digits - 1}e').partition('e')
+    if '.' in mant:
+        mant = mant.rstrip('0').rstrip('.')
+    sci = f'{mant}e{int(exp)}'
+    return sci if len(sci) < len(fixed) else fixed
+
+
+def _dumps_compact_json(obj, digits=6):
+    """Murmur-free compact JSON writer with rounded compact floats."""
+    if isinstance(obj, dict):
+        return '{' + ','.join(
+            json.dumps(str(k)) + ':' + _dumps_compact_json(v, digits)
+            for k, v in obj.items()) + '}'
+    if isinstance(obj, (list, tuple)):
+        return '[' + ','.join(
+            _dumps_compact_json(v, digits) for v in obj) + ']'
+    if isinstance(obj, bool):
+        return 'true' if obj else 'false'
+    if isinstance(obj, int):
+        return str(obj)
+    if isinstance(obj, float):
+        return _compact_float_json(obj, digits)
+    if isinstance(obj, str) or obj is None:
+        return json.dumps(obj)
+    raise TypeError(f'unsupported JSON value {type(obj).__name__}')
+
+
+class _EntityTokenEncoder(nn.Module):
+    """Per-type linear + LayerNorm + tanh-GELU semantic encoder."""
+
+    def __init__(self, in_dim, out_dim):
+        super().__init__()
+        self.fc = nn.Linear(in_dim, out_dim)
+        self.ln = nn.LayerNorm(out_dim)
+
+    def forward(self, x):
+        return F.gelu(self.ln(self.fc(x)), approximate='tanh')
+
+
+class _EntityAttentionLayer(nn.Module):
+    """Pre-LN 4-head masked self-attention + 2d tanh-GELU FFN."""
+
+    def __init__(self, d, heads, ff):
+        super().__init__()
+        self.heads = heads
+        self.head_dim = d // heads
+        self.ln1 = nn.LayerNorm(d)
+        self.q = nn.Linear(d, d)
+        self.k = nn.Linear(d, d)
+        self.v = nn.Linear(d, d)
+        self.o = nn.Linear(d, d)
+        self.ln2 = nn.LayerNorm(d)
+        self.ff1 = nn.Linear(d, ff)
+        self.ff2 = nn.Linear(ff, d)
+
+    def forward(self, x, active):
+        B, T, D = x.shape
+        H, hd = self.heads, self.head_dim
+        h = self.ln1(x)
+        q = self.q(h).view(B, T, H, hd).transpose(1, 2)
+        k = self.k(h).view(B, T, H, hd).transpose(1, 2)
+        v = self.v(h).view(B, T, H, hd).transpose(1, 2)
+        scores = torch.matmul(q, k.transpose(-2, -1)) / math.sqrt(hd)
+        key_mask = active[:, None, None, :]
+        scores = scores.masked_fill(~key_mask, float('-inf'))
+        attn = torch.softmax(scores, dim=-1)
+        out = torch.matmul(attn, v).transpose(1, 2).reshape(B, T, D)
+        x = x + self.o(out)
+        h2 = self.ln2(x)
+        x = x + self.ff2(F.gelu(self.ff1(h2), approximate='tanh'))
+        return x
+
+
+class EntitySetActorCritic(StructuredActorCritic):
+    """Schema-2 semantic entity-set transformer policy (``entity_set_v2``).
+
+    State v9 is parsed into global (75), 8 build (32), 32 placed-tower
+    (40), 12 zone (18) and 8 frontier (10) tokens. A masked 2-layer
+    Pre-LN 4-head transformer attends over active tokens only (global,
+    present builds, present towers, all 12 zones, present frontier).
+    Decoupled pointer/bilinear heads emit all factorized action heads:
+    pointers over post-attention entity tokens for the four target heads,
+    cross-attention from [global, chosen build token] to zones for
+    buildZone, and [global, chosen parent token] linear heads for
+    branch/send/frontierBuy/manageAction. The critic is a separate
+    token encoder + mean/max pool + symlog two-hot value distribution;
+    ``evaluate`` returns its scalar expected raw return.
+    """
+
+    arch = 'entity_set_v2'
+
+    def __init__(self, state_dim=STRUCTURED_STATE_DIM_V9, hidden=ENTITY_SET_D):
+        nn.Module.__init__(self)
+        if isinstance(hidden, (list, tuple)):
+            hidden = hidden[0]
+        if state_dim != STRUCTURED_STATE_DIM_V9:
+            raise ValueError(
+                f'EntitySetActorCritic expects state_dim {STRUCTURED_STATE_DIM_V9}, '
+                f'got {state_dim}')
+        if hidden != ENTITY_SET_D:
+            raise ValueError(
+                f'EntitySetActorCritic expects hidden {ENTITY_SET_D}, got {hidden}')
+        self.state_dim = state_dim
+        self.hidden = [hidden, hidden]
+        self.action_dim = STRUCTURED_HEAD_DIM
+        self.hidden_dim = hidden
+        d = hidden
+        dc = ENTITY_SET_CRITIC_D
+        self.critic_hidden = dc
+        self.value_bins = ENTITY_SET_VALUE_BINS
+
+        # Type token encoders and learned type embeddings.
+        in_dims = {
+            'global': STRUCTURED_V9_GLOBAL_DIM,
+            'build': STRUCTURED_V9_BUILD_TOKEN_DIM,
+            'tower': STRUCTURED_V9_TOWER_TOKEN_DIM,
+            'zone': STRUCTURED_V9_ZONE_TOKEN_DIM,
+            'frontier': STRUCTURED_V9_FRONTIER_TOKEN_DIM,
+        }
+        for t in _ENTITY_TYPES:
+            setattr(self, f'enc_{t}', _EntityTokenEncoder(in_dims[t], d))
+        self.type_emb = nn.Parameter(torch.zeros(len(_ENTITY_TYPES), d))
+
+        self.layers = nn.ModuleList([
+            _EntityAttentionLayer(d, ENTITY_SET_HEADS, ENTITY_SET_FF)
+            for _ in range(ENTITY_SET_LAYERS)
+        ])
+
+        # Actor heads.
+        self.kind_fc1 = _ortho_linear(4 * d, d, gain=math.sqrt(2.0))
+        self.kind_fc2 = _ortho_linear(d, STRUCTURED_ACTION_HEADS['kind'], gain=0.01)
+        for name in ('build_tower', 'upgrade_target', 'sell_target',
+                     'manage_target'):
+            setattr(self, f'head_{name}', _ortho_linear(d, d, gain=math.sqrt(2.0)))
+        self.build_zone_query = _ortho_linear(2 * d, d, gain=math.sqrt(2.0))
+        for name, size in (('branch', STRUCTURED_ACTION_HEADS['branch']),
+                           ('send', STRUCTURED_ACTION_HEADS['send']),
+                           ('frontier_buy', STRUCTURED_ACTION_HEADS['frontierBuy']),
+                           ('manage_action', STRUCTURED_ACTION_HEADS['manageAction'])):
+            setattr(self, f'head_{name}', _ortho_linear(2 * d, size, gain=0.01))
+        with torch.no_grad():
+            self.kind_fc2.bias.copy_(torch.tensor(
+                [KIND_PRIOR_LOGITS[k] for k in ACTION_KINDS]))
+
+        # Decoupled critic: separate token encoders + pooled mean/max.
+        for t in _ENTITY_TYPES:
+            setattr(self, f'critic_enc_{t}', _EntityTokenEncoder(in_dims[t], dc))
+        self.critic_type_emb = nn.Parameter(torch.zeros(len(_ENTITY_TYPES), dc))
+        self.critic_fc1 = _ortho_linear(2 * dc, dc, gain=math.sqrt(2.0))
+        self.critic_out = _ortho_linear(dc, ENTITY_SET_VALUE_BINS, gain=0.01)
+        centers = torch.linspace(ENTITY_SET_VALUE_MIN, ENTITY_SET_VALUE_MAX,
+                                 ENTITY_SET_VALUE_BINS)
+        self.register_buffer('_value_centers', centers, persistent=False)
+
+    # -- state tokenization ------------------------------------------------
+    def _split_raw(self, state):
+        B = state.shape[0]
+        g = state[:, STRUCTURED_V9_GLOBAL_START:
+                  STRUCTURED_V9_GLOBAL_START + STRUCTURED_V9_GLOBAL_DIM]
+        bs = STRUCTURED_V9_BUILD_START
+        b = state[:, bs:bs + STRUCTURED_V9_BUILD_SLOTS *
+                  STRUCTURED_V9_BUILD_TOKEN_DIM].reshape(
+                      B, STRUCTURED_V9_BUILD_SLOTS, STRUCTURED_V9_BUILD_TOKEN_DIM)
+        ts = STRUCTURED_V9_TOWER_START
+        t = state[:, ts:ts + STRUCTURED_V9_TOWER_SLOTS *
+                  STRUCTURED_V9_TOWER_TOKEN_DIM].reshape(
+                      B, STRUCTURED_V9_TOWER_SLOTS, STRUCTURED_V9_TOWER_TOKEN_DIM)
+        zs = STRUCTURED_V9_ZONE_START
+        z = state[:, zs:zs + STRUCTURED_V9_ZONE_SLOTS *
+                  STRUCTURED_V9_ZONE_TOKEN_DIM].reshape(
+                      B, STRUCTURED_V9_ZONE_SLOTS, STRUCTURED_V9_ZONE_TOKEN_DIM)
+        fs = STRUCTURED_V9_FRONTIER_START
+        f = state[:, fs:fs + STRUCTURED_V9_FRONTIER_SLOTS *
+                  STRUCTURED_V9_FRONTIER_TOKEN_DIM].reshape(
+                      B, STRUCTURED_V9_FRONTIER_SLOTS,
+                      STRUCTURED_V9_FRONTIER_TOKEN_DIM)
+        active = torch.cat([
+            torch.ones(B, 1, dtype=torch.bool, device=state.device),
+            b[:, :, 0] > 0.5,
+            t[:, :, 0] > 0.5,
+            torch.ones(B, STRUCTURED_V9_ZONE_SLOTS, dtype=torch.bool,
+                       device=state.device),
+            f[:, :, 0] > 0.5,
+        ], dim=1)
+        raw = {'global': g, 'build': b, 'tower': t, 'zone': z, 'frontier': f}
+        return raw, active
+
+    def _encode(self, state):
+        raw, active = self._split_raw(state)
+        parts = []
+        for idx, t in enumerate(_ENTITY_TYPES):
+            x = getattr(self, f'enc_{t}')(raw[t])
+            x = x + self.type_emb[idx]
+            if t == 'global':
+                x = x.unsqueeze(1)
+            parts.append(x)
+        x = torch.cat(parts, dim=1)
+        for layer in self.layers:
+            x = layer(x, active)
+        nb = STRUCTURED_V9_BUILD_SLOTS
+        nt = STRUCTURED_V9_TOWER_SLOTS
+        nz = STRUCTURED_V9_ZONE_SLOTS
+        o_b = 1
+        o_t = o_b + nb
+        o_z = o_t + nt
+        o_f = o_z + nz
+        tokens = {
+            'global': x[:, 0],
+            'build': x[:, o_b:o_t],
+            'tower': x[:, o_t:o_z],
+            'zone': x[:, o_z:o_f],
+            'frontier': x[:, o_f:],
+            'active': active,
+        }
+        logits = self._critic_logits_from_raw(raw, active)
+        probs = torch.softmax(logits, dim=-1)
+        centers = self._value_centers.to(dtype=state.dtype, device=state.device)
+        value = (probs * _symexp(centers)).sum(-1)
+        return tokens['global'], value, tokens
+
+    # -- decoupled critic --------------------------------------------------
+    def _critic_logits_from_raw(self, raw, active):
+        parts = []
+        for idx, t in enumerate(_ENTITY_TYPES):
+            x = getattr(self, f'critic_enc_{t}')(raw[t])
+            x = x + self.critic_type_emb[idx]
+            if t == 'global':
+                x = x.unsqueeze(1)
+            parts.append(x)
+        x = torch.cat(parts, dim=1)
+        mask = active.unsqueeze(-1).to(x.dtype)
+        mean = (x * mask).sum(1) / mask.sum(1).clamp(min=1.0)
+        neg = torch.finfo(x.dtype).min
+        mx = x.masked_fill(~active.unsqueeze(-1), neg).max(dim=1).values
+        p = torch.cat([mean, mx], dim=-1)
+        h = F.gelu(self.critic_fc1(p), approximate='tanh')
+        return self.critic_out(h)
+
+    def _critic_logits(self, state):
+        raw, active = self._split_raw(state)
+        return self._critic_logits_from_raw(raw, active)
+
+    def _twohot(self, returns):
+        y = _symlog(returns).clamp(ENTITY_SET_VALUE_MIN, ENTITY_SET_VALUE_MAX)
+        step = (ENTITY_SET_VALUE_MAX - ENTITY_SET_VALUE_MIN) / (self.value_bins - 1)
+        pos = (y - ENTITY_SET_VALUE_MIN) / step
+        lo = torch.floor(pos).long().clamp(0, self.value_bins - 2)
+        hi = lo + 1
+        w = (pos - lo.to(pos.dtype)).clamp(0.0, 1.0)
+        target = torch.zeros(returns.shape[0], self.value_bins,
+                             dtype=returns.dtype, device=returns.device)
+        target.scatter_add_(1, lo.unsqueeze(1), (1.0 - w).unsqueeze(1))
+        target.scatter_add_(1, hi.unsqueeze(1), w.unsqueeze(1))
+        return target
+
+    def value_loss(self, state, returns):
+        """Cross-entropy against the symlog two-hot target distribution."""
+        logits = self._critic_logits(state)
+        target = self._twohot(returns)
+        logp = torch.log_softmax(logits, dim=-1)
+        return -(target * logp).sum(-1).mean()
+
+    # -- attention pooling -------------------------------------------------
+    def _group_pooled(self, tokens):
+        active = tokens['active']
+        nb = STRUCTURED_V9_BUILD_SLOTS
+        nt = STRUCTURED_V9_TOWER_SLOTS
+        nz = STRUCTURED_V9_ZONE_SLOTS
+        masks = {
+            'build': active[:, 1:1 + nb],
+            'tower': active[:, 1 + nb:1 + nb + nt],
+            'zone': active[:, 1 + nb + nt:1 + nb + nt + nz],
+            'frontier': active[:, 1 + nb + nt + nz:],
+        }
+        out = {}
+        for g in ('build', 'tower', 'zone', 'frontier'):
+            w = masks[g].unsqueeze(-1).to(tokens[g].dtype)
+            out[g] = (tokens[g] * w).sum(1) / w.sum(1).clamp(min=1.0)
+        return out
+
+    def _gather_token(self, tokens, group, idx, n):
+        if idx is None:
+            return torch.zeros_like(tokens['global'])
+        i = idx.clamp(min=0, max=n - 1)
+        ar = torch.arange(tokens['global'].shape[0],
+                          device=tokens['global'].device)
+        return tokens[group][ar, i] * (idx >= 0).unsqueeze(-1).to(tokens[group].dtype)
+
+    def head_logits(self, head, features, parent_idx=None, tokens=None):
+        if tokens is None:
+            raise ValueError(
+                f'EntitySetActorCritic: {head} needs tokens (state-v9 token pack)')
+        d = self.hidden_dim
+        inv_root = 1.0 / math.sqrt(d)
+        if head == 'kind':
+            pooled = self._group_pooled(tokens)
+            kin = torch.cat([tokens['global'], pooled['build'],
+                             pooled['tower'], pooled['zone']], dim=-1)
+            return self.kind_fc2(F.gelu(self.kind_fc1(kin), approximate='tanh'))
+        if head in _ENTITY_POINTER_GROUP:
+            q = torch.tanh(getattr(self, 'head_' + {
+                'buildTower': 'build_tower',
+                'upgradeTarget': 'upgrade_target',
+                'sellTarget': 'sell_target',
+                'manageTarget': 'manage_target',
+            }[head])(tokens['global']))
+            keys = tokens[_ENTITY_POINTER_GROUP[head]]
+            return torch.einsum('bd,bnd->bn', q, keys) * inv_root
+        if head == 'buildZone':
+            p = self._gather_token(tokens, 'build', parent_idx,
+                                   STRUCTURED_V9_BUILD_SLOTS)
+            q = torch.tanh(self.build_zone_query(
+                torch.cat([tokens['global'], p], dim=-1)))
+            return torch.einsum('bd,bnd->bn', q, tokens['zone']) * inv_root
+        if head in ('branch', 'send', 'frontierBuy', 'manageAction'):
+            if head == 'branch':
+                p = self._gather_token(tokens, 'tower', parent_idx,
+                                       STRUCTURED_V9_TOWER_SLOTS)
+            elif head == 'manageAction':
+                p = self._gather_token(tokens, 'frontier', parent_idx,
+                                       STRUCTURED_V9_FRONTIER_SLOTS)
+            else:
+                p = torch.zeros_like(tokens['global'])
+            name = {'branch': 'branch', 'send': 'send',
+                    'frontierBuy': 'frontier_buy',
+                    'manageAction': 'manage_action'}[head]
+            return getattr(self, f'head_{name}')(
+                torch.cat([tokens['global'], p], dim=-1))
+        raise ValueError(f'EntitySetActorCritic: unknown head {head!r}')
+
+    def trunk(self, state):
+        features, value, _ = self._encode(state)
+        return features, value
+
+    def encode_with_tokens(self, state):
+        return self._encode(state)
+
+    def evaluate(self, state, heads_idx, masks, cell_features=None):
+        features, value, tokens = self._encode(state)
+        kind_idx = heads_idx[:, 0]
+        uses = _KIND_USES.to(state.device)[kind_idx]
+        logprob = torch.zeros(state.shape[0], device=state.device)
+        entropy = torch.zeros(state.shape[0], device=state.device)
+        for j, h in enumerate(STRUCTURED_HEAD_NAMES):
+            used = uses[:, j]
+            if not bool(used.any()):
+                continue
+            lo, hi = HEAD_OFFSETS[h]
+            m = masks[:, lo:hi]
+            m = torch.where(used.unsqueeze(-1), m, torch.ones_like(m))
+            parent = STRUCTURED_HEAD_PARENTS.get(h)
+            parent_idx = (heads_idx[:, STRUCTURED_HEAD_NAMES.index(parent)]
+                          if parent else None)
+            logits = self.head_logits(h, features, parent_idx, tokens)
+            logits = logits.masked_fill(m == 0, -1e9)
+            lsm = torch.log_softmax(logits, dim=-1)
+            idx = heads_idx[:, j].clamp(min=0)
+            lp = lsm.gather(1, idx.unsqueeze(1)).squeeze(1)
+            ent = -(lsm.exp() * lsm).sum(-1)
+            usedf = used.to(lsm.dtype)
+            logprob = logprob + lp * usedf
+            entropy = entropy + ent * usedf
+        return logprob, entropy, value
+
+    # -- JSON export / load ------------------------------------------------
+    def _export_layers(self):
+        def lin(out, prefix, layer):
+            out[f'{prefix}_w'] = layer.weight.detach().cpu().tolist()
+            out[f'{prefix}_b'] = layer.bias.detach().cpu().tolist()
+
+        def ln(out, prefix, layer):
+            out[f'{prefix}_ln_w'] = layer.weight.detach().cpu().tolist()
+            out[f'{prefix}_ln_b'] = layer.bias.detach().cpu().tolist()
+
+        L = {}
+        for t in _ENTITY_TYPES:
+            enc = getattr(self, f'enc_{t}')
+            lin(L, f'enc_{t}', enc.fc)
+            ln(L, f'enc_{t}', enc.ln)
+            cenc = getattr(self, f'critic_enc_{t}')
+            lin(L, f'critic_enc_{t}', cenc.fc)
+            ln(L, f'critic_enc_{t}', cenc.ln)
+        L['type_emb'] = self.type_emb.detach().cpu().tolist()
+        L['critic_type_emb'] = self.critic_type_emb.detach().cpu().tolist()
+        for i, lay in enumerate(self.layers):
+            pre = f'layer{i}'
+            for nm in ('ln1',):
+                layer = getattr(lay, nm)
+                L[f'{pre}_ln1_w'] = layer.weight.detach().cpu().tolist()
+                L[f'{pre}_ln1_b'] = layer.bias.detach().cpu().tolist()
+            for nm in ('q', 'k', 'v', 'o'):
+                lin(L, f'{pre}_{nm}', getattr(lay, nm))
+            layer = lay.ln2
+            L[f'{pre}_ln2_w'] = layer.weight.detach().cpu().tolist()
+            L[f'{pre}_ln2_b'] = layer.bias.detach().cpu().tolist()
+            lin(L, f'{pre}_ff1', lay.ff1)
+            lin(L, f'{pre}_ff2', lay.ff2)
+        lin(L, 'head_kind1', self.kind_fc1)
+        lin(L, 'head_kind2', self.kind_fc2)
+        for name in ('build_tower', 'upgrade_target', 'sell_target',
+                     'manage_target', 'branch', 'send', 'frontier_buy',
+                     'manage_action'):
+            lin(L, f'head_{name}', getattr(self, f'head_{name}'))
+        lin(L, 'head_build_zone', self.build_zone_query)
+        lin(L, 'critic_fc1', self.critic_fc1)
+        lin(L, 'critic_out', self.critic_out)
+        return L
+
+    def export_json(self, path, digits=6):
+        out = {
+            'policySchema': 2,
+            'actionContract': 'factorized-v2',
+            'arch': self.arch,
+            'build_slots': MAX_BUILD_SLOTS,
+            'base_state_version': 8,
+            'state_dim': self.state_dim,
+            'structured_state_version': 9,
+            'hidden': self.hidden,
+            'critic_hidden': [self.critic_hidden, self.critic_hidden],
+            'value_bins': self.value_bins,
+            'value_symlog_min': ENTITY_SET_VALUE_MIN,
+            'value_symlog_max': ENTITY_SET_VALUE_MAX,
+            'action_dim': self.action_dim,
+            'layers': self._export_layers(),
+        }
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_dumps_compact_json(out, digits))
+        return path
+
+    @classmethod
+    def load_json(cls, path):
+        with open(path) as f:
+            data = json.load(f)
+        if (data.get('policySchema') != 2 or data.get('arch') != cls.arch
+                or data.get('actionContract') != 'factorized-v2'):
+            raise ValueError(f'{path}: not an entity_set_v2 schema-2 policy')
+        if data.get('structured_state_version') != 9:
+            raise ValueError(f'{path}: entity_set_v2 requires structured_state_version 9')
+        if data.get('state_dim') != STRUCTURED_STATE_DIM_V9:
+            raise ValueError(f'{path}: entity_set_v2 requires state_dim '
+                             f'{STRUCTURED_STATE_DIM_V9}')
+        if data.get('value_bins', ENTITY_SET_VALUE_BINS) != ENTITY_SET_VALUE_BINS:
+            raise ValueError(f'{path}: unsupported value_bins')
+        model = cls(state_dim=data['state_dim'], hidden=data['hidden'][0])
+        L = data['layers']
+
+        def get_lin(prefix):
+            return (torch.tensor(L[f'{prefix}_w'], dtype=torch.float32),
+                    torch.tensor(L[f'{prefix}_b'], dtype=torch.float32))
+
+        def get_ln(prefix):
+            return (torch.tensor(L[f'{prefix}_ln_w'], dtype=torch.float32),
+                    torch.tensor(L[f'{prefix}_ln_b'], dtype=torch.float32))
+
+        sd = {}
+        for t in _ENTITY_TYPES:
+            w, b = get_lin(f'enc_{t}')
+            sd[f'enc_{t}.fc.weight'] = w
+            sd[f'enc_{t}.fc.bias'] = b
+            w, b = get_ln(f'enc_{t}')
+            sd[f'enc_{t}.ln.weight'] = w
+            sd[f'enc_{t}.ln.bias'] = b
+            w, b = get_lin(f'critic_enc_{t}')
+            sd[f'critic_enc_{t}.fc.weight'] = w
+            sd[f'critic_enc_{t}.fc.bias'] = b
+            w, b = get_ln(f'critic_enc_{t}')
+            sd[f'critic_enc_{t}.ln.weight'] = w
+            sd[f'critic_enc_{t}.ln.bias'] = b
+        sd['type_emb'] = torch.tensor(L['type_emb'], dtype=torch.float32)
+        sd['critic_type_emb'] = torch.tensor(L['critic_type_emb'], dtype=torch.float32)
+        for i in range(ENTITY_SET_LAYERS):
+            pre = f'layer{i}'
+            for nm in ('ln1', 'ln2'):
+                sd[f'layers.{i}.{nm}.weight'] = torch.tensor(
+                    L[f'{pre}_{nm}_w'], dtype=torch.float32)
+                sd[f'layers.{i}.{nm}.bias'] = torch.tensor(
+                    L[f'{pre}_{nm}_b'], dtype=torch.float32)
+            for nm in ('q', 'k', 'v', 'o', 'ff1', 'ff2'):
+                w, b = get_lin(f'{pre}_{nm}')
+                sd[f'layers.{i}.{nm}.weight'] = w
+                sd[f'layers.{i}.{nm}.bias'] = b
+        for path_nm, mod_nm in (('head_kind1', 'kind_fc1'),
+                                ('head_kind2', 'kind_fc2'),
+                                ('head_build_tower', 'head_build_tower'),
+                                ('head_upgrade_target', 'head_upgrade_target'),
+                                ('head_sell_target', 'head_sell_target'),
+                                ('head_manage_target', 'head_manage_target'),
+                                ('head_build_zone', 'build_zone_query'),
+                                ('head_branch', 'head_branch'),
+                                ('head_send', 'head_send'),
+                                ('head_frontier_buy', 'head_frontier_buy'),
+                                ('head_manage_action', 'head_manage_action'),
+                                ('critic_fc1', 'critic_fc1'),
+                                ('critic_out', 'critic_out')):
+            w, b = get_lin(path_nm)
+            sd[f'{mod_nm}.weight'] = w
+            sd[f'{mod_nm}.bias'] = b
+        model.load_state_dict(sd)
+        return model
+
+
 def load_any_policy(path):
     """Load a policy JSON of either schema/architecture."""
     with open(path) as f:
         data = json.load(f)
     schema = data.get('policySchema', 1)
     if schema == 2:
+        if data.get('arch') == EntitySetActorCritic.arch:
+            return EntitySetActorCritic.load_json(path)
         if data.get('arch') == ResidualEntityPointerActorCritic.arch:
             return ResidualEntityPointerActorCritic.load_json(path)
         if data.get('arch') == EntityPointerActorCritic.arch:

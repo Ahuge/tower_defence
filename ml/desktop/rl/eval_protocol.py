@@ -25,6 +25,8 @@ import math
 import os
 import statistics
 import subprocess
+
+import numpy as np
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -34,6 +36,35 @@ REPO = RL_DIR.parents[2]
 MAPS = ['crossroads', 'fortress', 'gauntlet', 'islands',
         'plains', 'serpentine', 'siege', 'spiral']
 EVAL_SEEDS = list(range(100, 2600, 100))
+
+# Seed ranges reserved for specific evaluation roles. 50007 was reused
+# across many sequential rounds and is no longer a pristine held-out set.
+# New work should use a never-before-seen start from FRESH_SEED_STARTS.
+FRESH_SEED_STARTS = [
+    310007,   # held-out standard-20 / standard-30
+    420011,   # held-out Random maps
+    530017,   # held-out endless caps
+    640021,   # one-shot final report set
+    750029,   # post-training confirmation set (fresh at 2026-12-21)
+]
+
+
+def fresh_seeds(start=310007, n=25):
+    """A held-out seed set. Callers should pick an unused start and
+    record which one they consumed (see FRESH_SEED_STARTS)."""
+    return list(range(start, start + 100 * n, 100))
+
+
+def require_fresh_seed_start(start):
+    if start == 50007:
+        raise ValueError(
+            'seed-start 50007 is retired: it has been reused across many '
+            'sequential model-selection rounds and is no longer held out')
+    if start in EVAL_SEEDS:
+        raise ValueError(
+            f'seed-start {start} overlaps the baseline EVAL_SEEDS ',
+            '(100..2500); choose a fresh held-out start')
+    return start
 
 
 def run_one(i, policy, faction, difficulty, tmp, seeds=EVAL_SEEDS,
@@ -70,6 +101,49 @@ def run_one(i, policy, faction, difficulty, tmp, seeds=EVAL_SEEDS,
             'kinds': kinds}
 
 
+def bootstrap_ci(values, confidence=0.95, samples=2000, seed=0):
+    """Percentile bootstrap CI for the mean of per-episode values.
+
+    Returns (mean, lo, hi). Deterministic given ``seed`` so reports are
+    reproducible. Used for avg_wave / total_reward / win_rate.
+    """
+    vals = [float(v) for v in values]
+    if not vals:
+        return 0.0, 0.0, 0.0
+    n = len(vals)
+    mean = sum(vals) / n
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n, size=(samples, n))
+    arr = np.asarray(vals, dtype=np.float64)
+    boots = arr[idx].mean(axis=1)
+    lo = float(np.quantile(boots, (1.0 - confidence) / 2.0))
+    hi = float(np.quantile(boots, 1.0 - (1.0 - confidence) / 2.0))
+    return float(mean), lo, hi
+
+
+def paired_bootstrap_delta(a, b, confidence=0.95, samples=2000, seed=0):
+    """Paired bootstrap CI for mean(a-b) on the same seeds/episodes.
+
+    ``a`` and ``b`` must be aligned per-episode values (same seed/map
+    order). Returns (delta, lo, hi, p_sign) where p_sign is the fraction
+    of bootstrap deltas on the opposite side of zero (a two-sided
+    randomization-style p-value estimate).
+    """
+    if len(a) != len(b):
+        raise ValueError('paired_bootstrap_delta needs equal-length inputs')
+    d = np.asarray(a, dtype=np.float64) - np.asarray(b, dtype=np.float64)
+    n = len(d)
+    if n == 0:
+        return 0.0, 0.0, 0.0, 1.0
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n, size=(samples, n))
+    boots = d[idx].mean(axis=1)
+    lo = float(np.quantile(boots, (1.0 - confidence) / 2.0))
+    hi = float(np.quantile(boots, 1.0 - (1.0 - confidence) / 2.0))
+    p = float(min(1.0, 2.0 * min((boots <= 0).mean(), (boots >= 0).mean())))
+    return float(d.mean()), lo, hi, p
+
+
 def evaluate(policy, faction, episodes=80, difficulty='hard', workers=14, seeds=EVAL_SEEDS,
              stochastic=False, temperature=1.0, repeats=1, maps=MAPS, waves=20,
              match_mode='standard'):
@@ -95,6 +169,11 @@ def evaluate(policy, faction, episodes=80, difficulty='hard', workers=14, seeds=
             per_map[m] = f"{sum(e['won'] for e in me)}/{len(me)}"
             per_map_waves[m] = sum(e['waveReached'] for e in me) / len(me)
     waves_reached = [e['waveReached'] for e in eps]
+    rewards = [e['totalReward'] for e in eps]
+    won_flags = [1.0 if e['won'] else 0.0 for e in eps]
+    avg_wave, avg_wave_lo, avg_wave_hi = bootstrap_ci(waves_reached)
+    win_mean, win_lo, win_hi = bootstrap_ci(won_flags)
+    rew_mean, rew_lo, rew_hi = bootstrap_ci(rewards)
     return {
         'policy': str(policy), 'faction': faction,
         'difficulty': difficulty, 'match_mode': match_mode,
@@ -102,11 +181,14 @@ def evaluate(policy, faction, episodes=80, difficulty='hard', workers=14, seeds=
         'temperature': temperature if stochastic else None, 'repeats': repeats,
         'maps': list(maps), 'waves': waves,
         'wins': wins, 'win_rate': p, 'win_rate_stderr': math.sqrt(p * (1 - p) / n),
+        'win_rate_ci95': [win_lo, win_hi],
         'wins_per_repeat': per_repeat,
         'avg_wave': sum(waves_reached) / n,
+        'avg_wave_ci95': [avg_wave_lo, avg_wave_hi],
         'median_wave': float(statistics.median(waves_reached)),
         'max_wave': max(waves_reached) if waves_reached else 0,
-        'mean_reward': sum(e['totalReward'] for e in eps) / n,
+        'mean_reward': sum(rewards) / n,
+        'mean_reward_ci95': [rew_lo, rew_hi],
         'mean_episode_length': sum(e['steps'] for e in eps) / n,
         'downgraded_actions': sum(e['downgradedActions'] for e in eps),
         'per_map': per_map,
@@ -128,8 +210,13 @@ def main():
     p.add_argument('--repeats', type=int, default=1,
                    help='replay the episode set this many times (stochastic only)')
     p.add_argument('--seed-start', type=int, default=100,
-                   help='first of 25 seeds (step 100); default 100 is the baseline '
-                        'protocol, anything else is a fresh held-out seed set')
+                   help='first seed (step 100); default 100 is the baseline '
+                        'protocol. 50007 is retired; use '
+                        'eval_protocol.FRESH_SEED_STARTS for fresh sets')
+    p.add_argument('--allow-legacy-seeds', action='store_true',
+                   help='permit seed 50007 (only for reproducing historical numbers)')
+    p.add_argument('--require-fresh', action='store_true',
+                   help='reject seeds that overlap EVAL_SEEDS or the retired 50007')
     p.add_argument('--n-seeds', type=int, default=25,
                    help='number of seeds (step 100); raise it with --maps random so '
                         'every episode gets its own procedural map')
@@ -142,6 +229,12 @@ def main():
     p.add_argument('--match-mode', default='standard', choices=['standard', 'endless'],
                    help='standard fixed-wave match or endless scaling waves')
     args = p.parse_args()
+    if args.require_fresh:
+        require_fresh_seed_start(args.seed_start)
+    if args.seed_start == 50007 and not args.allow_legacy_seeds:
+        p.error('seed-start 50007 is retired and no longer held out; '
+                'use a fresh start (see FRESH_SEED_STARTS) or pass '
+                '--allow-legacy-seeds to reproduce historical numbers')
     seeds = list(range(args.seed_start, args.seed_start + 100 * args.n_seeds, 100))
     maps = args.maps.split(',') if args.maps else MAPS
     out = evaluate(args.policy, args.faction, args.episodes, args.difficulty,

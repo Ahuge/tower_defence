@@ -14,8 +14,18 @@ import {
   RL_STATE_DIM, RL_STATE_DIM_V3, RL_STATE_DIM_V4, RL_STATE_DIM_V5, RL_STATE_DIM_V6, RL_STATE_DIM_V7, RL_STATE_DIM_V8, RL_ACTION_DIM,
   ARCANE_TOWER_IDS, RL_FACTION_TOWERS, buildSlotsForTowers,
   extractStructuredState, structuredLogProb, sampleStructuredPolicy,
+  applyFeatureAblation,
   RL_STRUCTURED_STATE_DIM, RL_STRUCTURED_BASE_DIM, RL_STRUCTURED_STATE_DIM_V2, RL_STRUCTURED_STATE_DIM_V3, RL_STRUCTURED_STATE_DIM_V4, RL_STRUCTURED_STATE_DIM_V5, RL_STRUCTURED_STATE_DIM_V6, RL_STRUCTURED_STATE_DIM_V7, RL_STRUCTURED_STATE_DIM_V8, RL_STRUCTURED_VERSUS_DIM, towerValueFeatures,
+  RL_STRUCTURED_STATE_DIM_V9, RL_STRUCTURED_TOWER_DEF_V2_DIM, RL_STRUCTURED_V9_GLOBAL_DIM,
+  RL_STRUCTURED_V9_BUILD_START, RL_STRUCTURED_V9_BUILD_TOKEN_DIM,
+  RL_STRUCTURED_V9_TOWER_START, RL_STRUCTURED_V9_TOWER_TOKEN_DIM,
+  RL_STRUCTURED_V9_ZONE_START, RL_STRUCTURED_V9_ZONE_TOKEN_DIM,
+  RL_STRUCTURED_V9_FRONTIER_START, RL_STRUCTURED_V9_FRONTIER_TOKEN_DIM,
+  RL_STRUCTURED_V9_BUILD_SLOTS, RL_STRUCTURED_V9_TOWER_SLOTS,
+  RL_STRUCTURED_V9_ZONE_SLOTS, RL_STRUCTURED_V9_FRONTIER_SLOTS,
+  towerDefinitionFeaturesV2, structuredStateDim,
 } from './RLBrain';
+import { TOWER_TYPES } from '../../../data/TowerTypes';
 import { MAPS, MapId } from '../../../data/Maps';
 import {
   SPATIAL_FEATURE_COUNT, ZONE_SPATIAL_FEATURE_COUNT, ZONE_MAZE_FEATURE_COUNT,
@@ -33,6 +43,8 @@ import entityParityFixture from './__fixtures__/entity-pointer-parity.json';
 import entityTopkParityFixture from './__fixtures__/entity-pointer-topk-parity.json';
 import entityGridParityFixture from './__fixtures__/entity-pointer-grid4-parity.json';
 import entityResidualParityFixture from './__fixtures__/entity-pointer-residual-parity.json';
+import entitySetParityFixture from './__fixtures__/entity-set-parity.json';
+import entitySetBenchState from './__fixtures__/entity-set-bench-state.json';
 
 const parity = parityFixture as unknown as {
   headNames: string[]; headSizes: number[]; kindHeads: Record<string, string[]>;
@@ -452,6 +464,117 @@ const entityParity = entityParityFixture as unknown as {
   cases: { state: number[]; mask: number[]; heads: number[]; logprob: number; value: number }[];
 };
 
+const entitySetParity = entitySetParityFixture as unknown as {
+  headNames: string[]; headSizes: number[]; kindHeads: Record<string, string[]>;
+  stateDim: number; policy: unknown; exportedPolicyBytes: number;
+  cases: { state: number[]; mask: number[]; heads: number[]; logprob: number; value: number }[];
+};
+
+describe('entity_set_v2 schema-2 policy', () => {
+  it('shares the factorized head contract and state-v9 layout', () => {
+    expect(entitySetParity.headNames).toEqual([...RL_HEAD_NAMES]);
+    expect(entitySetParity.headSizes).toEqual(RL_HEAD_NAMES.map(h => RL_HEAD_SIZES[h]));
+    expect(entitySetParity.stateDim).toBe(RL_STRUCTURED_STATE_DIM_V9);
+    expect(entitySetParity.exportedPolicyBytes).toBeLessThan(5_000_000);
+  });
+
+  it('validates metadata and rejects incompatible fields', () => {
+    const policy = entitySetParity.policy as PolicyWeights;
+    expect(policy.arch).toBe('entity_set_v2');
+    expect(policy.structured_state_version).toBe(9);
+    expect(validatePolicyWeights(policy, 'entity-set')).toBe(policy);
+    expect(() => validatePolicyWeights(
+      { ...policy, placement: 'topk4' } as PolicyWeights, 'entity-set',
+    )).toThrow(/placement/);
+    expect(() => validatePolicyWeights(
+      { ...policy, value_bins: 21 } as PolicyWeights, 'entity-set',
+    )).toThrow(/value bins/);
+    expect(() => validatePolicyWeights(
+      { ...policy, structured_state_version: 8, state_dim: 928 } as PolicyWeights,
+      'entity-set',
+    )).toThrow(/structured_state_version 9/);
+  });
+
+  it('matches Python joint log-prob and value on every kind (parity fixture)', () => {
+    const policy = entitySetParity.policy as PolicyWeights;
+    let worstLp = 0;
+    let worstV = 0;
+    for (const c of entitySetParity.cases) {
+      const got = structuredLogProb(policy, c.state, c.mask, c.heads);
+      worstLp = Math.max(worstLp, Math.abs(got.logprob - c.logprob));
+      worstV = Math.max(worstV, Math.abs(got.value - c.value));
+      expect(Math.abs(got.logprob - c.logprob)).toBeLessThan(1e-4);
+      expect(Math.abs(got.value - c.value)).toBeLessThan(1e-4);
+    }
+    expect(entitySetParity.cases).toHaveLength(14);
+    expect(worstLp).toBeLessThan(1e-4);
+    expect(worstV).toBeLessThan(1e-4);
+    console.log(`[entity_set_v2] parity max |dlogprob|=${worstLp.toExponential(2)} max |dvalue|=${worstV.toExponential(2)}; policy export ${entitySetParity.exportedPolicyBytes} bytes`);
+  });
+
+  it('runs end-to-end in RLBrain, replays the exact log-prob/value, and records soft targets', () => {
+    const policy = entitySetParity.policy as PolicyWeights;
+    const brain = new RLBrain({
+      policyJSON: policy, useLearnedScorer: false, recordTrajectory: true,
+      policySeed: 7,
+    });
+    for (let i = 0; i < 12; i++) brain.decide(ctx());
+    const steps = brain.getTrajectory();
+    expect(steps).toHaveLength(12);
+    for (const step of steps) {
+      expect(step.state).toHaveLength(RL_STRUCTURED_STATE_DIM_V9);
+      expect(step.mask).toHaveLength(RL_STRUCTURED_HEAD_DIM);
+      expect(step.structuredHeads).toHaveLength(RL_HEAD_NAMES.length);
+      const replay = structuredLogProb(policy, step.state, step.mask, step.structuredHeads!);
+      expect(step.logprob).toBeCloseTo(replay.logprob, 7);
+      expect(step.value).toBeCloseTo(replay.value, 7);
+    }
+    expect(brain.getStructuredStats().decisions).toBe(12);
+
+    const softBrain = new RLBrain({
+      policyJSON: policy, useLearnedScorer: false, recordTrajectory: true,
+      recordSoftTargets: true, policySeed: 11, deterministic: true,
+    });
+    for (let i = 0; i < 3; i++) softBrain.decide(ctx());
+    for (const step of softBrain.getTrajectory()) {
+      expect(step.soft).toBeDefined();
+      expect(step.soft!.kind.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
+      for (const p of step.soft!.buildZone) {
+        if (p.length > 0) expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
+      }
+    }
+  });
+
+  it('benchmarks single-decision latency on a 61-token board', () => {
+    const policy = entitySetParity.policy as PolicyWeights;
+    const state = entitySetBenchState as unknown as number[];
+    expect(state).toHaveLength(RL_STRUCTURED_STATE_DIM_V9);
+    const mask = new Array<number>(RL_STRUCTURED_HEAD_DIM).fill(0);
+    // A legal upgrade decision path exercises kind + target + branch heads.
+    const kindIdx = RL_ACTION_KINDS.indexOf('upgrade');
+    let off = 0;
+    for (const h of RL_HEAD_NAMES) {
+      const size = RL_HEAD_SIZES[h];
+      if (h === 'kind') mask[off + kindIdx] = 1;
+      else if (h === 'upgradeTarget') mask.fill(1, off, off + size);
+      else if (h === 'branch') mask.fill(1, off, off + size);
+      off += size;
+    }
+    const heads = new Array<number>(RL_HEAD_NAMES.length).fill(-1);
+    heads[0] = kindIdx;
+    heads[RL_HEAD_NAMES.indexOf('upgradeTarget')] = 0;
+    heads[RL_HEAD_NAMES.indexOf('branch')] = 0;
+    for (let i = 0; i < 20; i++) structuredLogProb(policy, state, mask, heads);
+    const iters = 100;
+    const t0 = performance.now();
+    for (let i = 0; i < iters; i++) structuredLogProb(policy, state, mask, heads);
+    const avgMs = (performance.now() - t0) / iters;
+    expect(Number.isFinite(avgMs)).toBe(true);
+    expect(avgMs).toBeLessThan(100);
+    console.log(`[entity_set_v2] single-decision latency on 61 tokens: ${avgMs.toFixed(2)} ms`);
+  });
+});
+
 describe('entity-pointer schema-2 policy', () => {
   it('shares the factorized head contract and state v6 layout', () => {
     expect(entityParity.headNames).toEqual([...RL_HEAD_NAMES]);
@@ -607,6 +730,30 @@ describe('schema-2 structured policy', () => {
         expect(encodeStructuredAction(decodeStructuredAction(sample.heads))).toEqual(sample.heads);
       }
     }
+  });
+
+
+  it('feature ablation zeros only the selected appended block', () => {
+    const c = ctx();
+    const v7 = extractStructuredState(c, ARCANE_TOWER_IDS, 7);
+    const v7z = applyFeatureAblation([...v7], 7, { v7: true });
+    // v6 prefix preserved, v7 block zeroed.
+    expect(v7z.slice(0, RL_STRUCTURED_STATE_DIM_V6)).toEqual(
+      v7.slice(0, RL_STRUCTURED_STATE_DIM_V6));
+    expect(v7z.slice(RL_STRUCTURED_STATE_DIM_V6, RL_STRUCTURED_STATE_DIM_V7)
+      .every(v => v === 0)).toBe(true);
+
+    const v8 = extractStructuredState(c, ARCANE_TOWER_IDS, 8);
+    const v8z = applyFeatureAblation([...v8], 8, { v8: true });
+    expect(v8z.slice(0, RL_STRUCTURED_STATE_DIM_V7)).toEqual(
+      v8.slice(0, RL_STRUCTURED_STATE_DIM_V7));
+    expect(v8z.slice(RL_STRUCTURED_STATE_DIM_V7).every(v => v === 0)).toBe(true);
+
+    const v6 = extractStructuredState(c, ARCANE_TOWER_IDS, 6);
+    const v6z = applyFeatureAblation([...v6], 6, { v6: true });
+    expect(v6z.slice(0, RL_STRUCTURED_STATE_DIM_V5)).toEqual(
+      v6.slice(0, RL_STRUCTURED_STATE_DIM_V5));
+    expect(v6z.slice(RL_STRUCTURED_STATE_DIM_V5).every(v => v === 0)).toBe(true);
   });
 
   it('state is the v8 state followed by fixed slot blocks', () => {
@@ -989,5 +1136,349 @@ describe('schema-2 structured policy', () => {
     }
     expect(sellReward).toBeCloseTo(-placeReward, 9);
     expect(brain.getTrajectory().some(s => kinds(s) === 'sell')).toBe(true);
+  });
+});
+
+describe('RL training-bug regressions (2026-12-20)', () => {
+  it('encodes branch-transformed towers as unknown roster, not slot 0', () => {
+    const c: BotContext = {
+      ...ctx(),
+      placedTowers: [{
+        col: 2, row: 4, towerId: 'mech_piercer', level: 2,
+        upgradeCost: 0, upgradeBranches: [], branchUpgradeCosts: {}, sellValue: 10,
+      }],
+    };
+    const s = extractStructuredState(c, RL_FACTION_TOWERS.mechanical, 8);
+    const towerStart = RL_STRUCTURED_BASE_DIM
+      + 8 * 3; // build-slot block
+    // First tower slot: present=1, roster feature 0 for unknown.
+    expect(s[towerStart]).toBe(1);
+    expect(s[towerStart + 1]).toBe(0);
+    // A normal roster tower encodes its 1-based roster slot.
+    const normal = extractStructuredState(ctx(), ARCANE_TOWER_IDS, 8);
+    expect(normal[towerStart + 1]).toBeGreaterThan(0);
+  });
+
+  it('v8 readiness does not count branch-only upgrade points as maxed', () => {
+    const branchOnly = {
+      ...ctx(),
+      budget: 100,
+      placedTowers: [{
+        col: 2, row: 4, towerId: 'arcane_bolt', level: 2,
+        upgradeCost: 0, upgradeBranches: ['b1'],
+        branchUpgradeCosts: { b1: 50 }, sellValue: 10,
+      }],
+    };
+    const linear = {
+      ...ctx(),
+      budget: 100,
+      placedTowers: [{
+        col: 2, row: 4, towerId: 'arcane_bolt', level: 2,
+        upgradeCost: 50, upgradeBranches: [], branchUpgradeCosts: {}, sellValue: 10,
+      }],
+    };
+    const maxed = {
+      ...ctx(),
+      budget: 100,
+      placedTowers: [{
+        col: 2, row: 4, towerId: 'arcane_bolt', level: 5,
+        upgradeCost: 0, upgradeBranches: [], branchUpgradeCosts: {}, sellValue: 10,
+      }],
+    };
+    const b = extractStructuredState(branchOnly, ARCANE_TOWER_IDS, 8)
+      .slice(RL_STRUCTURED_STATE_DIM_V7);
+    const l = extractStructuredState(linear, ARCANE_TOWER_IDS, 8)
+      .slice(RL_STRUCTURED_STATE_DIM_V7);
+    const m = extractStructuredState(maxed, ARCANE_TOWER_IDS, 8)
+      .slice(RL_STRUCTURED_STATE_DIM_V7);
+    // global readiness layout: dps, affordable, cheapest, maxed, ...
+    expect(b[1]).toBe(l[1]); // both affordable
+    expect(b[2]).toBe(l[2]); // both cheapest 50/1000
+    expect(b[3]).toBe(0);    // branch-only is NOT maxed
+    expect(m[3]).toBe(1 / 32); // truly maxed is
+  });
+
+  it('records full soft targets and conditional masks when enabled', () => {
+    const brain = new RLBrain({
+      policyJSON: parity.policy as PolicyWeights,
+      useLearnedScorer: false, recordTrajectory: true,
+      recordSoftTargets: true, deterministic: true,
+    });
+    brain.decide(ctx());
+    const step = brain.getTrajectory()[0];
+    expect(step.soft).toBeDefined();
+    const s = step.soft!;
+    expect(s.kind).toHaveLength(RL_HEAD_SIZES.kind);
+    expect(s.kind.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 5);
+    expect(s.buildTower).toHaveLength(RL_HEAD_SIZES.buildTower);
+    // Every legal tower has a zone distribution and matching mask.
+    for (let t = 0; t < RL_HEAD_SIZES.buildTower; t++) {
+      if (s.buildZoneMasks?.[t]?.some(v => v === 1)) {
+        expect(s.buildZone[t]).toHaveLength(RL_HEAD_SIZES.buildZone);
+        expect(s.buildZone[t].reduce((a, b) => a + b, 0)).toBeCloseTo(1, 5);
+      }
+    }
+    // Recorded soft distributions recover the sampled joint logprob.
+    const replay = structuredLogProb(
+      parity.policy as PolicyWeights, step.state, step.mask,
+      step.structuredHeads!,
+    );
+    expect(replay.logprob).toBeCloseTo(step.logprob, 9);
+  });
+
+  it('marks downgraded actions as executed waits with a wait logprob', () => {
+    // A policy that always builds in an empty-candidate context: the
+    // action cannot resolve, so the env must record a wait instead.
+    const p = {
+      ...(parity.policy as any),
+      layers: { ...(parity.policy as any).layers },
+    };
+    const kindIdx = RL_ACTION_KINDS.indexOf('build');
+    p.layers.head_kind_b = RL_ACTION_KINDS.map((_, i) => (i === kindIdx ? 50 : -50));
+    const brain = new RLBrain({
+      policyJSON: p, useLearnedScorer: false, recordTrajectory: true,
+      deterministic: true, disabledKinds: ['sell', 'send'],
+    });
+    // One-cell corridor: blocking the only path cell is illegal, so the
+    // sampled build mask is legal but the env cannot execute it.
+    const grid = new Grid(undefined, 8, 12);
+    for (let c = 0; c < 8; c++) grid.cells[4][c] = c === 3 ? 0 : 1;
+    const chokepoint: BotContext = {
+      ...ctx(), grid, candidateCells: [{ col: 3, row: 4 }],
+      allPaths: [[{ col: 0, row: 4 }, { col: 3, row: 4 }, { col: 7, row: 4 }]],
+      budget: 500, placedTowers: [], betweenWaves: true,
+    };
+    brain.decide(chokepoint);
+    const step = brain.getTrajectory()[0];
+    expect(step.downgraded).toBe(true);
+    expect(step.structuredHeads![0]).toBe(RL_ACTION_KINDS.indexOf('wait'));
+    expect(step.structuredAction).toEqual({ kind: 'wait' });
+    const replay = structuredLogProb(p, step.state, step.mask, step.structuredHeads!);
+    expect(step.logprob).toBeCloseTo(replay.logprob, 9);
+  });
+
+
+  it('does not count sell refunds as earned gold income', () => {
+    const brain = new RLBrain({
+      policySchema: RL_POLICY_SCHEMA_STRUCTURED_V2,
+      useLearnedScorer: false, recordTrajectory: true,
+      rewardWave: 0, rewardLifePenalty: 0, rewardGoldCoef: 1,
+      rewardGoldCap: 1000,
+    });
+    const step = {
+      step: 0, wave: 1, state: [], action: 0, logprob: 0, value: 0,
+      reward: 0, mask: [], done: false,
+    };
+    (brain as any).trajectory = [step];
+    (brain as any).window = [{ step, spent: 0 }];
+    (brain as any).windowStartWave = 1;
+    (brain as any).windowStartGold = 100;
+    (brain as any).windowStartLives = 20;
+    (brain as any).windowSellRefunds = 200;
+    // Budget is 300 only because of the 200 refund; with no real
+    // income the wave credit must be 0, not 200.
+    (brain as any).settleWindow({
+      ...ctx(), wave: 2, budget: 300, lives: 20,
+    });
+    expect(step.reward).toBeCloseTo(0, 9);
+
+    // Control: without a sell refund, a genuine +200 budget delta is
+    // still rewarded as income.
+    step.reward = 0;
+    (brain as any).window = [{ step, spent: 0 }];
+    (brain as any).windowStartGold = 100;
+    (brain as any).windowSellRefunds = 0;
+    (brain as any).settleWindow({
+      ...ctx(), wave: 2, budget: 300, lives: 20,
+    });
+    expect(step.reward).toBeCloseTo(200, 9);
+  });
+
+  it('simulatePlacementState evaluates a blocked-cell post-placement state', async () => {
+    const { simulatePlacementState } = await import('./RLBrain');
+    const grid = new Grid(undefined, 8, 12);
+    const tower = { id: 'arcane_bolt', cost: 25, upgrades: [], sellRefundRatio: 0.5 } as any;
+    const c: BotContext = {
+      ...ctx(), grid, candidateCells: [{ col: 3, row: 3 }],
+      placedTowers: [], allPaths: [[{ col: 0, row: 4 }, { col: 1, row: 4 }]],
+    };
+    const state = simulatePlacementState(c, 3, 3, tower, ARCANE_TOWER_IDS, 8)!;
+    expect(state).not.toBeNull();
+    // state v8 global tower-count at the start of the v7 block sees the
+    // candidate; the cell is restored afterward (not leaked).
+    expect(grid.cells[3][3]).not.toBe(2); // CellType.Tower === 2
+    const towerStart = RL_STRUCTURED_BASE_DIM + 8 * 3;
+    expect(state[towerStart]).toBe(1);
+  });
+});
+
+describe('structured state v9 — semantic entity tokens', () => {
+  it('towerDefinitionFeaturesV2 is 28-dim, normalized and populated for every tower', () => {
+    expect(RL_STRUCTURED_TOWER_DEF_V2_DIM).toBe(28);
+    for (const id of Object.keys(TOWER_TYPES)) {
+      const f = towerDefinitionFeaturesV2(id);
+      expect(f, id).toHaveLength(28);
+      for (const v of f) {
+        expect(Number.isFinite(v), `${id} finite`).toBe(true);
+        expect(v, `${id} range`).toBeGreaterThanOrEqual(0);
+        expect(v, `${id} range`).toBeLessThanOrEqual(1);
+      }
+      // Exactly one role one-hot (slots 7..12).
+      expect(f.slice(7, 13).reduce((a, b) => a + b, 0), id).toBeCloseTo(1, 6);
+    }
+    expect(towerDefinitionFeaturesV2(undefined)).toEqual(new Array(28).fill(0));
+    expect(towerDefinitionFeaturesV2('not_a_tower')).toEqual(new Array(28).fill(0));
+  });
+
+  it('captures trait families and branch-transformed towers distinctly', () => {
+    const f = (id: string) => towerDefinitionFeaturesV2(id);
+    // Nature root: slow strength 1 - 0.3 = 0.7.
+    expect(f('nature_root')[15]).toBeCloseTo(0.7, 5);
+    // Mech shredder: armor shred.
+    expect(f('mech_shredder')[16]).toBeGreaterThan(0);
+    // Mech flamethrower: splash radius + burn DoT.
+    expect(f('mech_flamethrower')[13]).toBeGreaterThan(0);
+    expect(f('mech_flamethrower')[18]).toBeGreaterThan(0);
+    // Mech tesla: chain lightning.
+    expect(f('mech_tesla')[14]).toBeGreaterThan(0);
+    // Nature spore: percent-HP poison dot + area aura delivery.
+    expect(f('nature_spore')[18]).toBeGreaterThan(0);
+    expect(f('nature_spore')[23]).toBeGreaterThan(0);
+    // Void gambler: jackpot econ signal.
+    expect(f('void_gambler')[19]).toBeGreaterThan(0);
+    // Cypherpunk firewall link.
+    expect(f('cyber_firewall')[22]).toBe(1);
+    // Celestial Acolyte: life-on-kill econ signal.
+    expect(f('celestial_acolyte')[19]).toBeGreaterThan(0);
+    // Infernal imp: expiring tower; Viper: mobile unit.
+    expect(f('infernal_imp')[24]).toBe(1);
+    expect(f('nature_viper')[21]).toBe(1);
+    // Branch transforms carry their own definition features.
+    const turret = f('mech_turret');
+    const piercer = f('mech_piercer');
+    expect(turret[26]).toBe(1);   // Turret has the L2 branch
+    expect(piercer[26]).toBe(0);  // Piercer is a branch terminus
+    expect(turret[27]).toBe(0);   // physical
+    expect(piercer[27]).toBe(1);  // true_damage
+    expect(piercer[4]).toBeGreaterThan(turret[4]); // Piercer base DPS higher
+    const bramble = f('nature_bramble');
+    const razor = f('nature_razor_bramble');
+    expect(bramble[26]).toBe(1);
+    expect(razor[26]).toBe(0);
+    expect(razor[4]).toBeGreaterThan(bramble[4]);
+  });
+
+  it('extractStructuredState v9 emits the 1907-dim token pack with direct per-tower defs', () => {
+    expect(structuredStateDim(9)).toBe(RL_STRUCTURED_STATE_DIM_V9);
+    expect(RL_STRUCTURED_STATE_DIM_V9).toBe(1907);
+    expect(RL_STRUCTURED_V9_GLOBAL_DIM).toBe(75);
+    expect(RL_STRUCTURED_V9_BUILD_START).toBe(75);
+    expect(RL_STRUCTURED_V9_TOWER_START).toBe(331);
+    expect(RL_STRUCTURED_V9_ZONE_START).toBe(1611);
+    expect(RL_STRUCTURED_V9_FRONTIER_START).toBe(1827);
+    expect(RL_STRUCTURED_V9_ZONE_START + RL_STRUCTURED_V9_ZONE_SLOTS * RL_STRUCTURED_V9_ZONE_TOKEN_DIM)
+      .toBe(RL_STRUCTURED_V9_FRONTIER_START);
+    expect(RL_STRUCTURED_V9_FRONTIER_START + RL_STRUCTURED_V9_FRONTIER_SLOTS * RL_STRUCTURED_V9_FRONTIER_TOKEN_DIM)
+      .toBe(RL_STRUCTURED_STATE_DIM_V9);
+
+    const ids = RL_FACTION_TOWERS.mechanical;
+    const grid = new Grid(undefined, 8, 12);
+    const makePlaced = (col: number, towerId: string, level: number) => ({
+      col, row: 4, towerId, level, upgradeCost: 60,
+      upgradeBranches: [] as string[], branchUpgradeCosts: {} as Record<string, number>,
+      sellValue: 25,
+    });
+    const c: BotContext = {
+      ...ctx(),
+      faction: 'mechanical',
+      grid,
+      placedTowers: [
+        makePlaced(2, 'mech_turret', 2),
+        makePlaced(5, 'mech_piercer', 2),
+        makePlaced(7, 'mech_wall', 1),
+      ],
+    };
+    const s = extractStructuredState(c, ids, 9);
+    expect(s).toHaveLength(RL_STRUCTURED_STATE_DIM_V9);
+    for (const v of s) {
+      expect(Number.isFinite(v)).toBe(true);
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+
+    // Build tokens: one per roster slot, carrying the same def v2 vector.
+    const buildToken = (i: number) => s.slice(
+      RL_STRUCTURED_V9_BUILD_START + i * RL_STRUCTURED_V9_BUILD_TOKEN_DIM,
+      RL_STRUCTURED_V9_BUILD_START + (i + 1) * RL_STRUCTURED_V9_BUILD_TOKEN_DIM,
+    );
+    for (let i = 0; i < RL_STRUCTURED_V9_BUILD_SLOTS; i++) {
+      const tok = buildToken(i);
+      if (i < ids.length) {
+        expect(tok[0]).toBe(1); // present
+        expect(tok.slice(4)).toEqual(towerDefinitionFeaturesV2(ids[i]));
+      } else {
+        expect(tok.every(v => v === 0)).toBe(true);
+      }
+    }
+
+    // Placed-tower tokens: 3 present, each with its own towerDefinitionFeaturesV2.
+    const towerTokens: number[][] = [];
+    for (let i = 0; i < RL_STRUCTURED_V9_TOWER_SLOTS; i++) {
+      const tok = s.slice(
+        RL_STRUCTURED_V9_TOWER_START + i * RL_STRUCTURED_V9_TOWER_TOKEN_DIM,
+        RL_STRUCTURED_V9_TOWER_START + (i + 1) * RL_STRUCTURED_V9_TOWER_TOKEN_DIM,
+      );
+      if (tok[0] === 1) {
+        towerTokens.push(tok);
+      } else {
+        expect(tok.every(v => v === 0)).toBe(true);
+      }
+    }
+    expect(towerTokens).toHaveLength(3);
+    // Level feature (slot 1) is level / 5: two L2 towers and one L1 wall.
+    expect(towerTokens.map(tok => tok[1]).sort()).toEqual([0.2, 0.4, 0.4]);
+    const defs = towerTokens.map(tok => tok.slice(12));
+    const hasDef = (id: string) => defs.some(d => JSON.stringify(d) === JSON.stringify(towerDefinitionFeaturesV2(id)));
+    expect(hasDef('mech_turret')).toBe(true);
+    // mech_piercer is NOT in the mechanical build roster, yet its placed
+    // token still carries its own (true-damage) branch definition.
+    expect(ids).not.toContain('mech_piercer');
+    expect(hasDef('mech_piercer')).toBe(true);
+    expect(hasDef('mech_wall')).toBe(true);
+    expect(defs.find(d => JSON.stringify(d) === JSON.stringify(towerDefinitionFeaturesV2('mech_piercer')))![27]).toBe(1);
+    expect(defs.find(d => JSON.stringify(d) === JSON.stringify(towerDefinitionFeaturesV2('mech_turret')))![27]).toBe(0);
+
+    // Zone tokens present; no frontier -> zero block.
+    expect(s.slice(RL_STRUCTURED_V9_FRONTIER_START).every(v => v === 0)).toBe(true);
+    const zoneBlock = s.slice(RL_STRUCTURED_V9_ZONE_START, RL_STRUCTURED_V9_FRONTIER_START);
+    expect(zoneBlock.some(v => v > 0)).toBe(true);
+  });
+
+  it('build-slot permutation changes only build tokens, never tower tokens', () => {
+    const ids = RL_FACTION_TOWERS.mechanical;
+    const c: BotContext = {
+      ...ctx(),
+      faction: 'mechanical',
+      grid: new Grid(undefined, 8, 12),
+      placedTowers: [
+        { col: 2, row: 4, towerId: 'mech_turret', level: 2, upgradeCost: 60,
+          upgradeBranches: [], branchUpgradeCosts: {}, sellValue: 25 },
+        { col: 5, row: 4, towerId: 'mech_piercer', level: 2, upgradeCost: 70,
+          upgradeBranches: [], branchUpgradeCosts: {}, sellValue: 20 },
+      ],
+    };
+    const reversed = [...ids].reverse();
+    const a = extractStructuredState(c, ids, 9);
+    const b = extractStructuredState(c, reversed, 9);
+    const towerBlock = (st: number[]) => st.slice(
+      RL_STRUCTURED_V9_TOWER_START,
+      RL_STRUCTURED_V9_ZONE_START,
+    );
+    expect(towerBlock(a)).toEqual(towerBlock(b));
+    // Build slot 0 now names the last tower of the original roster.
+    expect(a.slice(RL_STRUCTURED_V9_BUILD_START + 4, RL_STRUCTURED_V9_BUILD_START + 4 + 28))
+      .toEqual(towerDefinitionFeaturesV2(ids[0]));
+    expect(b.slice(RL_STRUCTURED_V9_BUILD_START + 4, RL_STRUCTURED_V9_BUILD_START + 4 + 28))
+      .toEqual(towerDefinitionFeaturesV2(ids[ids.length - 1]));
   });
 });
