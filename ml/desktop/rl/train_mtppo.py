@@ -77,7 +77,8 @@ def play(job, policy_json, a, tmp):
     env = dict(os.environ, RL_WAVE_COUNT='30', RL_DISABLED_KINDS='sell',
                RL_POLICY_SEED=str(seeds[0] * 31 + 7), RL_ENDLESS_WIN_WAVE='30',
                RL_REWARD_TERMINAL=str(a.terminal), RL_REWARD_WAVE_LATE=str(a.wave_late),
-               RL_REWARD_LATE_FROM='20', RL_REWARD_BUILD_COEF='0', RL_REWARD_MAZE_COEF='0',
+               RL_REWARD_LATE_FROM='20', RL_REWARD_LIFE_PENALTY=str(a.life),
+               RL_REWARD_GOLD_COEF=str(a.gold), RL_REWARD_BUILD_COEF='0', RL_REWARD_MAZE_COEF='0',
                RL_REWARD_EXPOSURE_COEF='0')
     res = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True, env=env)
     if res.returncode:
@@ -125,6 +126,7 @@ def main():
     ap.add_argument('--init', default=str(RL / 'es2/models/flatall.json'))
     ap.add_argument('--run', required=True)
     ap.add_argument('--iters', type=int, default=150)
+    ap.add_argument('--stop-at', type=int, default=None, help='end early; schedules still span --iters')
     ap.add_argument('--factions', default=','.join(FACTIONS))
     ap.add_argument('--n-std', type=int, default=8)
     ap.add_argument('--n-rstd', type=int, default=8)
@@ -145,6 +147,8 @@ def main():
     ap.add_argument('--critic-warmup', type=int, default=6)
     ap.add_argument('--terminal', type=float, default=1.0)
     ap.add_argument('--wave-late', type=float, default=0.3)
+    ap.add_argument('--life', type=float, default=0.5, help='penalty per life lost')
+    ap.add_argument('--gold', type=float, default=0.002, help='reward per gold earned')
     ap.add_argument('--eval-every', type=int, default=25)
     ap.add_argument('--eval-games', type=int, default=24)
     ap.add_argument('--dev-seeds', type=int, default=DEV_SEEDS)
@@ -182,7 +186,8 @@ def main():
             dev_eval(a, out, f'it{start}', log)
     log(f'start at {start} on {dev}: {vars(a)}')
 
-    for it in range(start + 1, a.iters + 1):
+    end = min(a.iters, a.stop_at or a.iters)
+    for it in range(start + 1, end + 1):
         t0 = time.time()
         frac = (it - 1) / max(a.iters - 1, 1)
         kl_coef = a.kl_coef + (a.kl_final - a.kl_coef) * frac
@@ -217,10 +222,10 @@ def main():
             raise RuntimeError('non-finite weights')
         torch.save({'policy': policy.state_dict(), 'opt': opt.state_dict(), 'it': it}, out / 'last.tmp')
         (out / 'last.tmp').rename(out / 'last.pt')
-        if it % a.eval_every == 0 or it == a.iters:
+        if it % a.eval_every == 0 or it == end:
             export(policy, out / f'it{it}.json')
             dev_eval(a, out, f'it{it}', log)
-    log('TRAINING DONE')
+    log(f'STOPPED AT {end}' if end < a.iters else 'TRAINING DONE')
 
 
 if __name__ == '__main__':
