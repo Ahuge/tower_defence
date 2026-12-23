@@ -95,6 +95,13 @@ const STATE_VERSION = parseInt(getArg('state-version') ?? '2', 10) as 2 | 3 | 4 
 const REWARD_WAVE = parseFloat(process.env.RL_REWARD_WAVE ?? '0.1');
 const REWARD_WAVE_LATE = parseFloat(process.env.RL_REWARD_WAVE_LATE ?? String(REWARD_WAVE));
 const REWARD_LATE_FROM = parseInt(process.env.RL_REWARD_LATE_FROM ?? '20', 10);
+// Endless terminal reward. Default (unset): +1 only at the wave cap, else -1,
+// so dying on wave 45 is punished like dying on wave 12 while a standard
+// match pays +1 for clearing wave 30. Set to a wave count (e.g. 30) to pay
+// +1 for getting past that wave and -1 for dying before, as standard does.
+const ENDLESS_WIN_WAVE = parseInt(process.env.RL_ENDLESS_WIN_WAVE ?? '0', 10);
+// Scale on the terminal +1/-1 (both modes).
+const REWARD_TERMINAL = parseFloat(process.env.RL_REWARD_TERMINAL ?? '1');
 // Schema-2 state layout for policy-less runs (a policy's own version wins).
 const STRUCTURED_STATE_VERSION = parseInt(process.env.RL_STRUCTURED_STATE_VERSION ?? '1', 10) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 const REWARD_GOLD_COEF = parseFloat(process.env.RL_REWARD_GOLD_COEF ?? '0.002');
@@ -368,7 +375,10 @@ async function main(): Promise<void> {
     // Terminal +1/-1 on the last step, mark it done. Truncated endless
     // episodes (cap reached OR sim-time limit) bootstrap the value of
     // the next state so GAE doesn't learn "survival = absorbing zero".
+    const goodEnd = MATCH_MODE === 'endless' && ENDLESS_WIN_WAVE > 0
+      ? result.waveReached > ENDLESS_WIN_WAVE || hitCap : won;
     brain.finalize(won, {
+      terminalReward: goodEnd ? REWARD_TERMINAL : -REWARD_TERMINAL,
       truncated,
       bootstrapValue: truncated
         ? brain.getTrajectory().at(-1)?.value : undefined,

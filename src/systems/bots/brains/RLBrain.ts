@@ -1495,11 +1495,16 @@ export class RLBrain implements BotBrain {
    * rather than a true terminal (e.g. endless cap reached). We keep
    * the survival bonus but mark the step truncated so GAE bootstraps
    * the next value instead of treating the cap as absorbing.
+   *
+   * `terminalReward` replaces the +1/-1 (endless training pays by whether
+   * the standard match length was cleared, not by whether the cap was hit).
    */
-  finalize(won: boolean, opts?: { truncated?: boolean; bootstrapValue?: number }): void {
+  finalize(won: boolean, opts?: {
+    truncated?: boolean; bootstrapValue?: number; terminalReward?: number;
+  }): void {
     const last = this.trajectory[this.trajectory.length - 1];
     if (!last) return;
-    this.creditWindow(won ? 1.0 : -1.0);
+    this.creditWindow(opts?.terminalReward ?? (won ? 1.0 : -1.0));
     this.window = [];
     last.done = true;
     if (opts?.truncated) {

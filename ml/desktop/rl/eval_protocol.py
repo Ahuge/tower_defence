@@ -48,6 +48,9 @@ FRESH_SEED_STARTS = [
     750029,   # post-training confirmation set (fresh at 2026-12-21)
     860003,   # entity_set_v2 DEV set: used every DAgger round, not held out
     970019,   # entity_set_v2 Gate 2 report set (one shot)
+    1_080_031,  # Phase 3 DEV set: checkpoint selection during PPO, not held out
+    1_190_041,  # Phase 3 gate report set (one shot)
+    1_300_057,  # Phase 4 promotion set (one shot)
 ]
 
 

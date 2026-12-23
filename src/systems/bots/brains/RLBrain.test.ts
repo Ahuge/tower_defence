@@ -1285,6 +1285,19 @@ describe('RL training-bug regressions (2026-12-20)', () => {
   });
 
 
+  it('finalize pays terminalReward in place of the default +1/-1', () => {
+    const run = (terminalReward?: number) => {
+      const b = new RLBrain({ policy: null } as any);
+      const step = { reward: 0, done: false } as any;
+      (b as any).trajectory.push(step);
+      b.finalize(false, { terminalReward });
+      return step.reward;
+    };
+    expect(run()).toBe(-1);
+    expect(run(1)).toBe(1);
+    expect(run(0)).toBe(0);
+  });
+
   it('does not count sell refunds as earned gold income', () => {
     const brain = new RLBrain({
       policySchema: RL_POLICY_SCHEMA_STRUCTURED_V2,
