@@ -6,7 +6,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 DEV=860003; LOG=es2/pipeline.log; W=${WORKERS:-20}
 say() { echo "$(date '+%F %T') $*" | tee -a $LOG; }
-train() { local n=$1; shift; [ -f es2/models/$n.json ] || python3 train_dagger.py --out es2/models/$n.json "$@" > es2/models/$n.log 2>&1
+train() { local n=$1; shift; for try in 1 2 3; do  # python on the WSL drive mount occasionally fails to start
+    [ -f es2/models/$n.json ] || python3 train_dagger.py --out es2/models/$n.json "$@" > es2/models/$n.log 2>&1 || { sleep 20; continue; }
+    break
+  done
+  [ -f es2/models/$n.json ] || { say "$n FAILED"; exit 1; }
   say "$n: $(grep 'best step' es2/models/$n.log | cut -c25-)"; }
 ev() { local n=$1 p=$2; shift 2; python3 eval_gate2.py --name $n --policy $p --seed-start $DEV --workers $W "$@" >> es2/eval.log 2>&1; say "eval $n done"; }
 case $1 in

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-23 (one shared bot now matches all 11 specialists)
+
+- A single policy, distilled with soft labels from standard, endless and Random
+  map games, reaches 98-101% of the specialists' average wave in all eight
+  evaluation settings (80 fresh games per faction each). The previous shared
+  model managed 81-99%.
+- The gain is from the data and soft labels, not the transformer: the old flat
+  network on the same v9 state does as well, and transfers better to factions
+  it never saw. DAgger rounds added nothing measurable.
+- Not shipped: it matches the specialists, it does not beat them yet.
+- Flat policies now export the right version tag for v9 states.
+- Details: `ml/desktop/rl/experiments/generalization/PHASE_REPORT.md`.
+
 ## 2026-12-22 (entity_set_v2 Phase 2 started: DAgger pipeline, latency budget relaxed)
 
 - **Latency gate relaxed from 2 ms to 10 ms per decision (desktop).** The live

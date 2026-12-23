@@ -428,6 +428,7 @@ class StructuredActorCritic(nn.Module):
                 STRUCTURED_STATE_DIM_V6: 6,
                 STRUCTURED_STATE_DIM_V7: 7,
                 STRUCTURED_STATE_DIM_V8: 8,
+                STRUCTURED_STATE_DIM_V9: 9,
             }.get(self.state_dim, 1),
             'hidden': self.hidden,
             'action_dim': self.action_dim,

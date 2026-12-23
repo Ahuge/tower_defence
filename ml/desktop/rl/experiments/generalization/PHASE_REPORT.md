@@ -717,3 +717,38 @@ fresh-seed rankings differ, and feature gains do not automatically
 survive zeroing. Next experiments should target standard-anchored
 training for Mechanical/Infernal/Nature and should evaluate with both
 sampled and deterministic play on fresh seeds before any adoption.
+
+## Phase 2 gate: shared distillation, DAgger and leave-faction-out (2026-12-23)
+
+One-shot seeds 970019+, 80 games per faction/arm, sell disabled, arms std30 and
+end60 on the 8 standard maps plus both on Random maps, greedy and sampled T=1.
+Full tables: `phase2/gate2_report.txt`, `phase2/lofo_report.txt`,
+`phase2/dev_greedy_report.txt`.
+
+Mean over factions of (avg wave / that faction's specialist):
+
+| Arm | shared_big | flat v9 (flatall) | entity_set_v2 (r2) |
+|---|---:|---:|---:|
+| std30 greedy / sampled | 97.2 / 91.2 | 99.0 / 99.8 | 99.4 / 99.5 |
+| end60 greedy / sampled | 99.3 / 90.7 | 98.6 / 99.3 | 98.1 / 100.2 |
+| Random std30 greedy / sampled | 81.1 / 82.6 | 100.5 / 99.1 | 101.2 / 100.2 |
+| Random end60 greedy / sampled | 90.5 / 88.3 | 101.1 / 100.7 | 100.7 / 100.7 |
+
+- **Factions beating shared_big, pooled over arms:** 9/11 greedy (not Nature,
+  Aliens) and 11/11 sampled, for both students. Arm by arm, greedy play on the
+  standard maps misses the 8/11 bar: std30 7/11 (both), end60 6/11 (both).
+  The plan did not say whether to pool.
+- **>= 95% of specialists:** met in every arm by both students.
+- **Regressions vs specialists:** flatall Psionic std30 greedy 18.8 -> 17.2
+  (7 -> 0 wins; sampled play is level), Mechanical end60 greedy -1.3.
+- **Architecture:** no measurable gain from entity_set_v2. Flat copies the
+  teachers better (87.7% vs 83.9% full-action agreement on the same data).
+- **Leave-faction-out** (celestial+mechanical, void+psionic): flat transfers at
+  67-81% of the specialist, entity_set_v2 at 61-76%, an untrained network at
+  29-46%. Flat was better in 14 of 16 cells. One training seed per model.
+- **Soft vs hard labels** (dev set): hard labels fall to ~90% greedy. The hard
+  model was selected on soft NLL, which picked step 1000, so that gap is
+  inflated and is not a clean ablation.
+- **DAgger:** two rounds did not measurably change play (dev 97-100% before,
+  98-100% after).
+- shared_big never saw Random maps, so its Random-map gap is mostly data.
