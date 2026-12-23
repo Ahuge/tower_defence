@@ -46,6 +46,8 @@ FRESH_SEED_STARTS = [
     530017,   # held-out endless caps
     640021,   # one-shot final report set
     750029,   # post-training confirmation set (fresh at 2026-12-21)
+    860003,   # entity_set_v2 DEV set: used every DAgger round, not held out
+    970019,   # entity_set_v2 Gate 2 report set (one shot)
 ]
 
 

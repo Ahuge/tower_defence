@@ -1437,6 +1437,48 @@ def test_entity_set_permutation_equivariance():
     print('entity_set_v2 permutation equivariance: OK')
 
 
+def test_dagger_vectorised_loss():
+    """train_dagger.soft_nll == soft_loss_full, for random legal teachers."""
+    import torch
+    from collect_dagger import SOFT, SOFT_MASKS
+    from distill_structured import soft_loss_full
+    from env import STRUCTURED_HEAD_DIM, STRUCTURED_STATE_DIM_V9
+    from policy import HEAD_OFFSETS, EntitySetActorCritic
+    from train_dagger import all_head_logits, soft_nll
+    torch.manual_seed(0)
+    n = 16
+    b = {'state': torch.rand(n, STRUCTURED_STATE_DIM_V9),
+         'mask': (torch.rand(n, STRUCTURED_HEAD_DIM) > 0.4).long()}
+    seg = lambda h: b['mask'][:, HEAD_OFFSETS[h][0]:HEAD_OFFSETS[h][1]]
+    for h in HEAD_OFFSETS:
+        seg(h)[:, 0] = 1
+    for k, shape in SOFT_MASKS.items():
+        b['m_' + k] = (torch.rand(n, *shape) > 0.4).long()
+        b['m_' + k][..., 0] = 1
+    child = {'buildZone': 'buildZoneMasks', 'branch': 'branchMasks',
+             'manageAction': 'manageActionMasks'}
+    for k, shape in SOFT.items():
+        m = b['m_' + child[k]] if k in child else seg(k)
+        q = torch.rand(n, *shape) * m
+        b['q_' + k] = q / q.sum(-1, keepdim=True)
+    q = {'kind': b['q_kind'], 'tower': b['q_buildTower'], 'zone': b['q_buildZone'],
+         'upgrade_target': b['q_upgradeTarget'], 'upgrade_branch': b['q_branch'],
+         'sell': b['q_sellTarget'], 'send': b['q_send'], 'frontier_buy': b['q_frontierBuy'],
+         'manage_target': b['q_manageTarget'], 'manage_action': b['q_manageAction'],
+         'zone_masks': b['m_buildZoneMasks'], 'branch_masks': b['m_branchMasks'],
+         'manage_action_masks': b['m_manageActionMasks'], 'kind_mask': seg('kind'),
+         'tower_mask': seg('buildTower'), 'up_mask': seg('upgradeTarget'),
+         'sell_mask': seg('sellTarget'), 'send_mask': seg('send'),
+         'frontier_buy_mask': seg('frontierBuy'), 'manage_target_mask': seg('manageTarget')}
+    policy = EntitySetActorCritic()
+    with torch.no_grad():
+        feats, _, tok = policy._encode(b['state'])
+        ref = soft_loss_full(policy, feats, q, tokens=tok)
+        got = soft_nll(all_head_logits(policy, b['state']), b)
+    assert torch.allclose(ref, got, atol=1e-4), (ref - got).abs().max()
+    print('train_dagger vectorised soft loss: OK')
+
+
 if __name__ == '__main__':
     test_soft_distillation_loss()
     test_structured_contract_constants()
@@ -1466,4 +1508,5 @@ if __name__ == '__main__':
     test_entity_set_policy()
     test_entity_set_soft_loss_full_all_kinds()
     test_entity_set_permutation_equivariance()
+    test_dagger_vectorised_loss()
     print('ALL TESTS DONE')

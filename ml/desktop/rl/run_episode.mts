@@ -74,6 +74,13 @@ const SUMMARY = getArg('summary') ?? 'ml/desktop/rl/summary.json';
 const PLACEMENTS = getArg('placements') ?? undefined;
 const DETERMINISTIC = args.includes('--deterministic');
 const PLANNING_CELLS = process.env.RL_PLANNING_CELLS === '1';
+// DAgger labelling: --policy plays, --teacher labels every visited state
+// (heads / mask / soft / value in the output are the teacher's).
+const TEACHER = getArg('teacher') ?? undefined;
+// Record states in this schema-2 layout instead of the acting policy's own.
+const RECORD_STATE_VERSION = getArg('record-state-version') !== null
+  ? parseInt(getArg('record-state-version')!, 10) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
+  : undefined;
 // Record per-head masked teacher distributions for soft distillation.
 const RECORD_SOFT = args.includes('--soft-targets')
   || process.env.RL_SOFT_TARGETS === '1';
@@ -295,6 +302,8 @@ async function main(): Promise<void> {
       planningCells: PLANNING_CELLS,
       recordTrajectory: true,
       recordSoftTargets: RECORD_SOFT,
+      teacherPolicyPath: TEACHER,
+      recordStateVersion: RECORD_STATE_VERSION,
       stateVersion: STATE_VERSION,
       rewardWave: REWARD_WAVE,
       rewardWaveLate: REWARD_WAVE_LATE,

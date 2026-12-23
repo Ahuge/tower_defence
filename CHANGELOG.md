@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-22 (entity_set_v2 Phase 2 started: DAgger pipeline, latency budget relaxed)
+
+- **Latency gate relaxed from 2 ms to 10 ms per decision (desktop).** The live
+  bot thinks once every 4 s, so ~7 ms is about 0.2% of the time, and headless
+  games make only ~150 network calls. WebGPU/WASM is not worth the complexity.
+  Phone latency still has to be measured before anything ships.
+- **DAgger labelling in the runner.** `run_episode.mts --teacher T.json` lets
+  one policy play while the specialist labels every visited board;
+  `--record-state-version 9` stores v9 states for v2 teachers.
+- New `collect_dagger.py`, `train_dagger.py` (faction-balanced, cosine LR,
+  vectorised 10-head soft loss equal to `soft_loss_full`), `eval_gate2.py`
+  and `pipeline_dagger.sh`.
+- Noted: the "maze gain" state feature samples 40 random cells from the game
+  RNG, so policies with different state layouts diverge on the same seed.
+
 ## 2026-12-21 (entity_set_v2 Phase 0–1: state v9 + semantic token transformer)
 
 Implemented Phases 0–1 of the `plan.md` RL redesign: a genuinely

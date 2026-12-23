@@ -1226,6 +1226,33 @@ describe('RL training-bug regressions (2026-12-20)', () => {
     expect(replay.logprob).toBeCloseTo(step.logprob, 9);
   });
 
+  it('teacher labelling records the teacher on v9 states without changing play', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const file = join(mkdtempSync(join(tmpdir(), 'rl-teacher-')), 'teacher.json');
+    writeFileSync(file, JSON.stringify(parity.policy));
+    const student = entitySetParity.policy as PolicyWeights;
+    const base = {
+      useLearnedScorer: false, recordTrajectory: true, recordSoftTargets: true, policySeed: 3,
+    };
+    const plain = new RLBrain({ ...base, policyJSON: student });
+    const labelled = new RLBrain({ ...base, policyJSON: student, teacherPolicyPath: file });
+    const teacher = new RLBrain({ ...base, policyPath: file, deterministic: true });
+    const teacherV9 = new RLBrain({ ...base, policyPath: file, recordStateVersion: 9 });
+    for (let i = 0; i < 4; i++) {
+      expect(labelled.decide(ctx())).toEqual(plain.decide(ctx()));
+      teacher.decide(ctx());
+      teacherV9.decide(ctx());
+      const l = labelled.getTrajectory()[i], t = teacher.getTrajectory()[i];
+      expect(l.state).toHaveLength(RL_STRUCTURED_STATE_DIM_V9);
+      expect(teacherV9.getTrajectory()[i].state).toHaveLength(RL_STRUCTURED_STATE_DIM_V9);
+      expect(l.structuredHeads).toEqual(t.structuredHeads);
+      expect(l.soft!.kind).toEqual(t.soft!.kind);
+      expect(l.mask).toEqual(t.mask);
+    }
+  });
+
   it('marks downgraded actions as executed waits with a wait logprob', () => {
     // A policy that always builds in an empty-candidate context: the
     // action cannot resolve, so the env must record a wait instead.

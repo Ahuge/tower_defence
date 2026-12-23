@@ -982,6 +982,14 @@ export interface RLBrainOptions {
   /** Record per-head masked teacher distributions in each trajectory
    *  step for soft-target distillation. Off by default. */
   recordSoftTargets?: boolean;
+  /** Schema-2 DAgger labelling: a second policy that never acts. At every
+   *  decision it is queried on the same board (through its own state
+   *  version) and the recorded heads / mask / soft / value become ITS
+   *  answers, while `policyPath` keeps driving the match. */
+  teacherPolicyPath?: string;
+  /** Schema-2: record trajectory states in this layout instead of the
+   *  acting policy's own (e.g. v9 states from a v2 teacher's games). */
+  recordStateVersion?: RLStructuredStateVersion;
   /** Reward shaping coefficients. Defaults match the originals.
    *  Override via env vars in run_episode.mts for sweeps. */
   rewardWave?: number;
@@ -1239,6 +1247,8 @@ export class RLBrain implements BotBrain {
   private structuredStats = { decisions: 0, downgraded: 0 };
   private disabledKinds: readonly RLActionKind[] = [];
   private structuredStateVersion: RLStructuredStateVersion = 1;
+  private teacher: PolicyWeights | null = null;
+  private recordStateVersion: RLStructuredStateVersion | null = null;
   /** Last schema-2 state vector fed to the policy (read by the e2e test hook). */
   lastStructuredState: number[] | null = null;
   /** Schema-2: immediate shaping reward credited to each standing tower
@@ -1294,6 +1304,18 @@ export class RLBrain implements BotBrain {
     } else if (options.policyPath) {
       this.policy = loadPolicyCached(options.policyPath);
       this.applyPolicyShape();
+    }
+    this.recordStateVersion = options.recordStateVersion ?? null;
+    if (options.teacherPolicyPath) {
+      const teacher = loadPolicyCached(options.teacherPolicyPath);
+      if (derivePolicyShape(teacher).policySchema !== RL_POLICY_SCHEMA_STRUCTURED_V2 ||
+          this.policySchema !== RL_POLICY_SCHEMA_STRUCTURED_V2) {
+        throw new Error('RLBrain: teacherPolicyPath needs schema-2 acting and teacher policies');
+      }
+      if (teacher.placement || this.policy?.placement) {
+        throw new Error('RLBrain: teacher labelling does not support cell-placement policies');
+      }
+      this.teacher = teacher;
     }
     // Play settings: explicit options, else the policy file's own, else defaults.
     const play = this.policy?.play;
@@ -1543,13 +1565,13 @@ export class RLBrain implements BotBrain {
       }
       return feats;
     };
+    const maskFor = (head: RLHeadName, parentIdx: number): number[] => {
+      if (head === 'branch') return computeBranchMask(ctx, parentIdx);
+      if (head === 'manageAction') return computeManageActionMask(ctx, parentIdx);
+      return masks[head];
+    };
     const sample = sampleStructuredPolicy(
-      policy, state, masks,
-      (head, parentIdx) => {
-        if (head === 'branch') return computeBranchMask(ctx, parentIdx);
-        if (head === 'manageAction') return computeManageActionMask(ctx, parentIdx);
-        return masks[head];
-      },
+      policy, state, masks, maskFor,
       this.deterministic,
       this.temperature,
       this.policyRng,
@@ -1563,9 +1585,22 @@ export class RLBrain implements BotBrain {
               gridCellFeaturesFor: gridCell ? cellFeaturesFor : undefined,
             }
           : {}),
-        soft: this.recordSoftTargets,
+        soft: this.recordSoftTargets && !this.teacher,
       },
     );
+    // Teacher labels are computed before the action is applied, on the
+    // same board and masks. Greedy, so no RNG is consumed.
+    const label = this.teacher && this.recordTrajectory
+      ? sampleStructuredPolicy(
+          this.teacher,
+          extractStructuredState(ctx, this.towerIds, this.teacher.structured_state_version ?? 1),
+          masks, maskFor, true, 1, this.policyRng, { soft: this.recordSoftTargets },
+        )
+      : null;
+    const recordedState = this.recordStateVersion === null ||
+        this.recordStateVersion === this.structuredStateVersion || !this.recordTrajectory
+      ? state
+      : extractStructuredState(ctx, this.towerIds, this.recordStateVersion);
     const action = decodeStructuredAction(sample.heads);
     const buildCellFeatures = gridCell && action.kind === 'build'
       ? cellFeaturesFor(action.towerSlot, action.zone)
@@ -1669,7 +1704,7 @@ export class RLBrain implements BotBrain {
       const step: TrajectoryStep = {
         step: this.trajectory.length,
         wave: ctx.wave ?? 0,
-        state,
+        state: recordedState,
         action: 0,
         logprob: downgraded
           ? this.waitLogProb(state, sample.flatMask)
@@ -1685,6 +1720,14 @@ export class RLBrain implements BotBrain {
         ...(buildCellFeatures && !downgraded
           ? { cellFeatures: buildCellFeatures } : {}),
       };
+      if (label) {
+        step.logprob = label.logprob;
+        step.value = label.value;
+        step.mask = label.flatMask;
+        step.structuredHeads = label.heads;
+        step.structuredAction = decodeStructuredAction(label.heads);
+        if (label.soft) step.soft = label.soft;
+      }
       this.trajectory.push(step);
       this.window.push({ step, spent });
       this.windowSellRefunds += refunded;

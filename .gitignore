@@ -50,3 +50,4 @@ harness-runs/
 # `node ml/desktop/rl/build-runner.mjs` (sweep.sh does this up front).
 ml/desktop/rl/run_episode.bundle.mjs
 ml/desktop/rl/models/
+ml/desktop/rl/es2/
