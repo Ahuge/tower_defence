@@ -745,7 +745,7 @@ Mean over factions of (avg wave / that faction's specialist):
   teachers better (87.7% vs 83.9% full-action agreement on the same data).
 - **Leave-faction-out** (celestial+mechanical, void+psionic): flat transfers at
   67-81% of the specialist, entity_set_v2 at 61-76%, an untrained network at
-  29-46%. Flat was better in 14 of 16 cells. One training seed per model.
+  29-46%. Flat was level or better in 14 of 16 cells. One training seed per model.
 - **Soft vs hard labels** (dev set): hard labels fall to ~90% greedy. The hard
   model was selected on soft NLL, which picked step 1000, so that gap is
   inflated and is not a clean ablation.
