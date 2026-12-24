@@ -5,7 +5,7 @@ floats rounded to 7 significant digits (float32 precision; roughly halves
 the file) and a `play` block recording the settings the policy was scored
 with, which RLBrain uses unless the caller overrides them.
 
-The public-Versus input block (6 columns ending the v1 state) is always
+The public-Versus input block (6 columns; position depends on the state version) is always
 zero in headless training, so its input weights never move from their
 random initialisation. In a live VS CPU match those inputs are non-zero
 and would feed that random projection into every decision. The export
@@ -24,8 +24,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 # Structured state v1 is 441 dims; its last 6 are the public-Versus block
-# (RL_STRUCTURED_VERSUS_DIM in RLBrain.ts). State v2 appends after it.
+# (RL_STRUCTURED_VERSUS_DIM in RLBrain.ts). States v2-v8 append after it.
+# State v9 has its own layout: the block ends the 75-dim global token.
 VERSUS_COLS = range(435, 441)
+VERSUS_COLS_V9 = range(69, 75)
 
 
 def rounded(x, digits):
@@ -52,9 +54,10 @@ def main():
     if d.get('policySchema') != 2:
         raise SystemExit(f'{args.policy} is not a schema-2 policy')
     if not args.keep_versus:
+        cols = VERSUS_COLS_V9 if d.get('structured_state_version') == 9 else VERSUS_COLS
         for trunk in ('actor_in_w', 'critic_in_w'):
             for row in d['layers'][trunk]:
-                for c in VERSUS_COLS:
+                for c in cols:
                     row[c] = 0.0
     d['layers'] = {k: rounded(v, args.digits) for k, v in d['layers'].items()}
     d['play'] = {'temperature': args.temperature,
