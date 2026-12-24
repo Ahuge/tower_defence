@@ -1,0 +1,14 @@
+
+std30: full bot 21.44 waves
+  without map_topology    +0.05 [-0.14, +0.25]
+  without upcoming_waves  -0.20 [-0.43, +0.03]
+  without tower_semantics -8.64 [-9.78, -7.54]
+  without zones           -7.54 [-8.68, -6.41]
+  without frontier        +0.01 [-0.02, +0.04]
+
+rstd30: full bot 15.84 waves
+  without map_topology    -0.13 [-0.45, +0.18]
+  without upcoming_waves  -0.23 [-0.68, +0.20]
+  without tower_semantics -6.00 [-7.03, -5.03]
+  without zones           -3.85 [-4.70, -3.04]
+  without frontier        +0.09 [-0.02, +0.27]

@@ -795,3 +795,45 @@ attributed to either. One training seed.
 **Not done:** the plan's `Mechanical KL iter-10` comparison (model file not
 found); 20-wave games; phone latency; comparison with the live bots of factions
 whose live bot is not the specialist used here.
+
+## Phase 4: final promotion check (2026-12-24)
+
+Candidate `es2/ppo/p3b/it120.json`, exported with `export_live_policy.py`, vs
+the bot files in `public/rl-policies` on this branch. Those files are not on
+`develop`, so no RL bot is on the public site yet. Seeds 1300057+ (now
+consumed), 160 sampled games per faction and setting, each bot at its own
+temperature with its own disabled kinds. The ship rule was committed before the
+run (857b524a, `eval_promotion.py`). Void was left out by decision.
+
+| Verdict | Factions |
+|---|---|
+| SHIP | Nature, Military, Aliens, Cypherpunk |
+| ASK (gain plus a significant drop) | Infernal, Harmonic, Psionic, Celestial |
+| KEEP (no gain) | Arcane, Mechanical |
+
+- Infernal: endless +9.2 waves, wins 1 -> 33; standard-30 -0.29 waves.
+- Harmonic: Random endless +2.2, wins 4 -> 16; standard-20 and -30 -0.1 waves
+  with level wins.
+- Psionic: Random maps +2.2 to +2.7; standard-20 wins 118 -> 107 (significant).
+- Celestial: standard-30 +0.5 with no wins; standard-20 -0.29, wins level.
+
+Top-move play is weaker (`phase4/promotion_top_move.txt`): significant
+standard-30 drops on Arcane, Mechanical, Infernal and Psionic. The game samples.
+CIs are Bonferroni-corrected only for the gain test within a faction.
+
+**Ablation** (`phase4/ablation_v9.txt`, DEV seeds, 24 sampled games per faction
+and setting, ten factions). Zeroing the per-tower semantic features costs 8.6
+waves in standard-30 and 6.0 on Random; the zone features cost 7.5 and 3.9. Map
+topology, upcoming waves and frontier tokens show no measurable effect. Zeroing
+inputs is off-distribution, so it shows reliance, not what retraining without
+the block would score.
+
+**Speed** (network forward pass only, desktop Chromium with CPU slowdown; no
+real phone): median 0.5 ms, 2.7 ms at 4x, 4.1 ms at 6x (current bots 0.3, 1.1,
+1.7). JSON parse 131 ms at 6x (current 72). File 11.9 MB, 4.3 MB gzipped
+(current 6.6 and 2.6).
+
+**Known gap:** training never allows creep sends, but a VS CPU match does. On
+recorded states of four factions the untrained send choice would take 0.3-2.4%
+of moves on Mechanical, Infernal and Military and 8-10% on Arcane, for old and
+new bots alike.

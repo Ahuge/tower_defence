@@ -1,0 +1,61 @@
+avg wave shipped -> candidate (delta [95% CI]*, wins); * = CI excludes 0
+
+arcane  (vs policy-arcane-s2.json)
+  std20   18.51 ->  18.48  -0.04 [-0.10, +0.03]   wins 70 -> 60* of 80
+  std30   26.18 ->  24.93  -1.25 [-2.01, -0.54]*  wins 1 -> 0 of 80
+  end60   22.64 ->  22.86  +0.23 [-0.06, +0.53]   wins 0 -> 0 of 80
+  => KEEP  gain: -  drop: ['std20', 'std30']
+
+mechanical  (vs policy-mechanical-s2.json)
+  std20   16.62 ->  16.62  +0.00 [+0.00, +0.00]   wins 50 -> 51 of 80
+  std30   22.38 ->  21.23  -1.15 [-1.65, -0.70]*  wins 20 -> 20 of 80
+  end60   16.55 ->  16.50  -0.05 [-0.72, +0.60]   wins 0 -> 0 of 80
+  => KEEP  gain: -  drop: ['std30']
+
+nature  (vs policy-nature-multimap.json)
+  std20   13.14 ->  12.91  -0.23 [-0.39, -0.09]*  wins 40 -> 40 of 80
+  std30   15.16 ->  16.82  +1.66 [+1.12, +2.21]*  wins 0 -> 0 of 80
+  end60   12.56 ->  13.55  +0.99 [+0.15, +1.81]*  wins 0 -> 0 of 80
+  => ASK  gain: ['std30']  drop: ['std20']
+
+military  (vs policy-military-s2.json)
+  std20   10.97 ->  11.03  +0.05 [-0.04, +0.14]   wins 20 -> 20 of 80
+  std30   13.47 ->  13.53  +0.05 [-0.04, +0.14]   wins 20 -> 20 of 80
+  end60   15.41 ->  21.23  +5.81 [+2.92, +9.09]*  wins 9 -> 19* of 80
+  => KEEP  gain: -  drop: -
+
+aliens  (vs policy-aliens-s2.json)
+  std20   11.30 ->  13.75  +2.45 [+1.60, +3.36]*  wins 9 -> 7 of 80
+  std30   11.57 ->  13.86  +2.29 [+1.41, +3.24]*  wins 0 -> 0 of 80
+  end60   13.99 ->  13.36  -0.62 [-1.74, +0.51]   wins 0 -> 0 of 80
+  => SHIP  gain: ['std30']  drop: -
+
+cypherpunk  (vs policy-cypherpunk-s2.json)
+  std20   18.31 ->  18.64  +0.33 [+0.15, +0.54]*  wins 70 -> 70 of 80
+  std30   22.62 ->  22.84  +0.21 [-0.24, +0.65]   wins 0 -> 0 of 80
+  end60   23.96 ->  22.89  -1.07 [-1.85, -0.36]*  wins 0 -> 0 of 80
+  => KEEP  gain: -  drop: ['end60']
+
+infernal  (vs policy-infernal-s2.json)
+  std20   18.75 ->  18.75  +0.00 [+0.00, +0.00]   wins 70 -> 70 of 80
+  std30   27.10 ->  26.35  -0.75 [-1.02, -0.50]*  wins 35 -> 37 of 80
+  end60   21.21 ->  25.35  +4.14 [+2.15, +6.14]*  wins 0 -> 0 of 80
+  => KEEP  gain: -  drop: ['std30']
+
+celestial  (vs policy-celestial-multimap.json)
+  std20   18.09 ->  17.86  -0.23 [-0.36, -0.10]*  wins 60 -> 60 of 80
+  std30   21.56 ->  22.07  +0.51 [+0.09, +0.94]*  wins 0 -> 0 of 80
+  end60   20.38 ->  20.21  -0.16 [-0.62, +0.29]   wins 0 -> 0 of 80
+  => KEEP  gain: -  drop: ['std20']
+
+psionic  (vs policy-psionic-multimap.json)
+  std20   17.07 ->  16.55  -0.53 [-0.93, -0.15]*  wins 14 -> 14 of 80
+  std30   18.38 ->  16.73  -1.65 [-2.65, -0.76]*  wins 2 -> 0 of 80
+  end60   17.91 ->  17.65  -0.26 [-0.82, +0.26]   wins 0 -> 0 of 80
+  => KEEP  gain: -  drop: ['std20', 'std30']
+
+harmonic  (vs policy-harmonic-s2.json)
+  std20   14.25 ->  14.25  +0.00 [+0.00, +0.00]   wins 50 -> 50 of 80
+  std30   20.44 ->  20.50  +0.06 [+0.01, +0.12]*  wins 45 -> 50* of 80
+  end60   31.11 ->  30.30  -0.81 [-1.49, -0.15]*  wins 10 -> 10 of 80
+  => ASK  gain: ['std30']  drop: ['end60']

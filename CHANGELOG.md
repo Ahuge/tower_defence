@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-24 (final check of the shared bot, nothing shipped yet)
+
+- Tested the shared bot on unused seeds against the RL bots on this branch. It
+  passes the ship rule for Nature, Military, Aliens and Cypherpunk, has a
+  trade-off on Infernal, Harmonic, Psionic and Celestial, and shows no gain on
+  Arcane and Mechanical.
+- Fixed `export_live_policy.py`: for state-v9 bots it zeroed tower inputs
+  instead of the Versus inputs.
+- New `eval_promotion.py` (ship rule in code) and `ablate_v9.py`. The bot relies
+  on tower and zone features; map topology, upcoming waves and frontier inputs
+  show no measurable effect.
+
+
 ## 2026-12-23 (shared bot trained to win: better overall, not shipped)
 
 - Trained the shared bot on all 11 factions at once. With sampled moves, as in
