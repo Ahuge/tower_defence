@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-23 (shared bot trained to win: better overall, not shipped)
+
+- Trained the shared bot on all 11 factions at once. With sampled moves, as in
+  the live game, it gets 8-11% further than the specialists in endless and on
+  Random maps, and is level in standard 30-wave games.
+- It misses the strict Phase 3 gate: small standard 30-wave drops on Mechanical
+  and Psionic (and on Void against its specialist). Not shipped.
+- Fixed the endless reward (any death before wave 60 scored as a full loss) and
+  found a second flaw: lives lost on the fatal wave were never charged, so
+  surviving a wave could score worse than dying on it.
+- New `train_mtppo.py` and `diagnose_reward.py`.
+
 ## 2026-12-23 (one shared bot now matches all 11 specialists)
 
 - A single policy, distilled with soft labels from standard, endless and Random

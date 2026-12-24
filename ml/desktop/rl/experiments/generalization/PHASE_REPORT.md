@@ -752,3 +752,46 @@ Mean over factions of (avg wave / that faction's specialist):
 - **DAgger:** two rounds did not measurably change play (dev 97-100% before,
   98-100% after).
 - shared_big never saw Random maps, so its Random-map gap is mostly data.
+
+## Phase 3 gate: multi-task PPO on the flat v9 policy (2026-12-23)
+
+Run p3b, round 120 of 120, started from `flatall` (user approved the flat model
+in place of entity_set_v2). One-shot seeds 1190041+, 80 games per faction/arm.
+Full tables: `phase3/gate3_vs_phase2.txt`, `phase3/gate3_vs_specialists.txt`.
+
+**Strict result: FAIL.** The plan allows no standard-30 regression beyond noise
+on any faction. Against the Phase 2 policy, sampled play drops on Mechanical
+(-0.7) and Psionic (-0.6); greedy drops on Arcane, Mechanical, Void, Infernal,
+Celestial and Psionic (-0.5 to -1.2). Those 95% CIs are not corrected for
+testing 11 factions.
+
+Mean of (avg wave / baseline) over factions, sampled / greedy:
+
+| Arm | vs Phase 2 | vs specialists |
+|---|---:|---:|
+| std30 | 100.9 / 100.6 | 100.7 / 99.6 |
+| Random std30 | 109.3 / 106.1 | 108.3 / 106.9 |
+| end60 | 111.3 / 105.1 | 110.3 / 103.5 |
+| Random end60 | 108.4 / 107.2 | 110.5 / 106.0 |
+
+- **Sampled play (how live bots play), all arms vs specialists:** +1.24 waves
+  [1.06, 1.43]; wins 397 -> 474 of 3520 (+2.2 points [1.4, 3.0]).
+- **Std30 sampled vs specialists:** level (+0.12 [-0.04, 0.28]; wins 216 -> 228).
+  Only Void drops significantly (-0.5, wins 65 -> 53). Cypherpunk +2.3 waves,
+  wins 8 -> 28.
+- Pooled over arms, no faction is worse than its specialist in sampled play.
+- Arcane, Aliens, Celestial and Psionic still win almost no 30-wave games.
+
+**Reward defect.** `diagnose_reward.py`: under the reward used for the
+specialists, a game that got 3+ waves further scored lower in 10-12% of pairs.
+Each lost life costs 0.5, but the fatal wave's lives are never charged. p3b used
+terminal 3, life 0.02, gold 0 (0% misordered).
+
+**Not a clean ablation.** The first run (p3a: old life/gold reward, KL 0.03 ->
+0.01) plateaued at 103% with sampled std30 drops and was stopped at round 92.
+p3b changed the reward AND tripled the KL anchor, so the gain cannot be
+attributed to either. One training seed.
+
+**Not done:** the plan's `Mechanical KL iter-10` comparison (model file not
+found); 20-wave games; phone latency; comparison with the live bots of factions
+whose live bot is not the specialist used here.
