@@ -329,7 +329,7 @@ export class BotAI {
       // match's shared game RNG (Versus mirrors waves from a shared seed).
       // Placement uses the imitation scorer preloaded by the lobby
       // (scorerModelLoader) when available, else the heuristic scorer.
-      // Schema-2 policies (policy-<faction>-s2.json) bring their own
+      // Schema-2 policies (see rlPolicyFiles) bring their own
       // temperature and disabled kinds in their `play` block.
       brain = new RLBrain({
         faction,

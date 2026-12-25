@@ -1,13 +1,14 @@
 /**
- * VS CPU with the schema-2 RL policies (public/rl-policies/policy-<f>-s2.json).
+ * VS CPU with the schema-2 RL policies (see rlPolicyFiles).
  * Guards the live path: the lobby fetches the s2 file (not the legacy
  * multimap one), the CPU opponent is handed a schema-2 policy, and the
  * bot actually builds towers without throwing.
  */
 import { readFileSync } from 'node:fs';
 import { test, expect } from './fixtures';
+import { rlPolicyFiles } from '../src/systems/bots/rlPolicyFiles';
 
-for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mechanical'], ['harmonic', 'RL Harmonic'], ['infernal', 'RL Infernal'], ['aliens', 'RL Spawn Aliens'], ['military', 'RL Military'], ['cypherpunk', 'RL Cypherpunk'], ['void', 'RL Void']] as const) {
+for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mechanical'], ['harmonic', 'RL Harmonic'], ['infernal', 'RL Infernal'], ['aliens', 'RL Spawn Aliens'], ['military', 'RL Military'], ['cypherpunk', 'RL Cypherpunk'], ['void', 'RL Void'], ['nature', 'RL Nature']] as const) {
   test(`VS CPU ${label} plays the schema-2 policy`, async ({ page, gotoFresh }) => {
     test.setTimeout(120_000);
     const errors: string[] = [];
@@ -46,11 +47,14 @@ for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mech
     ).toBeGreaterThan(0);
     const status = await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null);
     expect(status?.brainId).toBe(`rl-${faction}`);
+    // The bot really playing, not just what the lobby recorded: this test
+    // picks its own faction while the policy is still loading.
+    expect(status?.runningBrain).toBe(`RL-${faction}`);
     expect(status?.policySchema).toBe(2);
     // The live CPU feeds the state size the shipped file declares; for
     // state v2+ the per-tower value block must be populated from the live
     // CPU board, not left at zero.
-    const stateDim: number = JSON.parse(readFileSync(`public/rl-policies/policy-${faction}-s2.json`, 'utf8')).state_dim;
+    const stateDim: number = JSON.parse(readFileSync(`public/rl-policies/${rlPolicyFiles(faction)[0]}`, 'utf8')).state_dim;
     if (stateDim > 441) {
       await expect.poll(
         async () => (await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null))?.towerValueSum ?? 0,
@@ -59,7 +63,7 @@ for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mech
     }
     const st2 = await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null);
     expect(st2?.stateDim).toBe(stateDim);
-    expect(fetched.some(u => u.endsWith(`policy-${faction}-s2.json`))).toBe(true);
+    expect(fetched.some(u => u.endsWith(rlPolicyFiles(faction)[0]))).toBe(true);
     expect(errors).toEqual([]);
   });
 }

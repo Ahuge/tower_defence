@@ -4,8 +4,8 @@ public/rl-policies, each played exactly as the live game plays it.
     python eval_promotion.py --candidate p3b=es2/phase4 --seed-start 1300057
     python eval_promotion.py --candidate p3b=es2/phase4 --seed-start 1300057 --report
 
-The shipped bot is policy-<faction>-s2.json, else policy-<faction>-multimap.json
-(the lobby's order). Temperature and disabled kinds come from each file's
+The shipped bot follows rlPolicyFiles.ts: policy-shared-s2.json for SHARED
+factions, else policy-<faction>-s2.json, else policy-<faction>-multimap.json. Temperature and disabled kinds come from each file's
 `play` block (none: T=1, nothing disabled), so RL_DISABLED_KINDS stays unset.
 Candidate files are <dir>/policy-<faction>-s2.json from export_live_policy.py.
 
@@ -31,12 +31,14 @@ from eval_protocol import MAPS, paired_bootstrap_delta, run_one
 ARMS = {'std20': ('standard', 20, MAPS), 'std30': ('standard', 30, MAPS),
         'rstd30': ('standard', 30, ['random']), 'end60': ('endless', 60, MAPS),
         'rend60': ('endless', 60, ['random'])}
+# Mirrors RL_SHARED_POLICY_FACTIONS in src/systems/bots/rlPolicyFiles.ts.
+SHARED = {'aliens', 'cypherpunk', 'harmonic', 'infernal', 'military', 'nature'}
 GAIN_ARMS = ('std30', 'rstd30', 'rend60')
 
 
 def shipped(f):
     d = REPO / 'public' / 'rl-policies'
-    p = d / f'policy-{f}-s2.json'
+    p = d / f'policy-{"shared" if f in SHARED else f}-s2.json'
     return p if p.exists() else d / f'policy-{f}-multimap.json'
 
 

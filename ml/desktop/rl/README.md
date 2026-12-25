@@ -397,6 +397,13 @@ its own. The VS CPU lobby loads the `-s2` file when it exists, else the
 legacy multimap policy. Shipped: Arcane and Mechanical `mix25-best`, then `mix30-best`.
 `e2e/rl-s2-cpu.spec.ts` plays a real match against each.
 
+**Update 2026-12-24:** `src/systems/bots/rlPolicyFiles.ts` decides which file
+a faction plays. Aliens, Cypherpunk, Harmonic, Infernal, Military and Nature
+share `policy-shared-s2.json` (state v9, trained by `train_mtppo.py`); Arcane,
+Mechanical and Void keep their own `-s2` file; Celestial and Psionic use the
+legacy one. The exporter zeroes the Versus block at columns 69-74 for v9.
+Promotion checks use `eval_promotion.py`.
+
 #### 30-wave step (2026-12-10)
 
 `.launch-w30.sh` trained from the mix25 best policies on all-30-wave

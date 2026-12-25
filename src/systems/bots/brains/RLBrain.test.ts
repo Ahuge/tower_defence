@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 /**
  * RLBrain state & network contract — v1/v2/v3/v4 are prefix-compatible,
  * and forwardPolicy supports both `shared` and `decoupled_res` architectures.
@@ -25,6 +25,7 @@ import {
   RL_STRUCTURED_V9_ZONE_SLOTS, RL_STRUCTURED_V9_FRONTIER_SLOTS,
   towerDefinitionFeaturesV2, structuredStateDim,
 } from './RLBrain';
+import { RL_SHARED_POLICY_FACTIONS, RL_SHARED_POLICY_FILE, rlPolicyFiles } from '../rlPolicyFiles';
 import { TOWER_TYPES } from '../../../data/TowerTypes';
 import { MAPS, MapId } from '../../../data/Maps';
 import {
@@ -1090,14 +1091,27 @@ describe('schema-2 structured policy', () => {
     // Headless training never has Versus state, so those input weights stay
     // at their random init; export_live_policy.py zeroes them so a live VS
     // CPU match feeds the policy exactly what it was trained and scored on.
-    const VERSUS_START = RL_STRUCTURED_STATE_DIM - RL_STRUCTURED_VERSUS_DIM;
-    for (const f of ['arcane', 'mechanical', 'harmonic', 'infernal', 'aliens', 'military', 'cypherpunk', 'void']) {
+    // The block ends the v1 state in v1-v8 and the global token in v9.
+    for (const f of ['arcane', 'mechanical', 'void', 'shared']) {
       const raw = JSON.parse(readFileSync(`public/rl-policies/policy-${f}-s2.json`, 'utf8'));
+      const end = raw.structured_state_version === 9 ? RL_STRUCTURED_V9_GLOBAL_DIM : RL_STRUCTURED_STATE_DIM;
       for (const trunk of ['actor_in_w', 'critic_in_w']) {
         for (const row of raw.layers[trunk] as number[][]) {
-          for (let c = VERSUS_START; c < RL_STRUCTURED_STATE_DIM; c++) expect(row[c]).toBe(0);
+          for (let c = end - RL_STRUCTURED_VERSUS_DIM; c < end; c++) expect(row[c]).toBe(0);
         }
       }
+    }
+  }, 20000);
+
+  it('every faction has a policy file, and the shared one loads for each faction it serves', () => {
+    for (const f of Object.keys(RL_FACTION_TOWERS)) {
+      expect(rlPolicyFiles(f).some(p => existsSync(`public/rl-policies/${p}`)), f).toBe(true);
+    }
+    const raw = JSON.parse(readFileSync(`public/rl-policies/${RL_SHARED_POLICY_FILE}`, 'utf8'));
+    expect(raw.play).toEqual({ temperature: 1, disabledKinds: ['sell'] });
+    for (const f of RL_SHARED_POLICY_FACTIONS) {
+      expect(rlPolicyFiles(f)[0]).toBe(RL_SHARED_POLICY_FILE);
+      expect(() => new RLBrain({ faction: f, policyJSON: raw, useLearnedScorer: false }), f).not.toThrow();
     }
   }, 20000);
 

@@ -27,6 +27,7 @@ import { Analytics } from '../../systems/AnalyticsClient';
 import { TutorialManager } from '../../systems/Tutorial/TutorialManager';
 import type { PolicyWeights } from '../../systems/bots/brains/RLBrain';
 import { loadScorerModel } from '../../systems/bots/brains/scorerModelLoader';
+import { rlPolicyFiles } from '../../systems/bots/rlPolicyFiles';
 
 type Phase = 'intro' | 'host' | 'join' | 'setup';
 
@@ -49,12 +50,14 @@ async function fetchPolicyFile(name: string): Promise<PolicyWeights | null> {
   }
 }
 
-/** Prefer the schema-2 policy (policy-<faction>-s2.json, which carries its
- *  own play settings) where one has been trained; otherwise the legacy
- *  multimap policy every faction has. */
+/** Load the first policy file available for the faction (see rlPolicyFiles).
+ *  Schema-2 files carry their own play settings. */
 async function fetchRLPolicy(faction: string): Promise<PolicyWeights | null> {
-  return (await fetchPolicyFile(`policy-${faction}-s2.json`))
-    ?? fetchPolicyFile(`policy-${faction}-multimap.json`);
+  for (const file of rlPolicyFiles(faction)) {
+    const policy = await fetchPolicyFile(file);
+    if (policy) return policy;
+  }
+  return null;
 }
 
 /** Heuristic brains that are faction specialists (their strategy is
@@ -212,6 +215,10 @@ export function LobbyScreen() {
       return;
     }
     const faction = brainId.slice(3) as FactionId;
+    // Not ready until the policy has loaded: otherwise picking a faction
+    // meanwhile would start the match with the previous (default) brain.
+    // The effect below launches once loading ends.
+    opponentRef.current = { faction: null, msg: null };
     setCpuBrainBusy(true);
     setStatus(`Loading RL policy: ${faction}…`);
     const policy = await fetchRLPolicy(faction);
@@ -220,7 +227,13 @@ export function LobbyScreen() {
     await loadScorerModel(faction);
     setCpuBrainBusy(false);
     if (!policy) {
-      setStatus(`Could not load RL policy for ${faction} (expected ${RL_POLICY_BASE}/policy-${faction}-multimap.json).`);
+      // Back to the default opponent, and let the player choose again.
+      setCpuBrain('balanced');
+      versus.startCpuOpponent('balanced', cpuFactionRef.current);
+      opponentRef.current = { faction: cpuFactionRef.current, msg: null };
+      setMyFaction(null);
+      myFactionRef.current = null;
+      setStatus(`Could not load RL policy for ${faction} (expected ${RL_POLICY_BASE}/policy-${faction}-multimap.json). CPU opponent: Balanced.`);
       return;
     }
     cpuFactionRef.current = faction;
@@ -334,6 +347,14 @@ export function LobbyScreen() {
     versusRef.current.send(startMsg);
     if (opponentRef.current.faction) launchGame();
   };
+
+  // The player picked a faction while the CPU's policy was loading: start
+  // now. An effect, so the launch sees the current map and difficulty.
+  useEffect(() => {
+    if (!cpuBrainBusy && cpuMode && myFactionRef.current && opponentRef.current.faction && !launchedRef.current) {
+      launchGame();
+    }
+  }, [cpuBrainBusy]);
 
   const launchGame = () => {
     const fid = myFactionRef.current;

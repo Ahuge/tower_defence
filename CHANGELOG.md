@@ -1,6 +1,18 @@
 # Changelog
 
-## 2026-12-24 (final check of the shared bot, nothing shipped yet)
+## 2026-12-24 (shared RL bot for six factions, lobby launch fix)
+
+- Cypherpunk, Nature, Aliens, Military, Infernal and Harmonic now share one RL
+  bot in VS CPU (`policy-shared-s2.json`, 4.3 MB compressed), replacing five
+  separate files. Infernal and Harmonic trade a tiny drop in standard games for
+  much longer endless runs. Other factions keep their bots.
+- Fixed a lobby race: picking your faction before the RL bot finished loading
+  started the match against the default Balanced bot with a random faction. The
+  match now waits for the bot, then starts by itself.
+- The VS CPU end-to-end test checks which bot is really playing, and covers
+  Nature.
+
+## 2026-12-24 (final check of the shared bot)
 
 - Tested the shared bot on unused seeds against the RL bots on this branch. It
   passes the ship rule for Nature, Military, Aliens and Cypherpunk, has a

@@ -837,3 +837,6 @@ real phone): median 0.5 ms, 2.7 ms at 4x, 4.1 ms at 6x (current bots 0.3, 1.1,
 recorded states of four factions the untrained send choice would take 0.3-2.4%
 of moves on Mechanical, Infernal and Military and 8-10% on Arcane, for old and
 new bots alike.
+
+**Decision (2026-12-24):** the user approved shipping to Cypherpunk, Nature,
+Aliens, Military, Infernal and Harmonic, as one shared file.
