@@ -840,3 +840,26 @@ new bots alike.
 
 **Decision (2026-12-24):** the user approved shipping to Cypherpunk, Nature,
 Aliens, Military, Infernal and Harmonic, as one shared file.
+
+## Where the bots still lose (diagnosis, 2026-12-24)
+
+Standard 20-wave promotion games for the ten tested factions, as now shipped:
+552 losses in 1,600 games, 323 of them (59%) by wave 8. Results are close to
+all-or-nothing per faction and map.
+
+Small probes on scratch seeds 4900000+ (8 games per cell, exploratory):
+
+- **Some losses are learned mistakes.** Military RL dies around wave 8 on
+  Islands, Plains and Siege. Buying only riflemen reaches wave 16-17 there.
+  The RL bot puts about 40% of its gold into $4 sandbags. Blocking them only
+  reaches 9.6-9.8, so the whole opening is wrong, not one purchase.
+- Best of 12 scripted bots vs RL, average wave: Nature on Spiral 17.5 vs 8.2,
+  Aliens on Spiral 13.8 vs 10.6, Harmonic on Spiral 9.5 vs 7.1, Psionic,
+  Harmonic and Mechanical on Gauntlet 7-8 vs 3. "Best of 12" favours the
+  scripted side slightly. None of them won a game on the 26 cells tried.
+- **RL is far ahead elsewhere:** Mechanical on Crossroads 20.0 vs 9.9, Aliens on
+  Fortress 14.4 vs 4.0, Celestial on Spiral 18.0 vs 9.1.
+- **Ruled out: spending gold during waves.** RL acts only between waves.
+  Letting it act mid-wave changed 20-wave games from 469 to 457 wins of 704 and
+  30-wave games from 85 to 69 of 352 (without retraining). Restricting the
+  scripted bots to between waves changed nothing.
