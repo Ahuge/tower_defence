@@ -3095,6 +3095,7 @@ export class GameScene extends Phaser.Scene {
         };
       },
       betweenWaves: () => this.betweenWaves,
+      buildPhase: () => this.betweenWaves && !this.opponentSim?.isWaveActive(),
     });
 
     // Install the send receiver so the human's `versus.send` for
@@ -3108,11 +3109,9 @@ export class GameScene extends Phaser.Scene {
     };
 
     this.eventLog.gameMessage(`CPU opponent: ${this.versus.cpuFaction} (${this.versus.cpuBrainId})`);
-    // Mark the CPU as ready immediately so the initial 60s
-    // pre-wave-1 countdown can be skipped by the human hitting
-    // ready. We re-fire wave_ready after every CPU wave clear
-    // (see the update loop) so the flag resets properly.
-    this.versus.injectFromCpu({ type: 'wave_ready' });
+    // The update loop marks the CPU ready as soon as its bot has
+    // finished building (at once for slow-cadence bots), so the human
+    // can skip the rest of any countdown, including the first 60s.
   }
 
   handleRightClick(col: number, row: number): void {
@@ -4499,7 +4498,6 @@ export class GameScene extends Phaser.Scene {
       // injectFromCpu so the existing opponent pipeline stays
       // authoritative.
       if (this.versus.cpuOpponent && this.cpuOpponentAI) {
-        this.cpuOpponentAI.tick(delta);
         const { leaks, kills, goldEarned } = this.opponentSim?.drainEvents() ?? { leaks: 0, kills: [], goldEarned: 0 };
         if (leaks > 0) {
           const boss = kills.some(k => k.isBoss);
@@ -4530,16 +4528,21 @@ export class GameScene extends Phaser.Scene {
         if (goldEarned > 0) {
           this.cpuOpponentAI.creditGold(1, goldEarned);
         }
+        // After the credits above, so a wave's last kills are spendable.
+        this.cpuOpponentAI.tick(delta);
+        // Checked every frame: starting a countdown clears both ready flags.
+        if (this.versus.waveTimerActive && !this.versus.opponentReady && this.cpuOpponentAI.isReadyForWave(1)) {
+          this.versus.injectFromCpu({ type: 'wave_ready' });
+        }
         // If the shadow sim finished its wave (no queue, no creeps,
         // not active) and we haven't already fired `wave_cleared`
-        // for this wave, synth wave_cleared + wave_ready so the 1v1
+        // for this wave, synth wave_cleared so the 1v1
         // wave-sync flow progresses as if the remote player had
         // cleared. The _cpuLastClearedWave guard prevents re-firing
         // on every frame during the between-wave countdown.
         if (!this.opponentSim?.isWaveActive() && this.currentWave > 0 && this._cpuLastClearedWave < this.currentWave) {
           this._cpuLastClearedWave = this.currentWave;
           this.versus.injectFromCpu({ type: 'wave_cleared', wave: this.currentWave });
-          this.versus.injectFromCpu({ type: 'wave_ready' });
         }
       }
 

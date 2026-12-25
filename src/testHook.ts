@@ -212,6 +212,9 @@ interface TestHook {
     stateDim: number | null;
     runningBrain: string | null;
     towerValueSum: number | null;
+    /** The CPU has finished building and voted ready for the next wave. */
+    ready: boolean;
+    wave: number;
   };
 }
 
@@ -584,7 +587,7 @@ export function installTestHook(): void {
       } | null;
       const v = scene?.registry?.get('versus') as {
         cpuOpponent?: boolean; cpuBrainId?: string; cpuPolicy?: { policySchema?: number } | null;
-        opponentTowers?: unknown[];
+        opponentTowers?: unknown[]; opponentReady?: boolean;
       } | null | undefined;
       if (!v?.cpuOpponent) return null;
       const ai = (scene as unknown as { cpuOpponentAI?: { bots?: { brain?: { name?: string; lastStructuredState?: number[] | null } }[] } | null })?.cpuOpponentAI;
@@ -594,6 +597,8 @@ export function installTestHook(): void {
         policySchema: v.cpuPolicy ? (v.cpuPolicy.policySchema ?? 1) : null,
         runningBrain: ai?.bots?.[0]?.brain?.name ?? null,
         towers: v.opponentTowers?.length ?? 0,
+        ready: v.opponentReady ?? false,
+        wave: (scene as unknown as { currentWave?: number }).currentWave ?? 0,
         stateDim: st ? st.length : null,
         towerValueSum: !st || st.length <= 441 ? null
           : st.length === RL_STRUCTURED_STATE_DIM_V9

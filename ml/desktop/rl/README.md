@@ -1220,3 +1220,11 @@ Starting per-faction 1:1 mixed endless/standard training from the scaled
 shared state-v8 policy gave Military fresh endless +3.52±2.71 vs baseline
 (standard wins 20→20, std avg −0.96), improved Void over shared init but below
 specialist, and no gain on Aliens/Cypherpunk. See `shared_finetune_validation.csv`.
+
+## Live pacing and the VS CPU board
+
+`RLBrain.fastBuild` makes `BotAI` ask for one move per frame until the policy
+waits, matching the unlimited build phase in `HeadlessMatch`. Known gap: the
+CPU's board in VS CPU is fought by `OpponentSimulation`, not the real engine. It
+has no armor or resistances, and mobile units deal no damage, so headless scores
+don't carry over exactly.

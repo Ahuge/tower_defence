@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-25 (RL bots build at full speed in VS CPU, opening search)
+
+- RL opponents now build as fast as one move per frame (up to 64 a second)
+  between waves, instead of one move every 4 seconds. They train with unlimited
+  moves, so the old pace made them weaker live than in our tests, mostly Aliens
+  and Cypherpunk, and all of them if you started waves early. Other CPU bots
+  keep the slower pace.
+- The CPU says it's ready only once an RL bot has finished building. It also no
+  longer loses its ready vote when you clear a wave after it does, which used to
+  make you wait out the full 30 seconds.
+- New `opening_search.mts` and `run_opening_search.py`: search for build plans
+  on the faction and map pairs the RL bots lose.
+
 ## 2026-12-24 (shared RL bot for six factions, lobby launch fix)
 
 - Cypherpunk, Nature, Aliens, Military, Infernal and Harmonic now share one RL

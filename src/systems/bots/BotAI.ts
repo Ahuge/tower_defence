@@ -55,6 +55,8 @@ interface BotState {
   cheapestCost: number;
   /** Time remaining until the next decision attempt, in ms. */
   cooldown: number;
+  /** `fastBuild` brains only: finished building for this phase. */
+  buildDone: boolean;
   /** Towers this bot has successfully placed, for upgrade/sell
    *  scoring. Kept in sync with the scene via the driver's own
    *  placement callback — the scene is not the source of truth. */
@@ -145,6 +147,9 @@ export type FrontierOptionsSupplier = () => { id: string; cost: number; income: 
 /** Fresh-decide cadence, milliseconds. Kept at 4s per the current
  *  tuning — longer feels passive, shorter feels twitchy. */
 const BASE_COOLDOWN_MS = 4000;
+/** Cadence for `fastBuild` brains: one move per frame, at most 64/s.
+ *  One per frame (never a loop) keeps a long build phase from hitching. */
+const FAST_COOLDOWN_MS = 1000 / 64;
 
 export class BotAI {
   private bots: BotState[] = [];
@@ -161,6 +166,7 @@ export class BotAI {
   private upcomingWavesSupplier: (() => WaveDefinition[]) | null = null;
   private versusStateSupplier: (() => VersusPublicState | null) | null = null;
   private betweenWavesSupplier: (() => boolean) | null = null;
+  private buildPhaseSupplier: (() => boolean) | null = null;
   /** Match-level context passed to brains (map/mode/waveCap). Constant
    *  for a match; omitted callers leave the state features zeroed. */
   private matchContext: Pick<BotContext, 'mapId' | 'matchMode' | 'waveCap'> = {};
@@ -210,6 +216,10 @@ export class BotAI {
     upcomingWaves?: (() => WaveDefinition[]) | null;
     versusState?: (() => VersusPublicState | null) | null;
     betweenWaves?: (() => boolean) | null;
+    /** When `fastBuild` brains may build. Defaults to `betweenWaves`; 1v1
+     *  also waits for the bot's own board to clear, so it spends the whole
+     *  wave's gold at once like it does in training. */
+    buildPhase?: (() => boolean) | null;
   }): void {
     if (opts.sendCb !== undefined) this.sendCallback = opts.sendCb;
     if (opts.frontierCb !== undefined) this.frontierCallback = opts.frontierCb;
@@ -220,6 +230,7 @@ export class BotAI {
     if (opts.upcomingWaves !== undefined) this.upcomingWavesSupplier = opts.upcomingWaves;
     if (opts.versusState !== undefined) this.versusStateSupplier = opts.versusState;
     if (opts.betweenWaves !== undefined) this.betweenWavesSupplier = opts.betweenWaves;
+    if (opts.buildPhase !== undefined) this.buildPhaseSupplier = opts.buildPhase;
   }
 
   /**
@@ -359,7 +370,8 @@ export class BotAI {
       candidateCells: zoneCells.slice(),
       cheapestCost: pool[0].cost,
       // Stagger initial cooldowns so bots don't all fire on frame 1.
-      cooldown: Math.random() * BASE_COOLDOWN_MS,
+      cooldown: brain.fastBuild ? 0 : Math.random() * BASE_COOLDOWN_MS,
+      buildDone: false,
       placed: [],
       incomeBonus: 0,
       sendIncome: 0,
@@ -395,6 +407,13 @@ export class BotAI {
     this.cellsDirty = true;
   }
 
+  /** True once this bot has nothing more to do before the next wave.
+   *  Bots on the slow cadence never hold a wave up. */
+  isReadyForWave(playerIndex: number): boolean {
+    const bot = this.bots.find(b => b.playerIndex === playerIndex);
+    return !bot?.brain.fastBuild || bot.buildDone;
+  }
+
   /** Per-frame tick. `delta` is milliseconds since last frame. */
   tick(delta: number): void {
     if (this.bots.length === 0) return;
@@ -410,9 +429,18 @@ export class BotAI {
     const lives = this.getLives();
 
     for (const b of this.bots) {
+      const fast = b.brain.fastBuild === true;
+      if (fast) {
+        const building = (this.buildPhaseSupplier ?? this.betweenWavesSupplier)?.() ?? false;
+        if (!building) { b.buildDone = false; continue; }
+        if (b.buildDone) continue;
+      }
       b.cooldown -= delta;
       if (b.cooldown > 0) continue;
-      b.cooldown += BASE_COOLDOWN_MS;
+      b.cooldown = fast ? FAST_COOLDOWN_MS : b.cooldown + BASE_COOLDOWN_MS;
+      // A skip or a move that can't be carried out ends the phase, as in
+      // HeadlessMatch; every move that goes through re-opens it below.
+      b.buildDone = true;
 
       // Read from the bot's own EconomyManager — same source of
       // truth as b.economy.spend() below, so there's never any
@@ -486,6 +514,7 @@ export class BotAI {
               sellValue: result.sellValue,
             });
             this.cellsDirty = true;
+            b.buildDone = false;
           } else {
             b.economy.addGold(cost);
           }
@@ -513,6 +542,7 @@ export class BotAI {
             owned.upgradeBranches = result.upgradeBranches ?? [];
             owned.branchUpgradeCosts = result.branchUpgradeCosts ?? {};
             owned.sellValue = result.sellValue;
+            b.buildDone = false;
           } else {
             b.economy.addGold(spent);
           }
@@ -529,6 +559,7 @@ export class BotAI {
           b.placed.splice(idx, 1);
           // The cell may now be placeable again on the next tick.
           this.cellsDirty = true;
+          b.buildDone = false;
           break;
         }
 
@@ -538,7 +569,8 @@ export class BotAI {
           if (!opt || !opt.unlocked || opt.cost > budget) continue;
           if (!b.economy.spend(opt.cost)) continue;
           const ok = this.sendCallback(b.playerIndex, opt.id, opt.cost, opt.income);
-          if (!ok) b.economy.addGold(opt.cost);
+          if (ok) b.buildDone = false;
+          else b.economy.addGold(opt.cost);
           break;
         }
 
@@ -548,7 +580,8 @@ export class BotAI {
           if (!opt || opt.cost > budget) continue;
           if (!b.economy.spend(opt.cost)) continue;
           const ok = this.frontierCallback(b.playerIndex, opt.id, opt.cost);
-          if (!ok) b.economy.addGold(opt.cost);
+          if (ok) b.buildDone = false;
+          else b.economy.addGold(opt.cost);
           break;
         }
 
@@ -562,7 +595,7 @@ export class BotAI {
           if (decision.idx !== undefined) target.idx = decision.idx;
           if (decision.defId) target.defId = decision.defId;
           if (target.idx === undefined && !target.defId) continue;
-          this.frontierActionCallback(b.playerIndex, decision.action, target);
+          if (this.frontierActionCallback(b.playerIndex, decision.action, target)) b.buildDone = false;
           break;
         }
 

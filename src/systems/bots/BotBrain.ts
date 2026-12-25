@@ -192,6 +192,11 @@ export type BotDecision =
 export interface BotBrain {
   /** Human-readable name used in the lobby UI and event log. */
   readonly name: string;
+  /** Build phase at full speed: the driver asks for one move per frame
+   *  until the brain skips, then not again until the next build phase.
+   *  This is how the headless trainer runs every brain. Brains without
+   *  it keep the slower human-like cadence. */
+  readonly fastBuild?: boolean;
   /** Optional setup hook. Fires once at match start — the brain can
    *  precompute any per-match derived state (e.g., a priority list
    *  of tower types for this faction). */

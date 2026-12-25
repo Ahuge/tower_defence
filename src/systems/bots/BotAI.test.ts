@@ -74,4 +74,48 @@ describe('BotAI context parity', () => {
     driver.tick(4000);
     expect(callback).toHaveBeenCalledWith(0, 'harvest', { idx: 2 });
   });
+
+  it('lets a fastBuild brain move every frame until it skips, then waits for the next phase', () => {
+    let calls = 0;
+    let building = true;
+    const driver = makeDriver({
+      name: 'fast', fastBuild: true,
+      // Three moves, then done; a fourth call would mean the phase re-opened.
+      decide: () => (++calls % 4 === 0 ? { kind: 'skip' } : { kind: 'frontierManage', action: 'harvest', idx: 0 }),
+    });
+    driver.setMetaCallbacks({
+      frontierActionCb: () => true, betweenWaves: () => true, buildPhase: () => building,
+    });
+    expect(driver.isReadyForWave(0)).toBe(false);
+    for (let i = 0; i < 60; i++) driver.tick(16);
+    expect(calls).toBe(4);
+    expect(driver.isReadyForWave(0)).toBe(true);
+    building = false;
+    driver.tick(16);
+    building = true;
+    expect(driver.isReadyForWave(0)).toBe(false);
+    for (let i = 0; i < 60; i++) driver.tick(16);
+    expect(calls).toBe(8);
+  });
+
+  it('ends a fast build phase when a move cannot be carried out', () => {
+    let calls = 0;
+    const driver = makeDriver({
+      name: 'stuck', fastBuild: true,
+      decide: ctx => { calls++; return { kind: 'place', col: 3, row: 3, type: ctx.towerPool[0] }; },
+    });
+    driver.setMetaCallbacks({ betweenWaves: () => true });
+    for (let i = 0; i < 60; i++) driver.tick(16); // the driver's place callback always refuses
+    expect(calls).toBe(1);
+    expect(driver.isReadyForWave(0)).toBe(true);
+  });
+
+  it('keeps other brains on the 4s cadence and never holds the wave for them', () => {
+    let calls = 0;
+    const driver = makeDriver({ name: 'slow', decide: () => { calls++; return { kind: 'skip' }; } });
+    driver.setMetaCallbacks({ betweenWaves: () => true });
+    expect(driver.isReadyForWave(0)).toBe(true);
+    for (let i = 0; i < 80; i++) driver.tick(100);
+    expect(calls).toBe(2);
+  });
 });

@@ -46,6 +46,17 @@ for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mech
       { timeout: 60_000 },
     ).toBeGreaterThan(0);
     const status = await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null);
+    // Builds at full speed (not one move per 4s), then votes ready, so the
+    // player can start wave 1 at once instead of waiting out the 60s.
+    await expect.poll(
+      async () => (await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null))?.ready ?? false,
+      { timeout: 8_000 },
+    ).toBe(true);
+    await page.keyboard.press('Space');
+    await expect.poll(
+      async () => (await page.evaluate(() => window.__td_test?.getCpuOpponentStatus() ?? null))?.wave ?? 0,
+      { timeout: 8_000 },
+    ).toBe(1);
     expect(status?.brainId).toBe(`rl-${faction}`);
     // The bot really playing, not just what the lobby recorded: this test
     // picks its own faction while the policy is still loading.

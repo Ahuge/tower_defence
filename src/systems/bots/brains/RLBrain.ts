@@ -1198,6 +1198,8 @@ interface PendingStep {
 
 export class RLBrain implements BotBrain {
   readonly name: string;
+  /** Trained with unlimited moves per build phase; play it the same way. */
+  readonly fastBuild = true;
   /** Faction this brain plays (its roster drives the action space). */
   readonly faction: string;
   private towerIds: readonly string[];
