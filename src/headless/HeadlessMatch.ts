@@ -27,6 +27,7 @@ import { CreepManager, StandardLeakHandler, StandardDeathHandler } from '../syst
 import { WaveController } from '../systems/WaveController';
 import { FrontierManager } from '../systems/FrontierManager';
 import { MAPS } from '../data/Maps';
+import { generateRandomMap } from '../data/MapGenerator';
 import { DIFFICULTIES } from '../data/Difficulty';
 import { FACTIONS } from '../data/Factions';
 import { getWavesForMode, generateEndlessWaves, WaveDefinition } from '../data/WaveDefinitions';
@@ -61,9 +62,19 @@ function makeEventLog(scene: HeadlessScene): EventLog {
   return new EventLog(scene.asScene(), 0);
 }
 
+/** Optional observers for tooling (timelapse recorders etc.). Called
+ *  synchronously with live objects; must not mutate the sim. */
+export interface MatchHooks {
+  onFrame?: (frame: {
+    simTime: number; wave: number; lives: number; gold: number; betweenWaves: boolean;
+    towers: readonly any[]; creeps: readonly any[];
+  }) => void;
+}
+
 export async function runMatch(
   config: MatchConfig,
   brainOverride?: BotBrain | null,
+  hooks?: MatchHooks,
 ): Promise<MatchResult> {
   const wallStart = Date.now();
   const stepMs = config.stepMs ?? 32;
@@ -71,11 +82,12 @@ export async function runMatch(
   const maxWaves = config.maxWaves ?? 60;
 
   try {
-    return await runMatchInner(config, wallStart, stepMs, maxSimMs, maxWaves, brainOverride ?? null);
+    return await runMatchInner(config, wallStart, stepMs, maxSimMs, maxWaves, brainOverride ?? null, hooks);
   } catch (err) {
     return {
       config,
       outcome: 'error',
+      capReached: false,
       waveReached: 0,
       livesRemaining: 0,
       goldEarned: 0,
@@ -93,6 +105,7 @@ export async function runMatch(
 async function runMatchInner(
   config: MatchConfig, wallStart: number, stepMs: number, maxSimMs: number, maxWaves: number,
   brainOverride: BotBrain | null,
+  hooks?: MatchHooks,
 ): Promise<MatchResult> {
   // Seed every Math.random equivalent that flows through
   // `systems/Rng` — same (config, seed) pair now gives the same
@@ -106,7 +119,11 @@ async function runMatchInner(
   const sceneAs = scene.asScene();
 
   // ---- Map + grid ----
-  const mapDef = MAPS[config.mapId];
+  // 'random' is the game's procedural map: generate it from the seed the
+  // same way GameScene does, instead of the empty placeholder in MAPS.
+  const mapDef = config.mapId === 'random'
+    ? generateRandomMap(config.mapSeed ?? config.seed, config.difficulty)
+    : MAPS[config.mapId];
   if (!mapDef) throw new Error(`unknown map: ${config.mapId}`);
   const grid = new Grid(mapDef);
 
@@ -144,6 +161,10 @@ async function runMatchInner(
   let waves: WaveDefinition[] = getWavesForMode(config.matchMode, config.waveCount);
   let currentWave = 0;
   let lives = STARTING_LIVES;
+
+  // Lives access for Celestial Martyr/Prophet traits
+  towerMgr.getLives = () => lives;
+  towerMgr.spendLives = (n: number) => { lives = Math.max(0, lives - n); };
 
   const allPaths: (PathPoint[] | null)[] = [];
   const recalcPaths = (): (PathPoint[] | null)[] => {
@@ -237,6 +258,18 @@ async function runMatchInner(
       .sort((a, b) => a.cost - b.cost);
   }
 
+  function frontierOwned(): import('../systems/bots/BotBrain').OwnedFrontierBuilding[] {
+    return frontierMgr.getActiveBuildings().map(b => ({
+      id: b.def.id,
+      cost: b.def.cost,
+      income: b.def.baseIncome,
+      mechanic: b.def.mechanic,
+      growthStacks: b.growthStacks,
+      digLevel: b.digLevel,
+      dormantWaves: b.dormantWaves,
+    }));
+  }
+
   function makeCtx(): BotContext {
     return {
       playerIndex: 0,
@@ -251,12 +284,18 @@ async function runMatchInner(
       placedTowers: placedTowersSnapshot(),
       sendOptions: [],
       frontierOptions: frontierOptions(),
+      frontierOwned: frontierOwned(),
       betweenWaves: waveMgr.betweenWaves,
       // Surface the next 3 waves so wave-lookahead brains can pick
       // counter towers. The `waveMgr.currentWave` is already
       // 1-indexed past the current wave, so `waves[currentWave]`
       // is wave N+1 — exactly what we want as "upcoming".
       upcomingWaves: waveMgr.waves.slice(waveMgr.currentWave, waveMgr.currentWave + 3),
+      matchMode: config.matchMode,
+      mapId: config.mapId,
+      waveCap: config.matchMode === 'endless'
+        ? maxWaves
+        : (config.waveCount ?? 30),
     };
   }
 
@@ -278,7 +317,28 @@ async function runMatchInner(
   // BotAI cooldown infra doesn't apply here (we call decide directly).
   let brainTicksSinceProgress = 0;
 
+  let capReached = false;
   while (simTime < maxSimMs && currentWave <= maxWaves) {
+    // Stop at the match's wave limit before opening another build
+    // phase. Without this the loop would let the brain place/upgrade
+    // for wave maxWaves+1 (and endless's waveReached would become
+    // maxWaves+1) even though that wave is never simulated.
+    const endlessCapHere = config.matchMode === 'endless'
+      && currentWave >= maxWaves;
+    if (waveMgr.betweenWaves && creepMgr.creeps.length === 0
+        && (!waveMgr.hasMoreWaves() || endlessCapHere)) {
+      if (endlessCapHere) {
+        // Clearing the endless cap is a successful time-limit
+        // truncation, not a wall-clock timeout. Keep the distinct
+        // outcome 'timeout' but mark capReached so scoring doesn't
+        // confuse it with a mid-wave maxSimMs timeout.
+        capReached = true;
+        outcome = 'timeout';
+      } else {
+        outcome = 'win';
+      }
+      break;
+    }
     // Between-waves brain loop — let the brain spend its budget
     // until it skips, then advance to the next wave.
     while (waveMgr.betweenWaves) {
@@ -288,12 +348,13 @@ async function runMatchInner(
       if (!applied) break;
       brainTicksSinceProgress = 0;
     }
+    const emitFrame = (betweenWaves: boolean) => hooks?.onFrame?.({
+      simTime, wave: currentWave, lives, gold: economy.gold, betweenWaves,
+      towers: towerMgr.towers, creeps: creepMgr.creeps,
+    });
+    if (waveMgr.betweenWaves) emitFrame(true);
 
     // Advance the wave.
-    if (!waveMgr.hasMoreWaves() && creepMgr.creeps.length === 0) {
-      outcome = 'win';
-      break;
-    }
     if (waveMgr.betweenWaves) {
       const started = waveMgr.startWave(allPaths);
       if (!started) {
@@ -309,7 +370,7 @@ async function runMatchInner(
     scene.tick(stepMs);
 
     // Tower AI + combat.
-    towerMgr.updateTowers(simTime, stepMs, creepMgr.creeps, creepMgr.justDiedCreeps);
+    towerMgr.updateTowers(simTime, stepMs, creepMgr.creeps, creepMgr.justDiedCreeps, () => lives);
     towerMgr.cleanupExpired();
 
     // Creep movement + leak processing.
@@ -323,6 +384,7 @@ async function runMatchInner(
 
     simTime += stepMs;
     brainTicksSinceProgress++;
+    emitFrame(false);
 
     // In-wave brain upgrades — occasionally let the brain spend
     // kill gold mid-wave (on upgrades). Cheap: one decide() every 30
@@ -340,6 +402,7 @@ async function runMatchInner(
   return {
     config,
     outcome,
+    capReached,
     waveReached: currentWave,
     livesRemaining: Math.max(0, lives),
     goldEarned: statsTracker.stats.totalGoldEarned,
@@ -366,10 +429,11 @@ async function runMatchInner(
       case 'upgrade': {
         const t = towerMgr.towers.find(t => t.col === d.col && t.row === d.row);
         if (!t || !t.canUpgrade()) return false;
-        const cost = d.branch
-          ? (TOWER_TYPES[t.typeDef.upgrades[0]?.branches?.find(b => b.id === d.branch)?.transformsTo ?? '']?.cost ?? 9999)
-          : t.getUpgradeCost();
-        if (!economy.spend(cost)) return false;
+        // Use the same authoritative option list as the live Tower /
+        // BotAI path. The old first-upgrade lookup silently broke once a
+        // branched tower's ladder changed, and could charge the wrong fee.
+        const option = t.getUpgradeOptions().find(o => o.branchId === (d.branch ?? null));
+        if (!option || !economy.spend(option.cost)) return false;
         t.upgrade(d.branch ?? null);
         return true;
       }

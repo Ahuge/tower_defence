@@ -1,0 +1,6 @@
+nature-softrl-none-best-std20 397 / 800 49.6 +- 1.8 wave 12.8 {'crossroads': '0/100', 'fortress': '0/100', 'gauntlet': '0/100', 'islands': '98/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '99/100', 'spiral': '0/100'}
+nature-softrl-none-best-random 31 / 400 7.8 +- 1.3 wave 8.7 {'random': '31/400'}
+nature-v2w20-best-std20 399 / 800 49.9 +- 1.8 wave 12.8 {'crossroads': '0/100', 'fortress': '0/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '99/100', 'spiral': '0/100'}
+nature-v2w20-best-random 35 / 400 8.8 +- 1.4 wave 8.2 {'random': '35/400'}
+nature-legacy-std20 386 / 800 48.2 +- 1.8 wave 12.8 {'crossroads': '0/100', 'fortress': '0/100', 'gauntlet': '0/100', 'islands': '90/100', 'plains': '99/100', 'serpentine': '99/100', 'siege': '98/100', 'spiral': '0/100'}
+ALL EVALS DONE

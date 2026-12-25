@@ -1,0 +1,9 @@
+aliens-legacy-std20 324 / 800 40.5 +- 1.7 wave 14.2 {'crossroads': '0/100', 'fortress': '0/100', 'gauntlet': '0/100', 'islands': '79/100', 'plains': '78/100', 'serpentine': '99/100', 'siege': '68/100', 'spiral': '0/100'}
+aliens-legacy-std30 0 / 400 0.0 +- 0.0 wave 14.8 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '0/50', 'siege': '0/50', 'spiral': '0/50'}
+aliens-legacy-random 14 / 400 3.5 +- 0.9 wave 9.5 {'random': '14/400'}
+aliens-step1-std20 382 / 800 47.8 +- 1.8 wave 14.5 {'crossroads': '0/100', 'fortress': '0/100', 'gauntlet': '0/100', 'islands': '93/100', 'plains': '94/100', 'serpentine': '100/100', 'siege': '95/100', 'spiral': '0/100'}
+aliens-step1-std30 0 / 400 0.0 +- 0.0 wave 15.8 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '0/50', 'siege': '0/50', 'spiral': '0/50'}
+aliens-step1-random 25 / 400 6.2 +- 1.2 wave 11.0 {'random': '25/400'}
+aliens-step2-std20 382 / 800 47.8 +- 1.8 wave 14.5 {'crossroads': '0/100', 'fortress': '0/100', 'gauntlet': '0/100', 'islands': '93/100', 'plains': '94/100', 'serpentine': '100/100', 'siege': '95/100', 'spiral': '0/100'}
+aliens-step2-std30 0 / 400 0.0 +- 0.0 wave 15.8 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '0/50', 'siege': '0/50', 'spiral': '0/50'}
+aliens-step2-random 25 / 400 6.2 +- 1.2 wave 11.0 {'random': '25/400'}

@@ -1,0 +1,7 @@
+mechanical-mix30-best-rand1600 664 / 1600 41.5 +- 1.2 wave 13.95
+mechanical-v2w30-best-rand1600 716 / 1600 44.8 +- 1.2 wave 13.89
+mechanical-v2w30-noval-rand1600 697 / 1600 43.6 +- 1.2 wave 13.92
+arcane-mix30-best-rand1600 923 / 1600 57.7 +- 1.2 wave 15.65
+arcane-v2w30-best-rand1600 1011 / 1600 63.2 +- 1.2 wave 16.39
+arcane-v2w30-noval-rand1600 987 / 1600 61.7 +- 1.2 wave 16.19
+ALL EVALS DONE

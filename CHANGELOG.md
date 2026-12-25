@@ -1,5 +1,1272 @@
 # Changelog
 
+## 2026-12-24 (shared RL bot for six factions, lobby launch fix)
+
+- Cypherpunk, Nature, Aliens, Military, Infernal and Harmonic now share one RL
+  bot in VS CPU (`policy-shared-s2.json`, 4.3 MB compressed), replacing five
+  separate files. Infernal and Harmonic trade a tiny drop in standard games for
+  much longer endless runs. Other factions keep their bots.
+- Fixed a lobby race: picking your faction before the RL bot finished loading
+  started the match against the default Balanced bot with a random faction. The
+  match now waits for the bot, then starts by itself.
+- The VS CPU end-to-end test checks which bot is really playing, and covers
+  Nature.
+
+## 2026-12-24 (final check of the shared bot)
+
+- Tested the shared bot on unused seeds against the RL bots on this branch. It
+  passes the ship rule for Nature, Military, Aliens and Cypherpunk, has a
+  trade-off on Infernal, Harmonic, Psionic and Celestial, and shows no gain on
+  Arcane and Mechanical.
+- Fixed `export_live_policy.py`: for state-v9 bots it zeroed tower inputs
+  instead of the Versus inputs.
+- New `eval_promotion.py` (ship rule in code) and `ablate_v9.py`. The bot relies
+  on tower and zone features; map topology, upcoming waves and frontier inputs
+  show no measurable effect.
+
+
+## 2026-12-23 (shared bot trained to win: better overall, not shipped)
+
+- Trained the shared bot on all 11 factions at once. With sampled moves, as in
+  the live game, it gets 8-11% further than the specialists in endless and on
+  Random maps, and is level in standard 30-wave games.
+- It misses the strict Phase 3 gate: small standard 30-wave drops on Mechanical
+  and Psionic (and on Void against its specialist). Not shipped.
+- Fixed the endless reward (any death before wave 60 scored as a full loss) and
+  found a second flaw: lives lost on the fatal wave were never charged, so
+  surviving a wave could score worse than dying on it.
+- New `train_mtppo.py` and `diagnose_reward.py`.
+
+## 2026-12-23 (one shared bot now matches all 11 specialists)
+
+- A single policy, distilled with soft labels from standard, endless and Random
+  map games, reaches 98-101% of the specialists' average wave in all eight
+  evaluation settings (80 fresh games per faction each). The previous shared
+  model managed 81-99%.
+- The gain is from the data and soft labels, not the transformer: the old flat
+  network on the same v9 state does as well, and transfers better to factions
+  it never saw. DAgger rounds added nothing measurable.
+- Not shipped: it matches the specialists, it does not beat them yet.
+- Flat policies now export the right version tag for v9 states.
+- Details: `ml/desktop/rl/experiments/generalization/PHASE_REPORT.md`.
+
+## 2026-12-22 (entity_set_v2 Phase 2 started: DAgger pipeline, latency budget relaxed)
+
+- **Latency gate relaxed from 2 ms to 10 ms per decision (desktop).** The live
+  bot thinks once every 4 s, so ~7 ms is about 0.2% of the time, and headless
+  games make only ~150 network calls. WebGPU/WASM is not worth the complexity.
+  Phone latency still has to be measured before anything ships.
+- **DAgger labelling in the runner.** `run_episode.mts --teacher T.json` lets
+  one policy play while the specialist labels every visited board;
+  `--record-state-version 9` stores v9 states for v2 teachers.
+- New `collect_dagger.py`, `train_dagger.py` (faction-balanced, cosine LR,
+  vectorised 10-head soft loss equal to `soft_loss_full`), `eval_gate2.py`
+  and `pipeline_dagger.sh`.
+- Noted: the "maze gain" state feature samples 40 random cells from the game
+  RNG, so policies with different state layouts diverge on the same seed.
+
+## 2026-12-21 (entity_set_v2 Phase 0–1: state v9 + semantic token transformer)
+
+Implemented Phases 0–1 of the `plan.md` RL redesign: a genuinely
+slot-independent, cross-faction semantic entity-set policy. Stopped at
+Gate 1 (before any Phase 2 distillation/training) to report metrics.
+
+**Phase 0 — state v9 token pack (1907 dims).** Added the 28-dim semantic
+`towerDefinitionFeaturesV2` vector (role, range, AoE/chain, slow, shred,
+DoT, econ, anti-air, mobile, firewall, aura, expiry/decay, upgrade gain,
+branch availability, damage type) and packed structured state v9 as
+global 75 + 8 build × 32 + 32 tower × 40 + 12 zone × 18 + 8 frontier × 10.
+Mirrored constants in `env.py` and `RLBrain.ts`; `validatePolicyWeights`,
+`run_episode.mts`, and `RLBrainOptions` accept version 9. Added TS and
+Python v9 tests.
+
+**Phase 1 — `EntitySetActorCritic` (`arch: entity_set_v2`).** d=128,
+per-type linear/LayerNorm/tanh-GELU encoders, 2-layer Pre-LN 4-head masked
+self-attention (inactive tokens are masked keys/values), pointer heads for
+`buildTower`/`upgradeTarget`/`sellTarget`/`manageTarget`, cross-attention
+`buildZone` from `[global, chosen build token]` to zone tokens,
+parent-conditioned `branch`/`send`/`frontierBuy`/`manageAction`, and a
+pooled mean `kind` head. Decoupled critic with its own type encoders,
+active-token mean+max pooling, and a 41-bin symlog two-hot value head.
+Implemented exact masked per-head KL (`_structured_kl_to_base`), full
+10-head token-aware soft loss (`soft_loss` / `soft_loss_full`), and a
+pure-TypeScript runtime using flat `Float32Array` ops (no WASM). Added a
+compact JSON writer (`_dumps_compact_json`) to keep exports under 5 MB.
+`distill_shared.py --arch entity_set_v2` (hard and `--soft`) and
+`train_ppo.py --structured --arch entity_set_v2` now construct, train,
+export, and reload the entity-set policy (state-v9 PPO, exact base-KL
+anchor, symlog critic loss, token-aware teacher soft anchors).
+
+**Gate 1 measurements:**
+- Python↔TS parity (`entity-set-parity.json`, 14 cases covering all 7
+  action kinds): joint log-prob and value agree within `1e-4`.
+- Permutation equivariance: value, kind, token representations, and all
+  pointer/parent-conditioned heads match within `1e-5` under within-group
+  slot swaps (`rtol=0`).
+- Exported policy JSON: 4,812,564 bytes (~4.81 MB, under 5 MB).
+- Pure-TS single-decision latency on the max 61-token board (32 towers,
+  8 builds, 12 zones, 8 frontier): **~7.0–7.1 ms**, which **misses the
+  <2 ms Gate 1 target**. The forward pass is ~20M MACs and scalar JS
+  sustains ~3.5 GMAC/s, so the target is not reachable in pure JS without
+  WASM/WebGPU or a smaller model; reported honestly rather than relaxing
+  the gate silently.
+- Validation: `npx tsc --noEmit` clean; Vitest full suite green; Python
+  `ml/desktop/rl/test_rl.py` green including new entity-set
+  equivariance/roundtrip/KL/PPO/soft-loss tests; runner bundle rebuilt and
+  smoke-tested end-to-end on v9 rollouts, `distill_shared --soft`, and
+  `train_ppo` entity-set PPO step.
+
+Gate 1 is **not cleared** because of the latency miss; Phase 2 was not
+started pending a decision on the latency budget/model size or runtime.
+
+## 2026-12-21 (corrected held-out gate: adopted candidates re-evaluated)
+
+Ran the corrected evaluation gate on the candidate adoption list using
+fresh seed 310007..312407 (never used for training/selection), paired
+standard-30 and endless-60 protocols, sampled play (T=1.0, 2 repeats),
+Random maps, and feature-zeroing ablations. 132 eval JSONs saved in
+`ml/desktop/rl/experiments/generalization/corrected_gate/` with
+`final_gate_summary.json`.
+
+Headline results (paired Δ avg waves ±95% CI vs documented specialists):
+- Harmonic widen6: std +0.12±0.07 (48→50 wins), endless **+1.27±0.46**.
+  Endless gain replicates, but zeroing v6 *improves* it (+1.91±0.69), so
+  the v6 block is not the cause; treat it as a trained-policy gain.
+- Harmonic widen7: std −0.05±0.06, endless +0.66±0.40. Strictly worse
+  than widen6; reject.
+- Mechanical widen7: std +0.35±0.30, endless **+1.55±0.62**,
+  sampled endless +0.50±0.68, Random-map endless +1.05±0.81. Cleanest
+  all-around candidate; v7 zeroing removes ~44% of the endless gain.
+- Nature widen7: std +0.28±0.30, endless +0.60±0.57, but sampled play
+  is worse than baseline in both modes. Hold as marginal.
+- Infernal widen7: endless **+9.30±3.14** (sampled +1.75±0.97) but
+  standard-30 **−1.14±0.56**. Not a clean default; optional endless
+  specialist only. The standard-avg regression is now confirmed on
+  fresh seeds rather than hidden by the 36→39 wins count.
+- Arcane mixed: no meaningful change; hold.
+- Celestial mixed: deterministic std +0.21±0.13 but sampled std
+  **−0.62±0.26**; reject.
+- Psionic mixed: std wins 9→4 and sampled std −0.33±0.27; Random-map
+  std +1.82±0.80 is interesting but needs more evidence. Hold.
+
+Adoption recommendation: Mechanical widen7 is the only clean all-around
+candidate; Harmonic widen6 is an endless-only trained-policy gain;
+Infernal widen7 remains an endless specialist with a real standard
+cost. No candidate is cleared as a universal production default.
+
+## 2026-12-20 (RL audit fixes: critic, KL anchoring, truncation, soft distillation)
+
+Acted on the three-audit review of the RL model/critic/environment and fixed
+the bugs that were silently invalidating recent experiments before trying
+any new "next steps." No new architecture work until these are validated.
+
+Training/critic (ml/desktop/rl/train_ppo.py, env.py, policy.py):
+- `--base-kl-coef` was mathematically broken: the base log-prob was detached
+  inside `no_grad()`, so the gradient ignored the base policy and pushed
+  sampled-action logprobs down without bound. Replaced with the exact masked
+  per-head categorical KL(pi || base) over the heads the action uses
+  (`_structured_kl_to_base`). This is the first real test of KL anchoring.
+- Value clipping reused the 0.2 policy ratio clip on raw returns spanning
+  [-1, 10+], freezing the critic whenever it needed to move more than 0.2.
+  It is now opt-in (`--clip-value` with absolute `--value-clip`, default 1.0).
+- Actor and critic gradients are clipped independently for decoupled
+  architectures instead of one shared norm that let critic MSE shrink the
+  actor step.
+- Mixed-mode/multi-faction batches now normalize advantages per
+  `(faction, mode)` group instead of pooling endless-60 and standard-30
+  return scales. Group labels come from the runner's per-episode summary.
+- `--structured-state-version` now actually accepts and builds v7/v8.
+- `--resume` guardrail no longer compares standard-30 wins against endless
+  cap-hit wins; `guard_wins`/`guard_avg_wave` are preferred in endless mode.
+- `compute_gae` distinguishes true terminals from time/wave-limit
+  truncations. Truncated episodes bootstrap `bootstrap_value` (or the last
+  value) instead of teaching the critic that survival is absorbing. PBRS
+  uses the same per-wave gamma as GAE and no longer zeroes potential on
+  truncated episodes. `distill_shared` value targets use the same rule.
+
+Environment/runner (RLBrain.ts, HeadlessMatch.ts, run_episode.mts, types.ts):
+- Fixed endless cap accounting: the loop now stops before opening the
+  wave maxWaves+1 build phase, and `capReached` distinguishes a real cap
+  clear from a `maxSimMs` timeout that happened to be on wave MAX_WAVES.
+  A wall-clock timeout mid-cap-wave is now a truncated survival episode,
+  not a win. Ordinary endless deaths remain true terminals.
+- Trajectory rows carry `truncated` / `bootstrap_value`; summary rows carry
+  `faction`, `matchMode`, and `capReached` so mixed-mode grouping is exact.
+- Branch-transformed towers (e.g. mech_piercer, nature_razor_bramble) no
+  longer encode as `rosterIdx=-1`, which the Python/entity-pointer decoder
+  silently mapped to build-roster slot 0. Unknown/branch-only towers now
+  use an explicit roster-0 sentinel and a zeroed definition block.
+- State v8 readiness/maxed/cost features use `upgradeChoices()`, so
+  branch-only upgrade points are no longer counted as max-level.
+- Sell refunds are tracked per reward window and subtracted from the
+  budget-delta gold-income formula, removing the sell-for-income exploit.
+- `simulatePlacementState` keeps the candidate cell occupied through
+  `extractStructuredState` (and restores afterward), so the critic's
+  simulated next-state sees the actual post-placement board.
+- Downgraded structured actions now record the executed `wait` action and
+  its exact log-probability instead of the unreachable sampled action.
+
+Distillation/evaluation (distill_shared.py, distill_structured.py,
+eval_protocol.py, ablate_features.py):
+- `distill_shared` gained `--soft` (full-teacher distributions), `--pt-out`
+  best-in-memory checkpoint export, `--gamma`, `--value-coef`,
+  `--normalize-returns`, `--grad-clip`, and `--device`. Validation now
+  selects on actor NLL, not critic-dominated mixed loss. Legacy hard-mode
+  still works. `soft_loss` CUDA parent-index bug fixed.
+- New full 10-head soft loss (`soft_loss_full`) handles sell/send/frontier/
+  manage/cell-placement teachers with conditional masks, replacing the
+  build/upgrade/wait-only approximation.
+- `run_episode.mts --soft-targets` records masked per-head teacher
+  distributions (including every legal alternative parent) plus
+  conditional masks. `sampleStructuredPolicy` returns complete soft targets
+  without changing sampled actions.
+- Eval protocol now rejects the retired, repeatedly reused 50007 seed set
+  unless `--allow-legacy-seeds` is explicit; `FRESH_SEED_STARTS` and
+  `--require-fresh` support clean held-out standard-20/30, Random-map, and
+  endless sets. Sampled-play evaluation was already supported.
+- Added `ablate_features.py` + runtime `RL_ZERO_FEATURES=v7,v8` hook for
+  feature-zeroing tests of whether the new state blocks caused gains.
+
+Validation: `npx tsc --noEmit` clean; RLBrain vitest 57/57; Python RL suite
+all passing (incl. new GAE truncation, per-group normalization, exact-KL
+direction, value-clip, soft-loss, and distill checkpoint tests). Rebuilt
+`run_episode.bundle.mjs`; smoke-tested `--soft-targets` end to end.
+
+Evaluation hardening (same day, follow-up): added bootstrap 95% CIs and
+paired bootstrap deltas to `eval_protocol.py`; `--eval-seed-start` /
+`--eval-n-seeds` / `--eval-require-fresh` in `train_ppo.py` so mid-run
+selection can use fresh held-out standard-30 seeds instead of the reused
+dev set; `--checkpoint-evals` writes a .pt snapshot at every eval so
+best-of-N selection is auditable. Headless tests pin the cap-vs-timeout
+behavior (maxSimMs during cap wave is not a win; no wave max+1 build
+phase).
+
+
+## 2026-12-19 (shared-init fine-tuning)
+
+Fine-tuned the scaled shared state-v8 model per faction with 1:1
+endless+standard-30 mixed rollouts and standard guardrail on baseline-held
+factions. Military improved from shared 17.50 to 19.00 dev / fresh endless
+18.68 vs 15.15 baseline (+3.52±2.71) with standard wins 20→20 but std avg
+−0.96±0.19 regression; Void improved over shared init to35.40 dev but remains
+below 39.45 specialist; Aliens/Cypherpunk did not beat shared start/baseline.
+Data: `shared_finetune_validation.csv`, PHASE_REPORT.md.
+
+
+## 2026-12-19 (scaled shared distillation)
+
+Scaled shared-faction teacher distillation from 10+10 to 30 endless + 30
+standard-30 episodes/faction (660 trajectories, state-v8 teachers), trained
+30 epochs. Fresh-seed zero-shot gains: Mechanical +0.89±0.64, Military
++3.12±1.82, Infernal +3.21±1.91, Celestial +0.23±0.15 endless; standard-30
+guardrail still regresses on some factions (Mechanical wins 20→4, Psionic 6→0).
+Use as shared init with per-faction guardrailed fine-tuning. Data:
+`shared_distillation_big_validation.csv`, PHASE_REPORT.md.
+
+
+## 2026-12-19 (shared model distillation)
+
+### Proper Shared-Faction Model via Teacher Distillation
+
+Added `ml/desktop/rl/distill_shared.py`: distills deterministic trajectories
+from all 11 per-faction state-v8-widened teachers into one shared state-v8 flat
+StructuredActorCritic (24,741 steps, 220 trajectories: 10 endless + 10
+standard-30 episodes per faction). Val joint NLL fell 2.16 -> 0.68 over 30
+epochs. Zero-shot 80-game endless eval of the shared student reached near
+baseline on several factions (Harmonic 31.10 vs 31.44, Infernal 23.40 vs 22.18,
+Celestial 20.96 vs 20.77, Cypherpunk 22.00 vs 23.76) and far exceeded naive
+single-faction initialization, while still trailing specialized baselines on
+hard factions (Void 27.16 vs 39.45, Military 11.16 vs 15.53). Data:
+`shared_distillation_zero_shot.csv`.
+
+
+## 2026-12-19
+
+### Structured State v8 Readiness/Economy + Zone Role Mix
+
+Added structured state v8 (928 dims = v7 868 + 60): 12 global readiness/economy
+features (total DPS, affordable upgrades, cheapest/total upgrade cost,
+max-level count, total placed-tower path coverage, average level, mobile/aura
+counts, frontier count/income/growth) and 12 zones x 4 placed-tower role
+counts (wall, damage, slow, other). Zero-initialized widening supports flat
+policies (`widen_structured_state.py --to 8`), TS extraction/tests and Python
+export/validation.
+
+Guardrail-selected widen8 on the four remaining baseline factions:
+- Military: dev 17.60; fresh endless +2.27 ±1.87 (significant), standard wins
+  20→20 but avg wave −0.39 ±0.14 (regression). v8+mixed gave no gain; v8+base-KL
+  0.01 with 0.98 avg guard gave fresh +0.62 ±0.97 n.s., standard avg −0.05 ±0.07.
+  Held under strict no-regression gate; viable candidate if standard wins parity
+  is sufficient.
+- Aliens: dev 14.01; fresh endless +0.21 ±0.23 n.s., standard avg +0.54 ±0.35
+  (significant improvement); safe optional candidate.
+- Void, Cypherpunk: no gain; baseline retained.
+
+Data/report: `widen8_remaining_validation.csv`, `widen8_military_options.csv`,
+`PHASE_REPORT.md`.
+
+
+## 2026-12-18 (late)
+
+### Mixed-mode weighting by repeated mode entries
+
+Repeated `--train-modes` entries now weight rollouts (unique per-task trajectory
+tags): `endless,standard,standard` = 1:2 split. Guardrail-selected Military
+(17.00 dev; fresh +0.76±1.21 n.s.; std avg −0.34±0.13) and Cypherpunk (23.77;
+fresh +0.31±0.58; std avg −0.71±0.48) did not improve; both held on baseline.
+Data: `mixed_ratio_validation.csv`, `PHASE_REPORT.md`.
+
+
+## 2026-12-18 (evening)
+
+### Mixed standard+endless training and inference-planning negative result
+
+- Added `train_ppo.py --train-modes endless,standard --train-standard-waves 30`
+  to split every iteration's rollout batch across endless and standard 30-wave
+  episodes for one policy. Guardrail-selected mixed training produced clean
+  fresh-seed/standard-30 wins for **Arcane** (+0.33±0.24 endless, std avg
+  −0.07 n.s.), **Celestial** (+0.28±0.12, std avg +0.25) and **Psionic**
+  (+0.74±0.54, std wins 6→6), with Psionic/Military first pilot results and
+  remaining factions in `mixed_mode_validation.csv`. Cypherpunk held (std avg
+  −0.57); Military held; Aliens/Void baseline.
+- Added optional `RLBrain` inference-time `planningCells` (`RL_PLANNING_CELLS=1`):
+  simulate each hand-top-4 placement cell and select max critic V(s'). It
+  degraded all adopted policies badly (Harmonic −11.79, Mechanical −4.94,
+  Nature −0.51, Infernal −7.95 avg waves); documented as rejected.
+- Data/report: `planning_cell_rerank_eval.csv`, `mixed_mode_validation.csv`,
+  `experiments/generalization/PHASE_REPORT.md`.
+
+
+## 2026-12-18 (continued)
+
+### Shared-Model Pilot, Capacity Ablation, and Recommendation Data
+
+- Added `--train-factions` to `train_ppo.py` for mixed-faction rollouts. Naive
+  shared-policy pilot initialized from Mechanical widen7 and trained 10 iters
+  across Arcane/Mechanical/Harmonic/Psionic: zero-shot init was far below
+  baselines on other rosters (Arcane 8.8, Harmonic 4.0, Psionic 8.4) and 320
+  mixed episodes did not adapt (final 11.4/4.0/9.5). Proper shared training
+  needs teacher distillation or faction-conditioned tokens with a larger
+  mixed rollout budget.
+- Added `expand_flat_width.py` behavior-preserving width expansion (exact init
+  parity; extra channels zero-output but trainable). 512-wide guardrailed
+  ablations on Mechanical/Psionic did not improve over 256-wide (Mechanical
+  stayed 16.65; Psionic iter10 guard rejected std wins 1<6, selected 17.51)
+  while doubling policy size (~13MB→32MB). Raw width is not the bottleneck.
+- Data/report: `shared_model_pilot.csv`, `capacity_ablation_512.csv`,
+  `experiments/generalization/PHASE_REPORT.md`.
+
+
+## 2026-12-18
+
+### Structured State v7 Feature Expansion (Macro/Zone/Wave Composition)
+
+Added structured state v7 (868 dims = v6 787 + 81 appended features) with
+zero-initialized flat-width widening support (`widen_structured_state.py --to
+7`; TS/Python validation, extraction, and state test):
+- 6 macro economy/board features (tower count, summed levels, sell value,
+  base cost, candidate cells, on-path candidates).
+- 12 zones x 4: candidate count, on-path candidates, placed level sum,
+  placed tower DPS.
+- Next 3 waves x 9 composition features: count, HP, flying, armored,
+  shielded, swarm, evasive, splitter, boss.
+
+Guardrail-selected widen7 training (10 iters, standard-30 wins/avg ≥0.95x
+guardrail) with fresh-seed validation (`seed-start 50007`) and standard-30
+guardrail comparison:
+- **Mechanical**: fresh endless +2.17 ±0.76; standard wins 20→22, avg
+  22.32→22.51. Fixes widen6's standard regression — clean adopt.
+- **Infernal**: fresh endless +8.30 ±2.81 (31.09 vs 22.79); standard wins
+  36→40, avg 27.07→26.04. Large win with improved standard wins.
+- **Nature**: fresh endless +0.54 ±0.41; standard avg 15.34→15.60, wins 0→0.
+- **Harmonic**: widen7 passes guard (+0.82 fresh, std 43→46) but widen6 is
+  stronger (+1.30 fresh; std 43→49), so keep widen6 for Harmonic.
+- **Military** passes guard at +1.36 ±1.99 fresh but below its widen6/guard
+  checkpoints and standard avg slightly lower; held.
+- **Psionic** widen7 iterations rejected by guardrail (std wins 0<6); baseline
+  retained. Arcane/Void/Aliens/Cypherpunk restored baseline (no endless gain);
+  Celestial negligible/mixed.
+
+Data/report: `ml/desktop/rl/experiments/generalization/widen7_all_factions_summary.csv`
+and `PHASE_REPORT.md`.
+
+Added standard-anchored base-KL training (`--base-kl-coef`,
+`--base-kl-final`) to `train_ppo.py` (frozen copy of initial policy;
+penalty on `logprob - base_logprob`). Tested on Military/Psionic widen6
+and Infernal widen7 with strict guardrail: Military/Psionic passed binary
+guardrail but still lost standard average wave and fresh-endless gain was
+not significant; Infernal's KL run suppressed its endless gain. Baseline
+retained for Military/Psionic; Infernal widen7 stays adopted.
+
+
+## 2026-12-17
+
+### Behavior-Preserving Residual Entity/Pointer Architecture and Generalization Audit
+
+Added a residual schema-2 architecture (`entity_pointer_residual`) that keeps
+the flat model's trunk, value head and all base linear heads intact and adds
+zero-initialized additive pointer deltas on top for `buildTower`,
+`upgradeTarget`, `sellTarget`, `manageTarget` and `buildZone` from state-v6
+tokens. Converted policies reproduce the flat baseline exactly on 11/11
+factions (880/880 deterministic endless episodes exact); Python/TS parity is
+pinned by `entity-pointer-residual-parity.json`. New flags:
+`convert_to_entity_pointer.py --residual`, `train_ppo.py --entity-pointer
+--residual-base [--freeze-base]`. Flat state v6 widening/validation is also
+supported for zero-initialized input-column widening.
+
+All-faction endless evaluation (80 deterministic games/faction, same 10-iter
+endless PPO recipe as flat controls; data in
+`ml/desktop/rl/experiments/generalization/`):
+- Residual frozen-base never regressed on endless; significant gains on
+  Celestial (+0.23 waves, 95% CI ±0.13) and Psionic (+1.15 ±0.54), mean
+  +0.19 across 11 factions. Residual full-unfreeze was worse.
+- Fallback zero-initialized flat state widening to v6 was stronger: mean
+  +0.69 waves over 11 factions, significant gains on Mechanical (+2.21),
+  Military (+3.20), Psionic (+1.07), Harmonic (+1.12), no endless regressions.
+  Standard-30 guardrail: Harmonic improved (43→49 wins); Mechanical (20→10)
+  and Psionic (6→0) regressed, so per-faction guardrail/dual-objective
+  selection is required before shipping.
+- Follow-up: added endless-mode standard-30 guardrail selection to
+  `train_ppo.py` (`--eval-guard-avg-frac`, `--eval-guard-waves`, plus
+  `--eval-guard-frac` support). Fresh held-out seeds (50007+) replicated
+  widen6 gains: Mechanical +1.77±0.97, Military +2.26±1.45, Psionic +1.14±0.51,
+  Harmonic +1.30±0.47. Guardrail-aware retraining selected baseline for
+  Mechanical/Psionic (guard rejected their standard-win collapses), a
+  guard-compliant Military checkpoint (16.60 endless; fresh 16.94 vs 15.15;
+  standard wins 20→20 but avg wave −0.50), while Harmonic passed both
+  guardrail and held-out validation and is the only clean adoption.
+
+
+## 2026-12-17
+
+### Entity-Pointer Top-K Cell Placement Head
+
+The entity/pointer architecture can now choose among a ranked shortlist
+of exact placement cells for build actions. With `placement: "topk4"` on
+an `entity_pointer` policy, the 4-wide `branch` head is reused as the
+cell-choice head after `buildTower` + `buildZone`; the branch mask
+segment records which shortlist slots exist. `pickCellInZone` (and the
+Firewall picker) now retain the top four cells by the existing hand
+scorer, and `pickCellCandidatesInZone` exposes them; slot 0 is the old
+best cell, so setting the branch bias to favour slot 0 preserves the old
+placement until RL learns deviations. The action contract, action_dim
+and trajectory format stay compatible; Python/TS parity is pinned by a
+new `entity-pointer-topk-parity.json` fixture.
+
+Training support: `convert_to_entity_pointer.py --placement topk4`,
+`train_ppo.py --placement topk4` for fresh policies, and a shortlist
+cache in `RLBrain` so sampling and execution use the same cells.
+Cypherpunk endless pilot: converted policy started at 7.05 avg waves
+(80-game eval), improved to 15.2 at iter 5 and 21.7 at iter 10; this is
+still below the candidate-zone model (22.1) and old flat-MLP (~25), and
+no policy is shipped. The shortlist is still hand-ranked without
+candidate-cell features; the next step is a board/grid encoder feeding
+the candidate scorer.
+
+### Entity-Pointer Grid4 Cell-Feature Placement Head
+
+Added `placement: "grid4"` to the entity/pointer policy: the build
+branch head now scores the same four hand-shortlisted cells from
+`pickCellInZone` / the Firewall picker using the candidate's geometry
+features, conditioned on the chosen tower and zone. `PlacementFeatures.ts`
+builds a fixed 4 x 9 bank (presence, col, row, path proximity, path cells
+in range 3 and 6, nearby towers, Firewall beam coverage with an unpaired
+Firewall, on-path flag) for the shortlisted cells; the bank travels with
+each build trajectory step (`cellFeatures`) so Python PPO can recompute the
+exact conditional cell log-prob. The policy gains `cell_token` (9 -> H),
+`cell_head` (3H -> H query over global + tower token + zone token) and a
+learned 4-slot `cell_bias` (initialised toward the hand scorer's top cell).
+`convert_to_entity_pointer.py --placement grid4` and
+`train_ppo.py --placement grid4` enable it; Python/TS parity is pinned by
+`entity-pointer-grid4-parity.json`.
+
+An earlier variant that used a tower-independent geometric top-4 shortlist
+in state v7 started at 5.51 and only reached 11.2 avg waves; it was
+replaced by the per-action shortlist feature bank above. With the feature
+bank, the Cypherpunk endless pilot started at 9.25 avg waves (80-game
+eval) and reached **21.7 avg waves at iter 5** (median 25.5), then 20.6
+at iter 10 (best iter5 restored). It learns cell deviations more often
+than `topk4` (~5% vs ~1% of build steps) and reaches the topk4-level
+score faster, but is still below the candidate-zone model (22.1) and old
+flat-MLP (~25); no policy is shipped. A lower-LR continuation from the
+iter5 checkpoint scored 20.4 at iter5 and was stopped.
+
+## 2026-12-16
+
+### Entity/Pointer Schema-2 Policy Architecture (Stage 1)
+
+Added a second schema-2 architecture, `entity_pointer`, while keeping the
+existing factorized contract, masks and trajectory format unchanged.
+Structured state v6 (787 dims) appends each roster tower's definition
+vector to the build slots (cost, damage, range, fire rate, DPS, ultimate,
+role one-hot, firewall/mobile/slow/aura flags) and exact positions for the
+32 placed-tower slots. The new policy parses state into build, tower and
+frontier and zone tokens: `buildTower`, `upgradeTarget`, `sellTarget` and
+`manageTarget` are pointer queries over token encodings instead of fixed
+linear heads. `buildZone` is a candidate pointer over 12 zone tokens
+(per-zone tower density, coverage, maze, exposure, topology and synergy
+features) conditioned on the chosen tower token; `kind`, `branch`,
+send/frontier and `manage_action` stay linear parent-conditioned heads.
+Tower definitions
+and token encoders are shared foundations for later cross-faction
+training.
+
+Added `--entity-pointer` to `train_ppo.py`, a state-v6/v6-policy parity
+fixture (`entity-pointer-parity.json`), a Python/TS parity test, and
+`convert_to_entity_pointer.py` to warm-start the new architecture from an
+existing schema-2 policy (actor/critic/value and non-pointer heads copied;
+tokens and pointer heads fresh). A Cypherpunk endless pilot from a
+converted old policy improved 18.55 -> 22.5 avg waves by iteration 5;
+continuing it to iteration 20 on 80-game evals gave 22.01 start ->
+21.1 / 21.0 / 20.6, so the pointer architecture had not yet caught the
+old flat-MLP policy (~25) and no policy is shipped. The follow-up added
+the conditional `buildZone` candidate pointer above.
+
+## 2026-12-15
+
+### RL Harness Gets Endless Mode, Map/Horizon State, and Firewall Awareness
+
+The RL pipeline now trains and evaluates on the game's Endless mode
+alongside standard fixed-wave matches. The runner and evaluator take
+`--match-mode standard|endless` and a wave cap; hitting the cap is a
+truncation/success rather than a loss. Endless metrics are average,
+median, and max waves reached plus per-map averages (replacing wins as
+the selection metric in endless runs). Live endless baseline (8 games
+per faction, one per map, hard, temperature 1, cap 60): Void 43.9 avg
+waves (4/8 cap), Harmonic 25.8, Cypherpunk 23.9, Infernal 22.9,
+Arcane 22.0, Psionic 21.6, Celestial 21.6, Mechanical 17.0, Nature
+15.6, Aliens 15.5, Military 11.6.
+
+Structured state v4 adds unclamped wave, endless/cap/mode flags and a
+9-dim map one-hot; v5 adds Firewall beam state (linked pairs, unpaired
+Firewalls, beam path coverage and implied DPS). The live CPU driver
+also passes map/mode/cap context to brains. v1-v3 policies remain
+unchanged.
+
+**Firewall (Cypherpunk).** A Firewall has zero base damage and only
+does anything when linked to another Firewall within 8 tiles, so the
+old state/potential (which valued each tower by its own DPS) treated it
+as a zero and the exact-cell picker never tried to pair firewalls
+across the lane. Added `FirewallPlanning`: pair detection matching the
+game's one-partner rule, beam path coverage (sampled within the 0.6
+tile beam radius), marginal coverage for a new Firewall, and board
+features. `pickFirewallCellInZone` now links to an unpaired Firewall
+and maximises beam coverage over the active path, including placements
+on the path (it simulates the reroute and rejects exit-sealing cells);
+the first Firewall is placed nearest the lane. The heuristic board
+potential gets credit for linked beam coverage on v5 states.
+
+Early Cypherpunk endless results: resetting the collapsed `buildTower`
+head plus v5 state and the Firewall-aware potential learned to build
+Firewalls (deterministic sample: 36 Firewalls / 108 Pings vs 2/158 for
+the live policy). Its iter-5 checkpoint beat the starting policy on 80
+paired deterministic endless games, 25.02 vs 24.21 avg waves (+0.81,
+32 better / 31 worse / 17 tied) and peaked at 19.75 path tiles of beam
+coverage. Longer training regressed (24.0 at iter 10, 23.1 at iter 15);
+the checkpoint is not shipped.
+
+Also added `--potential-coef` / `--potential-model` (potential-based
+board-strength shaping, including a learned remaining-waves MLP from
+`train_potential.py`), build-tower entropy/top-share logging (`btop`,
+`bent`), `analyze_structured_rollouts.py`, and
+`reset_structured_head.py`.
+
+## 2026-12-12
+
+### Military VS CPU Bot Learns Random Maps
+
+Military, the weakest faction, now wins Random maps: 0.5% -> 19.2%
+(paired 76 games gained vs 1 lost on the same held-out games), with 20
+waves (24.5%) and 30 waves (24.0% -> 24.8%) holding. Same recipe as
+Harmonic and Void.
+
+Infernal's retrain came out level with its live bot (87.0 / 46.8 / 67.0
+vs 87.5 / 48.5 / 67.5, no real difference), so it keeps the current one.
+
+### Harmonic VS CPU Bot: Better at 30 Waves
+
+The recipe that fixed Void (retrain the first-round bot straight on
+30-wave games) is now running across the other factions. Harmonic is the
+first new ship: 30-wave wins 58.0% -> 61.3% (paired 16 games gained vs
+3 lost on the same held-out games), with 20 waves (62.5%) and Random
+maps (61.8% -> 61.3%, no real change) holding.
+
+No change for Cypherpunk (gained at 20 waves, 86.1% -> 93.6%, but lost
+Random maps 49.5% -> 28.0%), Psionic or Celestial (training never beat
+its start). None of their bots wins 30-wave games, so there is nothing
+for 30-wave training to select on; Aliens was skipped for the same
+reason.
+
+### Void VS CPU Bot Gets Its 30-Wave Strength Back
+
+The Void bot shipped yesterday was much stronger on Random maps but had
+lost ground in the default 30-wave match. The cause was its economy: it
+had trained away Siphon, Void's gold tower. The old bot had about 77
+Siphons by wave 20; the new one had about 8 and earned roughly a quarter
+of the gold. The loss happened in the round of 25-wave games mixed with
+Random maps.
+
+The fix retrains from the earlier version that still had the Siphon
+economy, going straight to 30-wave games (skipping the 25-wave round).
+A guard that rejects checkpoints whose standard-map wins drop below 95%
+of the start was on, but never had to act, so the gain comes from the
+30-wave training itself. A second version that also discounted future
+reward per wave instead of per decision went unstable at the setting
+tried (0.97 per wave) and kept no Random-map gain, so it isn't used.
+
+Held out (first set, then a fresh set of games):
+
+| Void | 20 waves | 30 waves | Random maps |
+|---|---|---|---|
+| Old bot | 84.1% | 81.5% / 80.5% | 25.5% / 22.8% |
+| Yesterday's bot | 87.2% | 66.0% / 64.2% | 64.8% / 63.7% |
+| New bot (now live) | 84.5% | 80.2% / 79.0% | 64.8% / 59.8% |
+
+So it's back level with the old bot at 30 waves (about 1 point below,
+not significant on paired games), keeps most of the Random-map gain
+(about 2 points below yesterday's bot, not significant), and is ~3
+points below yesterday's bot at 20 waves, which is a real drop (paired
+z -4.3). It ties rather than beats the bars set for it; it went live
+because it fixes the default 30-wave match. It
+still builds fewer Siphons than the old bot (about 40 by wave 29 vs
+86), but enough to keep up late.
+
+## 2026-12-11
+
+### Harmonic, Infernal, Aliens, Military, Cypherpunk and Void VS CPU Bots Upgraded
+
+Every remaining faction is going through the newer RL bot pipeline (copy
+the old bot, a training round on standard maps, then a round of 25-wave
+games mixed with Random maps and the maps it loses), tested on held-out
+games against its old bot. A faction only goes live if it's better.
+
+Harmonic is the first to clear the bar, and by a lot:
+
+| Harmonic | 20 waves | 30 waves | Random maps |
+|---|---|---|---|
+| Old bot | 61.8% | 0% | 15.8% |
+| New bot (now live) | 62.5% | 58.0% | 61.8% |
+
+Infernal is the second:
+
+| Infernal | 20 waves | 30 waves | Random maps |
+|---|---|---|---|
+| Old bot | 60.4% | 23.5% | 27.0% |
+| New bot (now live) | 87.5% | 48.5% | 67.5% |
+
+It now wins Crossroads and Fortress every time at 20 waves (the old bot
+won 5% and 1%).
+
+Aliens is the third, a smaller step: 20-wave wins 40.5% -> 47.8% and
+Random maps 3.5% -> 6.2% (neither bot wins 30-wave games). Its second
+round added nothing, so the first-round version ships.
+
+Military is the fourth: 20-wave wins 16.4% -> 24.6% and 30-wave wins
+2.0% -> 24.0%. It still can't win Random maps (0% -> 0.5%) and is the
+weakest faction overall.
+
+Results so far for the others:
+- **Cypherpunk** (now live, after an extra 30-wave round): 20-wave
+  wins 80.9% -> 86.1%, Random maps 36.8% -> 49.5% (30-wave wins ~1% for
+  both). The 25-wave version had reached 95% at 20 waves and won Gauntlet
+  79% of the time, but lost ground on Random maps; the 30-wave round
+  traded some of that back for Random-map strength.
+- **Void** (now live, after an extra 30-wave round, by your call): 20
+  waves 84.1% -> 87.2% and Random maps 25.5% -> 64.8%, but 30-wave wins
+  on the standard maps drop 81.5% -> 66.0% (Fortress and Spiral fall
+  most). Fixing that 30-wave drop is the next piece of work.
+- **Psionic:** a small edge (20 waves 74.1% -> 76.8%, Random 10.8% ->
+  13.8%), within noise. Not shipped.
+- **Celestial:** no better at 20 waves and worse on Random maps. Not shipped.
+- **Nature** (tried earlier) tied its old bot. Not shipped.
+
+## 2026-12-10
+
+### Live RL Bots No Longer Read Random Noise About Their Opponent
+
+In a VS CPU match the RL bot is told a few public facts about the human
+(lives, wave, send income, incoming sends). Training games never have an
+opponent, so those six inputs were always zero there and their weights
+never moved from random. Live, they were non-zero and fed that random
+projection into every decision the Arcane and Mechanical bots made.
+The live policy files now zero those weights, so the bots in the game
+play exactly what was trained and tested. A unit test pins it.
+
+### Why Arcane Dies at Wave 29
+
+In 72 sampled 30-wave games, 60 of the 68 losses came at exactly wave 29,
+the first "everything at once" wave (38 creeps against 19 in waves 27-28,
+four of them flying). The bot does stop spending from about wave 26 and
+dies holding ~130 gold, but forcing it to spend that gold on its best
+upgrades changed nothing (3 wins vs 4): it's only about 3 upgrades. The
+games that survive wave 29 don't have a visibly bigger board either. The
+wall is set by what it builds in waves 20-28, not a last-minute mistake.
+One thing the bot can't see: its wave input stops at 20, so waves 21-29
+all look the same to it.
+
+### Nature Tried on the Newer RL Bot Pipeline: No Gain, Not Shipped
+
+The new Nature bot learned to copy the old one, but three rounds of
+training (300 rounds of games) didn't make it any better. On held-out
+games the best version wins 49.9% on standard maps and 8.8% on Random
+maps; the old bot wins 48.2% and 8.0%. It wins Islands, Plains,
+Serpentine and Siege nearly every time and never wins the other four,
+and on Random maps it usually dies by wave 8. Mechanical, which started
+in a similar place, went from 6% to 38% on Random maps over the same
+recipe; Nature didn't move. The live Nature bot stays as it was.
+
+### Late-Game Arcane Run: No Gain, Not Shipped
+
+Giving Arcane the real wave number past 20 and a look at the next two
+waves (total health, flyers, boss) and training 100 more 30-wave rounds
+left it where it was: 2-4% 30-wave wins throughout, against 3.7% at the
+start. Seeing wave 29 coming isn't enough to beat it.
+
+### Live RL Bots Updated: Better on Random Maps
+
+The Arcane and Mechanical VS CPU bots now run a policy that also sees
+each tower's place in the maze (path tiles in range, damage per creep,
+and what its best upgrade would add per gold), and was trained with
+waves past 20 paid three times as much. On 1,600 fresh Random-map games
+each, Arcane went from 57.7% to 63.2% wins and Mechanical from 41.5% to
+44.8%. 20-wave scores held (87% / 62%), and 30-wave wins ticked up
+(Arcane 2.8% → 3.8%, Mechanical 24.5% → 26.5%, within noise).
+
+Honest split: most of the gain came from the late-wave reward and the
+extra training. Switching the per-tower inputs off costs only 1–1.5
+points, and the bots don't upgrade more yet. The per-tower information
+is in place and slightly used; it's not the breakthrough on its own.
+
+### A Second 30-Wave Round Did Not Help (Not Shipped)
+
+100 more 30-wave iterations left Arcane where it was (2.8% at 30 waves,
+87% at 20, 62% on Random maps) and quietly broke Mechanical: its 30-wave
+score held at 24%, but it gave up on Islands, Plains and Siege, where it
+can't win 30-wave games anyway, and its 20-wave win rate fell from 62% to
+31%. Checkpoints were picked on 30-wave wins only, which can't see that.
+The live bots keep the first-round 30-wave policies. Future long-match
+runs need the 20-wave score or waves survived in the selection score.
+
+### 30-Wave Training; Live Bots Updated Again
+
+The game's standard match is 30 waves by default, so the RL bots took
+the next step up: 100 iterations on 30-wave matches. The new policies are
+as good or better everywhere (seeds no run trained or was picked on):
+
+| | 20 waves | 30 waves | Random maps |
+|---|---|---|---|
+| Mechanical | 61% to 62% | 20.5% to 24.5% | 31% to 43.5% |
+| Arcane | 87% to 87% | 0.2% to 2.8% | 51.5% to 61% |
+
+Arcane hits a wall around waves 25-29, where every creep type arrives at
+ever-higher HP; it has started upgrading twice as often (26 upgrades a game,
+up from 14), and a second 100-iteration 30-wave run is under way. VS CPU's
+RL Arcane and RL Mechanical now play these policies.
+
+### The Best RL Bots Are Now in the Game
+
+VS CPU's **RL Arcane** and **RL Mechanical** opponents now play the new
+policies trained on 25-wave matches and Random maps (Arcane 87% / Mechanical
+61% on hard, up from the older bots' 83% / 35% sampled). The files ship as
+`public/rl-policies/policy-<faction>-s2.json` beside the old ones; the lobby
+prefers them and falls back to the old file for every other faction. Each
+file carries its own play settings (Arcane samples at temperature 0.7,
+neither bot sells), and a new browser test plays a real VS CPU match against
+each one. The Placement Advisor still uses the older policies.
+
+### RL Bots Learn Random Maps and Longer Matches
+
+Training never actually played the game's Random map: the headless
+simulator loaded an empty placeholder instead of generating a layout.
+It now builds the map from the seed exactly like the game does, and RL
+training can mix maps with weights and play longer matches.
+
+Continuing from the best policies, with the maps each faction loses
+weighted 2x and about a quarter of games on fresh Random maps, gave
+gains everywhere, measured on seeds no run trained or was picked on:
+
+| | 20 waves | 25 waves | Random maps |
+|---|---|---|---|
+| Mechanical | 50% to 61% | 10% to 60% | 6% to 31% |
+| Arcane | 86.5% to 87% | 67.5% to 85% | 33% to 51.5% |
+
+Those are the 25-wave runs, the best overall; the 20-wave runs did a
+bit better on Random maps for Mechanical (38.5%) but much worse at 25
+waves. Arcane now wins nearly every game on every map except Gauntlet.
+Mechanical still can't win Crossroads, Fortress or Gauntlet.
+
+For scale, on hard Random maps the older RL bots win 13.5% (Arcane) and
+0.5% (Mechanical), and the scripted bots almost never win.
+
+## 2026-12-09
+
+### RL Training Finally Improves the Model
+
+Running RL from the sampling version of the schema-2 policy, instead of
+the near-deterministic copy, gives real gains, confirmed on fresh seeds
+over 800 games each:
+
+- **Mechanical: 32% to 50%.** It now wins about 90-95% on Islands,
+  Plains, Serpentine and Siege, and has started winning Spiral (0% to
+  24%). It was still improving when the 100-iteration run ended.
+- **Arcane: 83% to 86.5%.** Gauntlet is still lost every time.
+
+The changes that made it work: the anchor to the old policy now uses
+its full move probabilities and fades to zero, the placement and maze
+bonuses were cut to a tenth or removed so winning dominates the reward,
+and every checkpoint is scored on 800 sampled games. `train_ppo.py`
+also gained `--total-iters` for exact resumes. Capping torch threads
+made training about 20x faster when several runs share the machine.
+
+## 2026-12-08
+
+### RL Bots Sample Their Moves; Maze Atlas and Survival Runs
+
+- **Live RL bots now sample.** `BotAI` builds its RL brains with
+  sampled play instead of always taking the top move, after sampling
+  won clearly more on the 800-game test (Arcane 75% to 83%, Mechanical
+  21% to 35%). Each bot draws from its own random stream, so the game's
+  shared seed, which Versus uses to mirror waves, is not touched.
+- **Maze capture.** `capture_mazes.mts` records the towers and creep
+  paths at every wave, and `maze-viewer/` replays them wave by wave for
+  all eight maps.
+- **How far the AI gets.** A new survival mode continues the standard
+  waves past 20. The Arcane AI averages wave 23 (best 29) and Mechanical
+  wave 16 (best 25). In the game's Endless mode it is wave 20 and 14,
+  often dying at the wave-10 and wave-20 bosses. The policies were
+  trained on 20-wave matches and almost never upgrade towers (9 of
+  9,297), which is where they fall off. They build long mazes on most
+  maps but barely any on Gauntlet, the map they always lose.
+
+## 2026-12-06
+
+### RL v2: Sampled Play Beats the Baselines
+
+The legacy RL policies were always scored by their top move. Letting
+them sample their moves instead wins clearly more games on the same
+80-game hard protocol, measured over 800 games each:
+
+- **Arcane: 75% to 83%.** Fortress goes from lost every time to won about
+  95% of the time. Gauntlet is still 0.
+- **Mechanical: 21% to 32-35%.**
+
+A live game can use this as is: the bot just samples each move, with no
+replays or hindsight. The first schema-2 copy could not, because training
+on the teacher's single best move made it 99.99% certain of every move,
+so sampling it changed nothing. The schema-2 policies are now distilled
+on the teacher's full move probabilities (`distill_structured.py --soft`)
+and keep the gain: Arcane 83.0% and Mechanical 31.5%, confirmed on fresh
+seeds at 83.3% and 31.9%.
+
+`RLBrain` gained `temperature` and `policySeed` options
+(`RL_TEMPERATURE` / `RL_POLICY_SEED` in the runner). The policy seed
+gives sampling its own RNG, so it no longer consumes the match's seeded
+randomness. `eval_protocol.py` gained `--stochastic`, `--temperature`
+and `--repeats`. In-game bots still play the top move; switching them
+to sampling is a one-line change in `BotAI`.
+
+## 2026-12-05
+
+### RL v2: Distilled Warm Start Reaches Parity
+
+The first schema-2 run was not a fair test. It trained from random
+weights, refused the warm starts every strong legacy policy was built on,
+and offered a sell action with no reward cost, which the policy farmed
+by selling and rebuilding. This redo starts schema-2 the way the legacy
+policies started:
+
+- **Distillation.** `generate_structured_bc.mts` records a legacy policy's
+  argmax decisions in the schema-2 action format, and
+  `distill_structured.py` trains a schema-2 policy on them (actor
+  log-likelihood plus critic on the teacher's returns). Held-out
+  agreement with the teacher is 96.5% for Arcane and 97.9% for
+  Mechanical.
+- **Parity, on the same games as the baseline.** `eval_protocol.py`
+  reproduces the baseline protocol exactly; re-running the legacy
+  policies with it gives the same 60/80 and 8/40. The distilled
+  policies score Arcane 60/80 (wave 18.40, the same result on every map)
+  and Mechanical 8/40 (wave 15.05). On a fresh 80-game seed set, legacy
+  and distilled Mechanical both score 15/80.
+- **Fine-tuning.** Plain PPO from the distilled policy degraded it
+  (Arcane 60/80 to 40/80, Mechanical 8/40 to 5/40, both by iteration 20).
+  PPO with a teacher anchor (`--anchor-data`), a critic warmup and the
+  starting policy as the bar held parity for 80 iterations: Arcane
+  60/80 and Mechanical 8/40 at every eval, and 15/80 on fresh seeds. It
+  made no gains, with or without the placement shaping rewards.
+- **Sell fixes.** Selling now claws back the shaping reward the tower
+  earned, and `RL_DISABLED_KINDS` / `disabledKinds` can mask a kind off.
+- **Findings.** Arcane results depend on the map, not the seed: 6 maps
+  are won 10/10 and Fortress and Gauntlet are lost 10/10. Neither teacher
+  ever chooses its upgrade action. Both teachers win more when they
+  sample than when they take their top move: Arcane about 83% vs 75%,
+  Mechanical about 37% vs 22%.
+
+## 2026-12-04
+
+### RL v2: Schema-2 Structured Policy Executor and Trainer
+
+Schema-2 policies can now be trained and played end to end. The CPU
+picks an action kind (build, upgrade, sell, send, frontier buy/manage,
+wait) and then its arguments, instead of one flat "tower x zone / save /
+upgrade" id. Legacy schema-1 policies are untouched.
+
+- **The state is a superset of v8.** 441 dims: the full v8 state plus
+  per-build-slot, per-tower, per-frontier-building and Versus blocks. A
+  schema-2 policy never sees less than the policies it has to beat.
+- **Autoregressive heads.** The zone head sees the chosen tower; the
+  branch and manage-action heads see the chosen target, with masks
+  computed for that target. The recorded log-prob is exactly the
+  probability of the executed action, which keeps PPO honest.
+- **Python trainer.** `StructuredActorCritic` in `policy.py`,
+  `train_ppo.py --structured`, and the runner now writes per-head action
+  indices plus per-head masks and reports `downgradedActions`.
+- **TS/Python parity test.** A fixture generated by
+  `make_structured_fixture.py` pins joint log-prob and value across all
+  seven kinds.
+- **Two fixes found by the smoke run.** A uniform kind head waited
+  (which starts the next wave) so often that every game ended by wave 3,
+  so the kind head now starts biased toward building. The structured
+  resolver also rejected the placement picker's seam-strip cells, which
+  turned roughly 1 in 10 builds into a skip. It now accepts any
+  candidate in the zone's column sector, like the legacy path.
+
+Baselines to beat, captured before this change (schema-1, hard, all 8
+maps, deterministic): Arcane 75% (60/80), avg wave 18.4; Mechanical 20%
+(8/40), avg wave 15.1.
+
+## 2026-11-29
+
+### RL v2 Foundation: Schema Negotiation, Context Parity and Structured Actions
+
+Started the RL v2 work without changing any existing policy's behavior:
+
+- **Explicit policy schemas.** Policy JSON can now declare
+  `policySchema` + `actionContract`. Missing metadata remains legacy
+  schema 1; schema 2 is recognised and fails fast until its factorized
+  executor lands instead of silently running as a flat legacy policy.
+- **Structured action contract.** New pure
+  `RLActionContract.ts` defines factorized build / targeted upgrade /
+  branch / sell / send / frontier purchase / frontier manage / wait
+  actions, stable target ordering, phase-aware masks and resolution into
+  the existing `BotDecision` union. Python mirrors the constants in
+  `env.py`; 12 contract tests cover masks, branches, frontier state,
+  stale actions and zone validation.
+- **Train/live context parity.** `BotAI` now passes upcoming waves,
+  owned frontier state and public Versus state. Legacy state extractors
+  ignore the new optional fields, pinned by golden tests.
+- **Real CPU frontier.** Versus CPU purchases and
+  overcharge/dig/harvest actions now use `FrontierManager` instead of a
+  flat income approximation, with wave-end income routed into the bot's
+  private economy.
+- **Authoritative branch costs.** `HeadlessMatch` now uses
+  `Tower.getUpgradeOptions()` for upgrade fees, matching the live game
+  and `BotAI` instead of a brittle first-upgrade lookup.
+- **Send income tracking.** `BotAI` tracks send-only income separately
+  so structured Versus policies can learn send ROI without conflating
+  frontier income.
+- **CPU sends are no longer discarded.** `OpponentSimulation` now keeps
+  between-wave sends in a pending queue and merges them into the next
+  wave; `startWave()` used to clear the spawn queue and silently drop
+  every human send.
+
+Validation: `tsc --noEmit`, full vitest suite, Python `test_rl.py`, and
+headless integration tests for frontier context + branch-cost parity.
+
+## 2026-11-22
+
+### Phone: Waves / Economy Panels No Longer Cover the Versus Minimap
+
+On phone the whole canvas is the viewport, so the full-width WAVES and
+ECONOMY panels drew straight over the opponent minimap in the top-right
+corner (desktop is unaffected — the panels are 340px in an inline
+sidebar there).
+
+- `OpponentMinimap` now exports its footprint
+  (`OPPONENT_MINIMAP_WIDTH` / `HEIGHT` / `MARGIN`) so DOM overlays can
+  reserve the same space instead of guessing at magic numbers.
+- `GameUIStore.opponentMinimapVisible` is set by GameScene when the
+  minimap is created and cleared on teardown; `GameSidebar` reads it and,
+  on phone only, narrows its panels to clear the minimap.
+- `CollapsiblePanel` headers now wrap instead of clipping, so a long
+  badge (`100g | +10/w`) stays readable in the narrower panel.
+
+Verified at the Pixel 7 viewport (`e2e/_versus_phone.spec.ts`).
+
+### Versus: Swapping to the Opponent's Board Is Now a Full Swap
+
+Clicking the opponent minimap used to leave your towers "slightly grayed
+out" underneath their layout. The board swap only hid each tower's
+procedural Graphics body, but most factions draw towers as a separate
+sprite, so your towers stayed on screen under a 30% black dim pass.
+
+- **Towers hide completely**: new `Tower.setVisible()` covers the Graphics
+  body, the sprite, and any in-flight projectiles. Projectiles fired while
+  the board is swapped away also stay invisible instead of drawing over
+  theirs.
+- **No more dim veil**: the opponent overlay no longer darkens the board;
+  with your board actually hidden, theirs reads at full brightness.
+- **Rest of your board follows**: the creep overlay (HP bars, shadows,
+  status rings) is hidden via `CreepManager.setOverlayVisible()`, along
+  with selection chrome, the placement ghost, hover highlight and the
+  selected tower's range circle. The Placement Advisor's heatmap is
+  suppressed too (`PlacementAdvisor.setSuppressed`), since it scores
+  *your* board.
+- **The path line follows the viewed board**: `drawPath()` now draws the
+  opponent's maze path (from their shadow grid) instead of always drawing
+  yours, so their routing reads correctly instead of a stale one.
+- **Clicks don't leak through**: building, selling, inspecting and hover
+  are ignored while watching the opponent, so a click on their map can't
+  change yours.
+- **ESC swaps back**, and picking a tower from the dock snaps back to
+  your board first (that view fades the minimap, which is otherwise the
+  only way back).
+
+### Versus: Board Swap Shows a Real Opponent Board
+
+Viewing the opponent's board now swaps the whole presentation instead of
+overlaying theirs on top of yours:
+
+- **Your board is hidden completely** while you view theirs (towers,
+  creeps, path flow) and restored when you swap back.
+- **The opponent's board is a full simulation view**: their towers, the
+  shadow sim's creeps fighting them, spawn/exit markers, and a maze path
+  drawn from *their* grid (their towers re-route it) with flow indicators.
+- Creeps already walking are re-pointed at the nearest new route when the
+  opponent's towers change, so a creep never walks across a tower cell.
+- **Minimap previews the board you are NOT viewing** (it is the swap
+  target) instead of mirroring the one on screen.
+- **Minimap lives/wave now update**: the wave read `opponentWave`, which
+  only changed on the per-wave handshake message and reset each wave.
+  `VersusManager.opponentWavesCleared` keeps the highest cleared wave for
+  the whole match, and the banner/minimap read that.
+
+### `?unlock=true` Unlocks the Versus and Circle Lobbies Too
+
+The debug flag reached every mode tile except the two lobbies. Their
+tiles in `MenuScreen` compared `playerLevel` against `LOBBY_UNLOCK_LEVEL`
+directly instead of going through a gate helper, so `?unlock=true` (which
+only short-circuits inside `UnlockGates`) never applied to them.
+
+- New `isLobbyUnlocked(lobbyId, level)` in `UnlockGates.ts` honours
+  `UNLOCK_ALL_FACTIONS` like `isModeUnlocked` / `isMapUnlocked`.
+- The Faction Tree tile had the same inline `playerLevel >= 3` check;
+  it now goes through `isFactionTreeUnlocked(level)`.
+- `MenuScreen` uses both helpers, so all seven mode tiles and the
+  Faction Tree card render at Level 1 with the flag on.
+- `UnlockGates.test.ts` pins the lobby + faction-tree behaviour both with
+  and without the flag.
+
+The Playwright e2e job also stopped installing browsers in CI:
+`ubuntu-latest` now resolves to 26.04, which Playwright 1.59 has no
+chromium build for. The e2e job is pinned to `ubuntu-24.04`.
+
+### `?unlock=true` Unlocks Modes and Maps Too
+
+The playtesting URL flag previously only bypassed faction unlocks. It
+now also bypasses the Player Level gates:
+
+- `isModeUnlocked` / `isMapUnlocked` (`UnlockGates.ts`) return true for
+  every mode and map when `?unlock=true` is set, so the menu shows all
+  mode tiles (Endless, Battle, Hero Defense, Gauntlet, Circle Co-op,
+  Versus lobby, …) and all maps.
+- Runtime only, same as before: nothing is written to the player's
+  stored unlock progress.
+- Tests: `UnlockGates.test.ts` pins both the flag-on and flag-off
+  behaviour.
+
+### Versus Opponent Page + RL-Driven Placement Advisor
+
+Polished the "view the opponent's board" page in Versus and made the
+Placement Advisor use the trained RL policy for the player's faction:
+
+- **Opponent board view (`GameScene.drawOpponentView`)**: opponent creeps
+  from the shadow simulation now render with their real creep sprites
+  (walk animation, facing, status tints for root / slow / poison) instead
+  of plain dots, with HP bars. Tower sprites are rebuilt only when the
+  opponent's board actually changes (they used to be destroyed and
+  recreated every frame), and upgraded towers show level pips. The banner
+  names the opponent faction and shows their lives + wave.
+- **Your own board hides while viewing theirs**: towers *and* creep
+  sprites are hidden on toggle (new `CreepManager.setSpritesVisible`,
+  which also keeps creeps spawned mid-view hidden and skips their HP-bar
+  overlay), so the two boards no longer overlap.
+- **Minimap labels match the grid** (`OpponentMinimap`): the map caption
+  is synced with the board actually being shown every frame, and the
+  "your board" caption no longer claims you're viewing the opponent.
+- **Opponent view cleanup**: tower sprites, creep sprites, overlay and
+  banner are torn down when leaving the view and on scene shutdown.
+- **Advisor loads the faction's RL policy** (`PlacementAdvisor.loadRlPolicy`):
+  toggling the advisor (G) now also fetches
+  `/rl-policies/policy-<faction>-multimap.json` for your faction. The
+  policy's masked action probabilities decide which tower + zone to buy
+  (and whether saving or upgrading beats both), while the imitation
+  model still picks the exact cell inside that zone. Without a policy (or
+  for chaos/random) the advisor behaves exactly as before.
+- **RL ranking refactor (`RLBrain`)**: `derivePolicyShape`,
+  `computePolicyMask`, `rankPolicyActions` and `RLBrain.rankActions` are
+  exported so the advisor masks and ranks identically to the bot.
+- **CPU scorer preload**: in a Versus CPU match the RL opponent's
+  imitation scorer model is preloaded when the match starts, so the CPU
+  places cells with the learned prior even when the lobby's brain picker
+  never ran (its first decision is ~4s in).
+- **Tests**: new cases for the policy-driven heatmap helpers
+  (`zoneWeight`, `scoreCellWithPolicy`) and for `rankPolicyActions`
+  (masking, equal-probability ranking on the real 86-action shape).
+
+## 2026-11-21
+
+### RL v8 — Aura-Synergy State Features, Damage-Weighted Coverage Reward, Expert Behavior Cloning
+
+Added the v8 feature set and expert warm start that teach the RL brain
+the two play styles behind Harmonic (aura stacking) and Mechanical
+(flamethrower corners), then kicked off a fresh Harmonic training run on
+top of it:
+
+- **v8 state (122-dim / 123-dim for 8-slot factions)**: Appended 4 global
+  aura-network features (`aura_pairs_norm`, `buffed_dps_frac`,
+  `aura_towers_norm`, `damage_towers_norm`) plus 12 per-zone aura-cover and
+  12 per-zone short-range coverage features to the v7 vector.
+- **Aura synergy placement scoring**: Auras now count damage towers within
+  range (weight 0.22 each, cap 1.2) instead of raw neighbours, and damage
+  towers count every covering aura (cap 1.1) — tighter buff-field clustering.
+- **New reward terms** (`RL_REWARD_AURA_COEF` default 0, `RL_REWARD_COVERAGE_COEF`
+  default 0): aura-pair credit on placement; DPS × covered-path-cells credit so
+  corner flamethrowers outscore wall spam.
+- **Expert behavior cloning**: New `ml/desktop/rl/generate_bc_data.mts`
+  records (state, action) pairs from any strategist brain across maps /
+  difficulties; `train_ppo.py::load_bc_data` accepts both the new format and
+  the legacy board-reconstruction format. Generated 1556 Harmonic expert
+  records (`bc-harmonic.jsonl`, strategist hard + evolved aura knobs:
+  5 resonators, 6 auras, panicLives 13).
+- **Training**: `train-factions.sh` now runs the v8 recipe (`--state-version
+  8`, reward coefs 0.03 / 0.05).
+
+- **First v8 run**: Harmonic v8 (aura-aware state + expert BC + reward
+  shaping) reached **25/40 (62.5%)** deterministic wins on Hard — up from
+  0/40 at v7 — avg wave 15.2, with 5/5 on Plains, Crossroads, Islands,
+  Serpentine and Siege.
+- **Mechanical v8**: v8 state + DPS-weighted coverage reward lifted
+  Mechanical from 0/40 (wave 13.8 at v7) to 9/40 (22.5%), avg wave
+  15.2 — with 4/5 on Serpentine and 3/5 on Islands.
+
+
+### RL PvP — Play Against the Trained Models
+
+Wired the trained policies into the in-game **VS CPU** 1v1 mode so a
+human can play against them (see `docs/rl-pvp-plan.md`):
+
+- `RLBrain` accepts an in-memory `policyJSON` (browser path) plus
+  `useLearnedScorer: false` with a new `PlacementScorer`/`NullScorer`,
+  so the Node-only `LearnedScorer` is never built in the game bundle.
+  Policy version/slots/state-dim are derived from the weights
+  (`validatePolicyWeights` refactor).
+- `BotAI.addBot` builds an RL brain for `rl-<faction>` ids
+  (deterministic argmax, no trajectory recording).
+- `VersusManager` carries `cpuPolicy`; `GameScene` passes it through.
+- Versus setup gains a **CPU opponent brain** picker (Balanced /
+  faction specialists / RL models); picking an RL model fetches
+  `/rl-policies/policy-<faction>-multimap.json` and locks the CPU
+  faction to the policy's roster.
+- `public/rl-policies/` ships all 11 fixed-roster policies.
+- Fixed the policy URL to resolve against Vite `BASE_URL`
+  (`/tower_defence/` in dev) — a hard-coded `/rl-policies` 404'd and
+  left the CPU on its random faction while the button looked selected.
+- The CPU now uses the imitation `LearnedScorer` placement prior:
+  `scorerModelLoader.ts` dynamic-imports the faction's scorer JSON
+  (already code-split for `PlacementAdvisor`) and `LearnedScorer`
+  accepts in-memory models, so the policy plays with the same cell
+  prior it trained with. Falls back to the heuristic scorer when no
+  model is available, and never constructs the fs-backed class in
+  the browser.
+- Smoke-tested headless: `policyJSON` + `useLearnedScorer:false`
+  (Harmonic, Hard, Plains) wins wave 20 with 61 towers.
+
+### RL Faction Generalization — All 11 Fixed-Roster Factions (8-Slot Action Space, Mobile-Unit Awareness)
+
+Extended the v7 multi-map RL brain and training pipeline from Arcane/Psionic to every fixed-roster faction, with per-faction action/state dimensions and non-blocking mobile-unit handling:
+
+- **Full faction rosters (`src/systems/bots/brains/RLBrain.ts`, `ml/desktop/rl/env.py`)**: Added build-action tower tables for mechanical, nature, void, military, aliens, cypherpunk, infernal, celestial, and harmonic (matching `src/data/Factions.ts`). `chaos`/`random` stay excluded because they have no fixed roster.
+- **Per-faction action/state contracts**: `build_slots(faction)` is 7 for ≤7-tower factions (86 actions / 17-dim base state, unchanged and backwards-compatible with every existing policy) and 8 for mechanical/nature/aliens (98 actions / 18-dim base state, 95 dims at v7). `action_dim`, `action_save`, `action_upgrade`, and `state_dim` helpers are shared by `train_ppo.py`, `eval_rl.py`, and `test_rl.py`; the TS brain derives slots from the loaded policy's `action_dim` so old 86-action policies still run.
+- **Mobile-unit awareness (`RLBrain.ts`)**: Towers with the `mobile_unit` trait (e.g. Aliens swarmlings, Mechanical units) no longer simulate path blocking or earn mazing/scaffold/blob bonuses; they are scored purely on path coverage. Aura detection is generalized to per-faction aura tokens.
+- **Pipeline plumbing (`run_episode.mts`, `train_ppo.py`, `env.py`)**: The runner now accepts any fixed-roster `--faction` (typed via `FactionId`), PPO uses the faction's action dimension in its masks/action histogram, and behavior-cloning state reconstruction pads v5–v7 features.
+- **Multi-faction trainer (`ml/desktop/rl/train-factions.sh`)**: Added a reproducible runner for the v7 recipe (`ITERS`, `PARALLEL`, `EPISODES`, `WORKERS`, `DEVICE`, `EVAL`, `FORCE`, `--dry-run`) that trains all remaining factions with per-faction policies/checkpoints/logs and a deterministic all-map eval afterwards. Updated `ml/desktop/rl/README.md` for the per-faction action/state contracts.
+- **Optional imitation baselines (`ml/desktop/rl/eval_rl.py`)**: Factions without a `BASELINES` entry now eval normally and report absolute win rate (`baseline`/`delta_vs_baseline` are `null`) instead of raising.
+- **All-faction v7 benchmark (`ml/desktop/rl/train-factions.sh`, `policy-<faction>-multimap.json`, `eval-<faction>-multimap-det.json`)**: Trained every remaining fixed-roster faction for 200 PPO iters on all 8 standard maps, then ran 40 deterministic episodes per faction (5 per map). Results:
+
+  | Faction | Wins | Win rate | Avg wave |
+  | --- | --- | --- | --- |
+  | Celestial | 30/40 | 75.0% | 18.1 |
+  | Cypherpunk | 30/40 | 75.0% | 18.0 |
+  | Infernal | 30/40 | 75.0% | 16.8 |
+  | Void | 29/40 | 72.5% | 18.1 |
+  | Nature | 20/40 | 50.0% | 13.2 |
+  | Aliens | 11/40 | 27.5% | 13.6 |
+  | Military | 9/40 | 22.5% | 11.5 |
+  | Psionic | 8/40 | 20.0% | 16.9 |
+  | Mechanical | 0/40 | 0.0% | 13.8 |
+  | Harmonic | 0/40 | 0.0% | 9.5 |
+  | *Arcane (reference)* | *60/80* | *75.0%* | *18.4* |
+
+  The top four match Arcane's 75% ceiling on 6–7 of 8 maps; the weak factions all share 0/5 on **Gauntlet**, and Mechanical/Harmonic fail on every map. `eval-*-multimap-det.json` carries the per-map breakdown for each faction.
+- **Zero-win factions diagnosed as balance, not pipeline**: Both remaining 0% factions beat their own heuristic baselines, so the RL loop is not the bottleneck:
+  - **Harmonic** (0/40, wave 9.5) vs. the aura-stack specialist `HarmonicBrain` (0/40, wave 5.8). The RL policy builds almost only Resonators (1,137 of 1,345 builds) because Harmonic has one 20g/11.4-DPS damage tower and four zero-damage aura towers; aura stacks only pay off after a large Resonator cluster exists, and Crescendo (650g) is never affordable. On **normal** difficulty the same policy reaches **5/40 (12.5%), wave 12.2** (`eval-harmonic-multimap-normal-det.json`).
+  - **Mechanical** (0/40, wave 13.8) vs. `BalancedBrain` (0/40, wave 8.6). The policy spams Walls (881) and Turrets (980) and never saves for Tesla/Mortar/Railgun/Titan, so it has no late-game scaling. On **normal** difficulty it reaches **8/40 (20.0%), wave 16.2** (`eval-mechanical-multimap-normal-det.json`).
+  - Both policies still improve monotonically through iter 200 (Harmonic wave 3→9.5, Mechanical 9→14.1), so longer training may add a few wins, but closing the gap needs faction buffs or a faction-specific build prior rather than more PPO iterations alone.
+- **Tests**: Added per-faction action/state contract tests in `RLBrain.test.ts` (8-tower vs. 7-tower slots) and `test_rl.py` (all 11 factions, all state versions). Full suites: **43/43 vitest** and **9/9 pytest** pass.
+
+### RL v6 Promotion + v7 Multi-Map Generalization (94-dim Topology Features & Dynamic Serpentine Scaffolds)
+
+Fixed the PPO best-checkpoint tie-breaker, promoted v6 iter 100 to `policy-v6-arcane.json` (with 50 embedded v6 replays in `replay-viewer.html`), and generalized the entire RL brain and pipeline from `plains`-only to all 8 standard maps:
+
+- **Fixed `train_ppo.py` best-checkpoint tie-breaking**: Added `mean_reward` as the 3rd key in `(wins, round(avg_wave, 2), round(mean_reward, 3))` so 100%-win later iterations aren't discarded in favor of an earlier 100%-win checkpoint. Promoted `ckpt-v6-arcane/ppo-arcane-iter100.pt` → `ml/desktop/rl/policy-v6-arcane.json`: **50/50 (100.0%) deterministic wins** on Arcane/Hard (`eval-v6-arcane-det.json`, mean reward `13.43` vs `9.49` at iter 20, avg `14.3` lives remaining, `+33.1` avg path gain), plus 50 embedded v6 replays (`ml/desktop/replays/rl-v6-arcane/`) set as default in `ml/desktop/replay-viewer.html`.
+- **Dynamic Geometry-Derived Serpentine Scaffolds (`src/systems/bots/brains/RLBrain.ts`)**: Replaced hardcoded `plains`-only `ZONE_SERPENTINE_SCAFFOLD` coordinates with `buildDynamicSerpentineScaffold(grid, paths)` computed lazily once per match from grid dimensions, entries/exits, obstacles, and local creep-path flow orientation (horizontal vs. vertical). Tightened `computeMask` to exact populated zones, restricted horizontal seam spanning in `pickCellInZone` to column sectors where a path actually hugs the seam, and added selective per-path A* re-pathing + per-zone sampling caps in `BoardEncoder.ts` for fast multi-entry / long-canyon evaluation.
+- **v7 Per-Zone Map Topology Features (94-dim state, `BoardEncoder.ts`, `RLBrain.ts`, `ml/desktop/rl/env.py`)**: Appended 12 `zone_exit_prox_z0..11` (proximity to nearest exit) and 12 `zone_path_traffic_z0..11` (fraction of active creep paths traversing each zone) so a single policy can distinguish right-exit vs. center-exit maps and multi-lane convergence points.
+- **Multi-Map RL Pipeline (`run_episode.mts`, `env.py`, `train_ppo.py`, `eval_rl.py`)**: Added `--map <id|comma,list|all>` across runner, worker sharding, mid-run eval, and per-map eval reporting.
+- **v7 Multi-Map Benchmark (`ml/desktop/rl/policy-v7-arcane-multimap.json`, `ml/desktop/rl/eval-v7-arcane-multimap-det.json`)**: Trained 200 PPO iters across all 8 standard maps on Arcane/Hard → **60/80 (75.0%) deterministic wins, avg wave 18.4** (vs. 55.0% zero-shot from v6): **100% (10/10)** on **Plains, Siege, Islands, Serpentine, Crossroads, and Spiral**; **Fortress** at avg wave **19.2/20**; **Gauntlet** at avg wave **8.1/20**.
+- **Tests**: Added dynamic-scaffold (all 8 maps) + v7 94-dim topology tests in `RLBrain.test.ts` (40/40 vitest pass) and `--map all` worker-sharding test in `ml/desktop/rl/test_rl.py` (8/8 pytest pass).
+
+### RL v5 & v6 — Mazing Potential (58-dim), Total Army Exposure (70-dim) & Corridor Switchback Scoring
+
+Extended the v4 decoupled ResNet PPO pipeline with explicit path-mazing and post-placement army-exposure features, corridor-aware cell scoring, and reward shaping:
+
+- **v5 Per-Zone Mazing Potential (58-dim state, `src/systems/learning/BoardEncoder.ts`, `src/systems/bots/brains/RLBrain.ts`, `ml/desktop/rl/env.py`)**: Added `extractZoneMazeFeatures` (12 per-zone max path-length gain ΔL features) and `rewardMazeCoef` (`RL_REWARD_MAZE_COEF`, default `0.04`).
+- **v5 Benchmark (`ml/desktop/rl/policy-v5-arcane.json`, `ml/desktop/rl/eval-v5-arcane-det.json`)**: Reached **48/50 deterministic wins (96.0% win rate, avg wave 20.0)** on Arcane/Hard vs. 34/50 (68.0%) v4 and 20/50 (40.0%) imitation baseline (+56.0%). Added v5/v4 model selector and 50 embedded v5 replays (`ml/desktop/replays/rl-v5-arcane/`) to `ml/desktop/replay-viewer.html`.
+- **v6 Post-Placement Total Army Exposure + Corridor Mazing (70-dim state, `src/systems/learning/BoardEncoder.ts`, `src/systems/bots/brains/RLBrain.ts`, `ml/desktop/rl/train_ppo.py`, `ml/desktop/rl/run_episode.mts`)**: Added `extractZoneExposureFeatures` / `computeArmyExposure` (12 per-zone post-placement ΔE features), `computePlacementImpact`, and `rewardExposureCoef` (`RL_REWARD_EXPOSURE_COEF`, default `0.005`). Upgraded `pickCellInZone` with exact post-placement path simulation, anti-blob / 1-tile corridor geometry bonuses, column-sector switchback spanning, and `ZONE_SERPENTINE_SCAFFOLD` ordering.
+- **v6 Benchmark (`ml/desktop/rl/policy-v6-arcane.json`)**: Hit **25/25 (100.0%) deterministic wins** on every mid-run eval from iter 20 through iter 100 (iter 100 train: 100% win rate, avg wave 20.0, mean reward 16.45).
+- **Tests & Tooling**: Added v5/v6 state-shape and placement-impact tests in `src/systems/bots/brains/RLBrain.test.ts` and plumbed `--state-version` through `ml/desktop/rl/sweep.sh`.
+
+### RL v4 Decoupled ResNet + 46-dim Per-Zone State + Live Sprite Replay Viewer
+
+Diagnosed why long 300-iteration v3 PPO runs collapsed on deterministic evaluation (0/50 wins deterministically despite 76% stochastic win rate): the 17/22-dim state vector had no per-zone occupancy features, causing deterministic `argmax` to spam the same `(tower, zone)` action repeatedly, and the shared Actor-Critic trunk suffered late-run value-gradient interference.
+
+- **46-dim Per-Zone Spatial State (`v4`, `src/systems/learning/BoardEncoder.ts`, `src/systems/bots/brains/RLBrain.ts`)**: Added `extractZoneSpatialFeatures` appending 12 per-zone tower densities (`zone_towers_z0..11`) and 12 per-zone best path-coverage potentials (`zone_cover_z0..11`).
+- **Decoupled Residual Actor-Critic (`decoupled_res`, `ml/desktop/rl/policy.py`, `src/systems/bots/brains/RLBrain.ts`)**: Separate Actor and Critic networks (`46 → 128 → ResBlock(128) → ResBlock(128)`) with `tanh` activations and orthogonal weight initialization (`gain=0.01` on policy head).
+- **PPO Stability & Peak Checkpointing (`ml/desktop/rl/train_ppo.py`)**: Added clipped value loss, target-KL early stopping (`--target-kl`), linear LR annealing (`--lr-final`), and periodic mid-run deterministic evaluation (`--eval-every`) that restores the best deterministic checkpoint at the end of training.
+- **Benchmark (`ml/desktop/rl/policy-v4-arcane.json`)**: Reached **34/50 deterministic wins (68.0% win rate, avg wave 19.24)** on Arcane/Hard vs. the 20/50 (40.0%) imitation baseline (+28.0%) and 26/50 (52.0%) v3 sweep best.
+- **Deterministic Live Sim & Sprite Replay Viewer (`ml/desktop/replay-viewer.html`, `ml/desktop/replay_sim_entry.ts`)**: Bundled the deterministic headless match loop (`LiveReplaySession`) for the browser so replays run live creep movement, A* pathfinding, combat, and projectiles from `replay.seed` + recorded placements, rendered with actual game spritesheets (terrain tileset, animated water, 64×64 tower idle/fire frames, 4-frame creep walk cycles with HP/slow overlays, and travelling projectiles) across all 50 embedded v4 evaluation matches.
+
+## 2026-11-05
+
+### Nature: Bramble Hedge gains splash
+
+Alex lost two nature Hard games at waves 3-4 with mostly brambles and roots on the board. The Hedge is nature's main early-game tower (12g, 3 damage, single-target) and early waves come in groups — it couldn't clear them fast enough.
+
+- **Bramble Hedge gains `splash_damage` (radius 28, 1 tile).** Lets it handle early creep groups without changing its identity as a wall. Razor Bramble stays the dedicated DPS branch for later.
+
+## 2026-11-04
+
+### Celestial rework: Martyr + Prophet replace Sanctuary
+
+Alex found celestial boring to play — acolyte and ult were the only interesting towers, the rest felt like weak support. This rework gives the faction two new mid-game playmakers built around its life-gain identity.
+
+- **Sanctuary removed.** Alex never built it ("not feeling it"). The `leak_absorb` trait handler stays for backwards compat.
+- **New: Martyr (120g, hotkey 4).** Holy executioner that spends your lives to insta-kill creeps. Proc chance scales with life total: 5% at 50 lives → 20% at 110+. Only triggers above 50 lives, costs 10 lives per proc. Per-tower toggle in the info panel (heart button) to enable/disable spending. Bosses take 4x damage instead of insta-kill (same quartering as Gambler's jackpot).
+- **New: Prophet (180g, hotkey 5).** Damage and attack speed scale with lives: ~14 DPS at 20 lives (underpowered), ~42 DPS at 75 (worth it), ~83 DPS at 125 (overpowered). Gives players the choice between RNG execute (Martyr) and reliable scaling damage (Prophet).
+- **Acolyte nerf + Ward synergy.** Acolyte `life_on_kill` 5% → 2%. Ward gains `acolyte_blessing_aura`: nearby acolytes get 7.5% life-on-kill while in Ward range. Makes Ward an active positioning decision instead of a mute-bot you place and forget.
+- **Absolution hotkey 5 → 6** (Prophet takes 5).
+- New traits: `life_execute`, `life_scaling`, `acolyte_blessing_aura`. HitContext/UpdateContext gain optional `getLives`/`spendLives`/`tower` fields, wired through TowerManager in both GameScene and headless.
+- Sprites: Martyr (hooded executioner with greatsword) and Prophet (robed seer with glowing scroll) added to celestial_sprites.tsx; sheet regenerated.
+
 ## 2026-11-01
 
 ### Mech: Piercer armor-killer + wall 8g

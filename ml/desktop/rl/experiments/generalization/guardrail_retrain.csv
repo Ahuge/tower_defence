@@ -1,0 +1,4 @@
+faction,start,iter5,iter10,guard_fails,guard_fail_detail
+mechanical,16.65,16.4,16.7,1,"iter 10: 10 < 0.95 x 20, not eligible"
+military,15.53,15.7,16.6,0,
+psionic,17.31,17.5,17.8,2,"iter 5: 0 < 0.95 x 6, not eligible; iter 10: 3 < 0.95 x 6, not eligible"

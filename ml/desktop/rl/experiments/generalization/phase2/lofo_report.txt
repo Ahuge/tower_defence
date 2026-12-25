@@ -1,0 +1,32 @@
+
+std30 greedy: avg wave (wins); delta vs teacher, * = 95% CI excludes 0
+faction                     teacher               untrained      lofo-entity_set_v2               lofo-flat
+celestial                  22.5 (0)          8.0 (0) -14.5*          12.7 (0) -9.8*          15.8 (0) -6.8*
+mechanical                22.3 (10)          9.1 (0) -13.2*         10.9 (0) -11.4*         12.3 (0) -10.1*
+void                      26.0 (14)          7.3 (0) -18.7*         21.3 (17) -4.7*         23.7 (20) -2.3*
+psionic                    18.7 (4)          7.2 (0) -11.6*          11.6 (0) -7.1*          14.7 (0) -4.0*
+mean ratio                   100.0%                   35.6%                   62.2%                   73.7%
+
+std30 sampled: avg wave (wins); delta vs teacher, * = 95% CI excludes 0
+faction                     teacher               untrained      lofo-entity_set_v2               lofo-flat
+celestial                  24.1 (0)          5.5 (0) -18.7*         12.4 (0) -11.7*         14.0 (0) -10.1*
+mechanical                22.5 (10)          7.8 (0) -14.7*         11.1 (0) -11.4*         12.2 (0) -10.3*
+void                      27.2 (31)          9.7 (2) -17.4*          20.8 (6) -6.4*         23.9 (10) -3.2*
+psionic                    20.8 (0)          4.3 (0) -16.4*          13.8 (0) -6.9*          13.8 (0) -7.0*
+mean ratio                   100.0%                   28.5%                   61.0%                   66.7%
+
+end60 greedy: avg wave (wins); delta vs teacher, * = 95% CI excludes 0
+faction                     teacher               untrained      lofo-entity_set_v2               lofo-flat
+celestial                  20.7 (0)         10.5 (0) -10.2*          13.2 (0) -7.5*          15.8 (0) -4.9*
+mechanical                 16.7 (0)           8.1 (0) -8.6*           9.0 (0) -7.8*           8.8 (0) -8.0*
+void                      37.3 (12)          9.3 (0) -28.0*          31.1 (0) -6.1*          31.8 (1) -5.5*
+psionic                    17.2 (0)          10.6 (0) -6.7*          17.9 (0) +0.7*          18.8 (0) +1.6*
+mean ratio                   100.0%                   46.4%                   76.2%                   80.8%
+
+end60 sampled: avg wave (wins); delta vs teacher, * = 95% CI excludes 0
+faction                     teacher               untrained      lofo-entity_set_v2               lofo-flat
+celestial                  22.0 (0)          8.6 (0) -13.4*          13.6 (0) -8.4*          14.2 (0) -7.8*
+mechanical                 16.5 (0)           7.4 (0) -9.1*           9.4 (0) -7.0*           8.9 (0) -7.5*
+void                      47.5 (24)         15.8 (3) -31.7*         27.5 (0) -20.0*         30.1 (0) -17.4*
+psionic                    21.9 (0)         10.0 (0) -11.9*          18.1 (0) -3.8*          19.3 (0) -2.6*
+mean ratio                   100.0%                   40.7%                   64.9%                   67.5%

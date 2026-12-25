@@ -99,6 +99,12 @@ export interface BotContext {
   /** Frontier buildings currently available for purchase. Empty in
    *  modes that don't support frontier. Cost-sorted ascending. */
   frontierOptions: FrontierOptionInfo[];
+  /** Frontier buildings this bot currently owns, in purchase order.
+   *  Optional for legacy brains / callers that do not simulate frontier. */
+  frontierOwned?: OwnedFrontierBuilding[];
+  /** Public 1v1 state. Omitted outside Versus. A policy may use this
+   *  to learn sends, but must never receive the opponent's hidden grid. */
+  versus?: VersusPublicState;
   /** Whether it is currently between waves — most sends/frontier
    *  purchases are only valid here. Brains can trust this flag
    *  instead of reasoning about wave state. */
@@ -109,6 +115,14 @@ export interface BotContext {
    *  Driver may omit when wave data isn't readily available;
    *  brains MUST behave correctly when this is empty/undefined. */
   upcomingWaves?: WaveDefinition[];
+  /** Optional match context for horizon/mode-conditioned policies.
+   *  HeadlessMatch always supplies these; live callers may omit them
+   *  (treated as unknown rather than a synthetic default). */
+  matchMode?: 'standard' | 'endless';
+  /** Map id (including 'random' for procedural maps), when known. */
+  mapId?: string;
+  /** Total waves for a standard match, or the safety cap in endless. */
+  waveCap?: number;
 }
 
 /** Catalog entry the driver gives the brain so it can decide what
@@ -123,6 +137,30 @@ export interface FrontierOptionInfo {
   id: string;
   cost: number;
   income: number;
+}
+
+/** Snapshot of a frontier building the bot already owns. Purchase order
+ *  is preserved so a structured policy can target a stable instance slot.
+ *  Only active buildings are included. */
+export interface OwnedFrontierBuilding {
+  id: string;
+  cost: number;
+  income: number;
+  mechanic: 'steady' | 'overcharge' | 'dig' | 'grow' | 'gamble';
+  growthStacks: number;
+  digLevel: number;
+  dormantWaves: number;
+}
+
+/** Public Versus state visible to one side. No hidden opponent board is
+ *  exposed: incoming sends, their lives and their wave are the only
+ *  opponent facts a self-play policy may use. */
+export interface VersusPublicState {
+  opponentLives: number;
+  opponentWave: number;
+  incomingSends: { id: string; count: number }[];
+  /** Permanent gold/wave income this side has bought through sends. */
+  sendIncome: number;
 }
 
 /** A brain's response. One of:

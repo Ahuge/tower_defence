@@ -1,0 +1,5 @@
+faction,dev_endless,guardrail,fresh_base,fresh_new,fresh_delta,fresh_ci95,std_wins,std_avg_base,std_avg_new,std_avg_delta,std_avg_ci95,assessment
+military,17.6,pass,15.15,17.43,2.27,1.87,20->20,13.49,13.1,-0.39,0.14,significant fresh endless gain; standard avg regression
+aliens,14.01,pass,14.19,14.4,0.21,0.23,0->0,11.94,12.47,0.54,0.35,std avg improves; endless gain n.s.
+void,39.45,restored baseline,39.45,39.45,0.0,0.0,29->29,25.98,25.98,0.0,0.0,baseline retained
+cypherpunk,23.76,restored baseline,23.56,23.56,0.0,0.0,0->0,22.51,22.51,0.0,0.0,baseline retained

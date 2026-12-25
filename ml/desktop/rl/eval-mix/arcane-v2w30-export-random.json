@@ -1,0 +1,6608 @@
+{
+  "policy": "/mnt/d/Work/tower_defence/public/rl-policies/policy-arcane-s2.json",
+  "faction": "arcane",
+  "difficulty": "hard",
+  "episodes": 400,
+  "deterministic": false,
+  "temperature": 0.7,
+  "repeats": 2,
+  "maps": [
+    "random"
+  ],
+  "waves": 20,
+  "wins": 261,
+  "win_rate": 0.6525,
+  "win_rate_stderr": 0.023808808769024966,
+  "wins_per_repeat": [
+    131,
+    130
+  ],
+  "avg_wave": 16.2675,
+  "mean_reward": 8.1947075,
+  "mean_episode_length": 63.97,
+  "downgraded_actions": 0,
+  "per_map": {
+    "random": "261/400"
+  },
+  "episodes_detail": [
+    {
+      "ep": 0,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 100007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.179,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 21,
+        "1": 17
+      }
+    },
+    {
+      "ep": 1,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 100107,
+      "won": false,
+      "waveReached": 19,
+      "totalReward": 6.889,
+      "steps": 79,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 19,
+        "1": 25
+      }
+    },
+    {
+      "ep": 2,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 100207,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": 4.465,
+      "steps": 38,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 8,
+        "1": 1
+      }
+    },
+    {
+      "ep": 3,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 100307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.389,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 4,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 100407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.324,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 21,
+        "1": 19
+      }
+    },
+    {
+      "ep": 5,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 100507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.606,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 6,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 100607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.834,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 21,
+        "1": 22
+      }
+    },
+    {
+      "ep": 7,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 100707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.199,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 8,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 100807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.549,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 9,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 100907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.988,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 10,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 101007,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -3.46,
+      "steps": 33,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 8
+      }
+    },
+    {
+      "ep": 11,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 101107,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -3.155,
+      "steps": 33,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 16,
+        "6": 8,
+        "1": 9
+      }
+    },
+    {
+      "ep": 12,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 101207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.214,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 13,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 101307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.309,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 14,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 101407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.753,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 15,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 101507,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": 10.509,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 14,
+        "1": 15
+      }
+    },
+    {
+      "ep": 16,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 101607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.764,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 21,
+        "1": 22
+      }
+    },
+    {
+      "ep": 17,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 101707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.989,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 22,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 18,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 101807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.234,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 19,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 101907,
+      "won": false,
+      "waveReached": 7,
+      "totalReward": -4.705,
+      "steps": 28,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 18,
+        "6": 7,
+        "1": 3
+      }
+    },
+    {
+      "ep": 20,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 102007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.294,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 21,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 102107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.334,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 22,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 102207,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 4.81,
+      "steps": 44,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 10,
+        "1": 1
+      }
+    },
+    {
+      "ep": 23,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 102307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 8.664,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 24,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 102407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.284,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 25,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 102507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.889,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 26,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 102607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.234,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 27,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 102707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.639,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 28,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 102807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 8.128,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 29,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 102907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.138,
+      "steps": 84,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 30,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 103007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.089,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 31,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 103107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.943,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 21,
+        "1": 21
+      }
+    },
+    {
+      "ep": 32,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 103207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.289,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 33,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 103307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.063,
+      "steps": 86,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 43,
+        "6": 21,
+        "1": 22
+      }
+    },
+    {
+      "ep": 34,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 103407,
+      "won": false,
+      "waveReached": 7,
+      "totalReward": -3.24,
+      "steps": 30,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 7
+      }
+    },
+    {
+      "ep": 35,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 103507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.642,
+      "steps": 87,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 21,
+        "1": 21
+      }
+    },
+    {
+      "ep": 36,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 103607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.269,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 37,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 103707,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 2.411,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 16,
+        "1": 21
+      }
+    },
+    {
+      "ep": 38,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 103807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.133,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 39,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 103907,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -4.65,
+      "steps": 30,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 14,
+        "6": 8,
+        "1": 8
+      }
+    },
+    {
+      "ep": 40,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 104007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 6.065,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 21,
+        "1": 23
+      }
+    },
+    {
+      "ep": 41,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 104107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.432,
+      "steps": 86,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 42,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 104207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.804,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 21,
+        "1": 23
+      }
+    },
+    {
+      "ep": 43,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 104307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 8.163,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 44,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 104407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.149,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 21,
+        "1": 17
+      }
+    },
+    {
+      "ep": 45,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 104507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 18.148,
+      "steps": 89,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 44,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 46,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 104607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 6.55,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 23
+      }
+    },
+    {
+      "ep": 47,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 104707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.524,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 48,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 104807,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": 2.425,
+      "steps": 38,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 16,
+        "6": 9,
+        "1": 13
+      }
+    },
+    {
+      "ep": 49,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 104907,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": 2.246,
+      "steps": 61,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 14,
+        "1": 11
+      }
+    },
+    {
+      "ep": 50,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 105007,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": 1.106,
+      "steps": 64,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 14,
+        "1": 14
+      }
+    },
+    {
+      "ep": 51,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 105107,
+      "won": false,
+      "waveReached": 6,
+      "totalReward": -4.77,
+      "steps": 24,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 17,
+        "6": 6,
+        "1": 1
+      }
+    },
+    {
+      "ep": 52,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 105207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.098,
+      "steps": 88,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 53,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 105307,
+      "won": false,
+      "waveReached": 6,
+      "totalReward": -5.895,
+      "steps": 23,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 17,
+        "6": 6
+      }
+    },
+    {
+      "ep": 54,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 105407,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 7.439,
+      "steps": 79,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 18,
+        "1": 23
+      }
+    },
+    {
+      "ep": 55,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 105507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.988,
+      "steps": 85,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 21,
+        "1": 18
+      }
+    },
+    {
+      "ep": 56,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 105607,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": -0.54,
+      "steps": 43,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 10,
+        "1": 2
+      }
+    },
+    {
+      "ep": 57,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 105707,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -0.685,
+      "steps": 33,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 17,
+        "6": 8,
+        "1": 8
+      }
+    },
+    {
+      "ep": 58,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 105807,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 8.081,
+      "steps": 87,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 69,
+        "6": 15,
+        "1": 3
+      }
+    },
+    {
+      "ep": 59,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 105907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.169,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 60,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 106007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.869,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 16
+      }
+    },
+    {
+      "ep": 61,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 106107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.534,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 62,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 106207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.209,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 63,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 106307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 16.082,
+      "steps": 99,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 19,
+        "1": 27,
+        "4": 4,
+        "5": 11
+      }
+    },
+    {
+      "ep": 64,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 106407,
+      "won": false,
+      "waveReached": 12,
+      "totalReward": -1.147,
+      "steps": 49,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 12,
+        "1": 7
+      }
+    },
+    {
+      "ep": 65,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 106507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.624,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 30
+      }
+    },
+    {
+      "ep": 66,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 106607,
+      "won": false,
+      "waveReached": 7,
+      "totalReward": -2.015,
+      "steps": 27,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 13,
+        "6": 7,
+        "1": 7
+      }
+    },
+    {
+      "ep": 67,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 106707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 4.835,
+      "steps": 44,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 10,
+        "1": 3
+      }
+    },
+    {
+      "ep": 68,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 106807,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": -3.06,
+      "steps": 39,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 21,
+        "6": 9,
+        "1": 9
+      }
+    },
+    {
+      "ep": 69,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 106907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.504,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 21,
+        "1": 17
+      }
+    },
+    {
+      "ep": 70,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 107007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 18.408,
+      "steps": 88,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 71,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 107107,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 5.499,
+      "steps": 82,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 43,
+        "6": 17,
+        "1": 22
+      }
+    },
+    {
+      "ep": 72,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 107207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.149,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 73,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 107307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.792,
+      "steps": 79,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 21,
+        "1": 22
+      }
+    },
+    {
+      "ep": 74,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 107407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.804,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 75,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 107507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.399,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 76,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 107607,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 1.525,
+      "steps": 44,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 10,
+        "1": 8
+      }
+    },
+    {
+      "ep": 77,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 107707,
+      "won": false,
+      "waveReached": 7,
+      "totalReward": -3.705,
+      "steps": 29,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 22,
+        "6": 7
+      }
+    },
+    {
+      "ep": 78,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 107807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.089,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 19
+      }
+    },
+    {
+      "ep": 79,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 107907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.279,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 80,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 108007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.613,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 81,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 108107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.656,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 82,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 108207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.229,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 83,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 108307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.169,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 84,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 108407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.209,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 85,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 108507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 10.669,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 86,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 108607,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 4.405,
+      "steps": 46,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 10,
+        "1": 3
+      }
+    },
+    {
+      "ep": 87,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 108707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.508,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 88,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 108807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.841,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 89,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 108907,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 0.77,
+      "steps": 43,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 10,
+        "1": 2
+      }
+    },
+    {
+      "ep": 90,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 109007,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -5.78,
+      "steps": 10,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 7,
+        "6": 3
+      }
+    },
+    {
+      "ep": 91,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 109107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 10.488,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 21,
+        "1": 22
+      }
+    },
+    {
+      "ep": 92,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 109207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.109,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 93,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 109307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.644,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 94,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 109407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 8.325,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 95,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 109507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.309,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 96,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 109607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.419,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 97,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 109707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.603,
+      "steps": 93,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 44,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 98,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 109807,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 0.9,
+      "steps": 43,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 10,
+        "1": 3
+      }
+    },
+    {
+      "ep": 99,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 109907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.284,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 100,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 110007,
+      "won": false,
+      "waveReached": 6,
+      "totalReward": -5.355,
+      "steps": 24,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 18,
+        "6": 6
+      }
+    },
+    {
+      "ep": 101,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 110107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.244,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 102,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 110207,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": 2.731,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 14,
+        "1": 14
+      }
+    },
+    {
+      "ep": 103,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 110307,
+      "won": false,
+      "waveReached": 6,
+      "totalReward": -5.31,
+      "steps": 24,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 17,
+        "6": 6,
+        "1": 1
+      }
+    },
+    {
+      "ep": 104,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 110407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.844,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 21,
+        "1": 18
+      }
+    },
+    {
+      "ep": 105,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 110507,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 1.32,
+      "steps": 40,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 10,
+        "1": 4
+      }
+    },
+    {
+      "ep": 106,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 110607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 29.951,
+      "steps": 124,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 95,
+        "6": 21,
+        "1": 8
+      }
+    },
+    {
+      "ep": 107,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 110707,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 3.648,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 18,
+        "1": 19
+      }
+    },
+    {
+      "ep": 108,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 110807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.229,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 109,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 110907,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 1.835,
+      "steps": 45,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 10,
+        "1": 2
+      }
+    },
+    {
+      "ep": 110,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 111007,
+      "won": false,
+      "waveReached": 6,
+      "totalReward": -5.28,
+      "steps": 24,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 16,
+        "6": 6,
+        "1": 2
+      }
+    },
+    {
+      "ep": 111,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 111107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.793,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 21,
+        "1": 22
+      }
+    },
+    {
+      "ep": 112,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 111207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 18.023,
+      "steps": 84,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 113,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 111307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.589,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 21,
+        "1": 21
+      }
+    },
+    {
+      "ep": 114,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 111407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.703,
+      "steps": 85,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 115,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 111507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.994,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 116,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 111607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.074,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 117,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 111707,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 3.393,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 18,
+        "1": 23,
+        "4": 2,
+        "5": 3
+      }
+    },
+    {
+      "ep": 118,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 111807,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": -2.11,
+      "steps": 42,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 10,
+        "1": 4
+      }
+    },
+    {
+      "ep": 119,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 111907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.184,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 120,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 112007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.131,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 121,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 112107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.553,
+      "steps": 85,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 122,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 112207,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 15.997,
+      "steps": 89,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 18,
+        "1": 16
+      }
+    },
+    {
+      "ep": 123,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 112307,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 1.565,
+      "steps": 45,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 10,
+        "1": 11
+      }
+    },
+    {
+      "ep": 124,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 112407,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -0.965,
+      "steps": 36,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 8
+      }
+    },
+    {
+      "ep": 125,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 112507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.494,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 19
+      }
+    },
+    {
+      "ep": 126,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 112607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.069,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 21,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 127,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 112707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 2.005,
+      "steps": 43,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 10,
+        "1": 3
+      }
+    },
+    {
+      "ep": 128,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 112807,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 0.77,
+      "steps": 62,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 17,
+        "1": 18
+      }
+    },
+    {
+      "ep": 129,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 112907,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -7.495,
+      "steps": 18,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 12,
+        "6": 5,
+        "1": 1
+      }
+    },
+    {
+      "ep": 130,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 113007,
+      "won": false,
+      "waveReached": 6,
+      "totalReward": -2.07,
+      "steps": 25,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 19,
+        "6": 6
+      }
+    },
+    {
+      "ep": 131,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 113107,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": 1.546,
+      "steps": 65,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 14,
+        "1": 13
+      }
+    },
+    {
+      "ep": 132,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 113207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.164,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 21,
+        "1": 19
+      }
+    },
+    {
+      "ep": 133,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 113307,
+      "won": false,
+      "waveReached": 4,
+      "totalReward": -6.18,
+      "steps": 14,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 10,
+        "6": 4
+      }
+    },
+    {
+      "ep": 134,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 113407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.686,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 135,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 113507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 16.748,
+      "steps": 84,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 136,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 113607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.533,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 22,
+        "1": 28
+      }
+    },
+    {
+      "ep": 137,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 113707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.369,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 23
+      }
+    },
+    {
+      "ep": 138,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 113807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.494,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 21,
+        "1": 23
+      }
+    },
+    {
+      "ep": 139,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 113907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.773,
+      "steps": 87,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 140,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 114007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.204,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 141,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 114107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.298,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 19
+      }
+    },
+    {
+      "ep": 142,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 114207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 7.125,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 143,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 114307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 4.51,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 30
+      }
+    },
+    {
+      "ep": 144,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 114407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.399,
+      "steps": 83,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 145,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 114507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.319,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 146,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 114607,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -4.98,
+      "steps": 19,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 14,
+        "6": 5
+      }
+    },
+    {
+      "ep": 147,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 114707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.219,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 148,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 114807,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -4.015,
+      "steps": 19,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 13,
+        "6": 5,
+        "1": 1
+      }
+    },
+    {
+      "ep": 149,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 114907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.613,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 150,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 115007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.369,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 151,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 115107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.319,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 152,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 115207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.427,
+      "steps": 82,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 153,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 115307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.239,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 154,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 115407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.714,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 155,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 115507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 7.543,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 156,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 115607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.294,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 157,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 115707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 4.73,
+      "steps": 43,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 10
+      }
+    },
+    {
+      "ep": 158,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 115807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.449,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 159,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 115907,
+      "won": false,
+      "waveReached": 13,
+      "totalReward": -3.64,
+      "steps": 39,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 17,
+        "6": 13,
+        "1": 9
+      }
+    },
+    {
+      "ep": 160,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 116007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.679,
+      "steps": 83,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 161,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 116107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.78,
+      "steps": 87,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 44,
+        "6": 21,
+        "1": 22
+      }
+    },
+    {
+      "ep": 162,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 116207,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -1.685,
+      "steps": 31,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 8
+      }
+    },
+    {
+      "ep": 163,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 116307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.873,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 164,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 116407,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -5.835,
+      "steps": 10,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 7,
+        "6": 3
+      }
+    },
+    {
+      "ep": 165,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 116507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.304,
+      "steps": 79,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 166,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 116607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.553,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 167,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 116707,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -4.52,
+      "steps": 19,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 14,
+        "6": 5
+      }
+    },
+    {
+      "ep": 168,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 116807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.529,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 21,
+        "1": 17
+      }
+    },
+    {
+      "ep": 169,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 116907,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": -0.675,
+      "steps": 41,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 10,
+        "1": 6
+      }
+    },
+    {
+      "ep": 170,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 117007,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -0.83,
+      "steps": 31,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 16,
+        "6": 8,
+        "1": 7
+      }
+    },
+    {
+      "ep": 171,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 117107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.328,
+      "steps": 90,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 43,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 172,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 117207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.223,
+      "steps": 86,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 41,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 173,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 117307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 10.784,
+      "steps": 82,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 174,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 117407,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": 0.005,
+      "steps": 38,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 9,
+        "1": 4
+      }
+    },
+    {
+      "ep": 175,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 117507,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -6.385,
+      "steps": 18,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 12,
+        "6": 5,
+        "1": 1
+      }
+    },
+    {
+      "ep": 176,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 117607,
+      "won": false,
+      "waveReached": 6,
+      "totalReward": -4.78,
+      "steps": 23,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 13,
+        "6": 6,
+        "1": 4
+      }
+    },
+    {
+      "ep": 177,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 117707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.334,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 21,
+        "1": 16
+      }
+    },
+    {
+      "ep": 178,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 117807,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": 0.365,
+      "steps": 41,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 9,
+        "1": 6
+      }
+    },
+    {
+      "ep": 179,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 117907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 16.648,
+      "steps": 83,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 180,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 118007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.334,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 181,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 118107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.399,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 21,
+        "1": 19
+      }
+    },
+    {
+      "ep": 182,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 118207,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": 2.296,
+      "steps": 66,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 14,
+        "1": 12
+      }
+    },
+    {
+      "ep": 183,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 118307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 29.68,
+      "steps": 122,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 84,
+        "6": 21,
+        "1": 17
+      }
+    },
+    {
+      "ep": 184,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 118407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 7.125,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 185,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 118507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.289,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 186,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 118607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.424,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 187,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 118707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 4.4,
+      "steps": 53,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 10,
+        "1": 1
+      }
+    },
+    {
+      "ep": 188,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 118807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.139,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 189,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 118907,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -5.115,
+      "steps": 19,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 13,
+        "6": 5,
+        "1": 1
+      }
+    },
+    {
+      "ep": 190,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 119007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 18.443,
+      "steps": 82,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 21,
+        "1": 21
+      }
+    },
+    {
+      "ep": 191,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 119107,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -0.505,
+      "steps": 33,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 19,
+        "6": 8,
+        "1": 6
+      }
+    },
+    {
+      "ep": 192,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 119207,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -4.655,
+      "steps": 32,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 18,
+        "6": 8,
+        "1": 6
+      }
+    },
+    {
+      "ep": 193,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 119307,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -4.48,
+      "steps": 32,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 8,
+        "1": 1
+      }
+    },
+    {
+      "ep": 194,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 119407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.678,
+      "steps": 83,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 195,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 119507,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 3.445,
+      "steps": 49,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 10,
+        "1": 7
+      }
+    },
+    {
+      "ep": 196,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 119607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.443,
+      "steps": 81,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 197,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 119707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.669,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 198,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 119807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.886,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 199,
+      "repeat": 0,
+      "mapId": "random",
+      "seed": 119907,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -5.42,
+      "steps": 19,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 14,
+        "6": 5
+      }
+    },
+    {
+      "ep": 0,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 100007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.724,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 21,
+        "1": 17
+      }
+    },
+    {
+      "ep": 1,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 100107,
+      "won": false,
+      "waveReached": 7,
+      "totalReward": -3.865,
+      "steps": 28,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 21,
+        "6": 7
+      }
+    },
+    {
+      "ep": 2,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 100207,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": 0.67,
+      "steps": 45,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 9,
+        "1": 1
+      }
+    },
+    {
+      "ep": 3,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 100307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.299,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 4,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 100407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.404,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 18
+      }
+    },
+    {
+      "ep": 5,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 100507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.244,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 6,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 100607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.164,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 21,
+        "1": 18
+      }
+    },
+    {
+      "ep": 7,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 100707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.649,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 8,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 100807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.194,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 9,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 100907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.448,
+      "steps": 86,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 30
+      }
+    },
+    {
+      "ep": 10,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 101007,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": -0.99,
+      "steps": 41,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 9,
+        "1": 1
+      }
+    },
+    {
+      "ep": 11,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 101107,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -6,
+      "steps": 29,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 13,
+        "6": 8,
+        "1": 8
+      }
+    },
+    {
+      "ep": 12,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 101207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.673,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 13,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 101307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.424,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 14,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 101407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.758,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 15,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 101507,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": 3.75,
+      "steps": 37,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 17,
+        "6": 9,
+        "1": 11
+      }
+    },
+    {
+      "ep": 16,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 101607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.768,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 17,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 101707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 4.465,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 18,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 101807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.279,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 19,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 101907,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -2.12,
+      "steps": 32,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 17,
+        "6": 8,
+        "1": 7
+      }
+    },
+    {
+      "ep": 20,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 102007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.314,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 21,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 102107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.124,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 17
+      }
+    },
+    {
+      "ep": 22,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 102207,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 5.12,
+      "steps": 44,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 10,
+        "1": 3
+      }
+    },
+    {
+      "ep": 23,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 102307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 10.313,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 21,
+        "1": 17
+      }
+    },
+    {
+      "ep": 24,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 102407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.329,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 25,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 102507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.944,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 22,
+        "1": 19
+      }
+    },
+    {
+      "ep": 26,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 102607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.339,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 27,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 102707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.104,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 28,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 102807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.189,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 29,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 102907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.668,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 21,
+        "1": 22
+      }
+    },
+    {
+      "ep": 30,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 103007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 10.484,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 21,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 31,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 103107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.018,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 32,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 103207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.004,
+      "steps": 81,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 33,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 103307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.438,
+      "steps": 85,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 22,
+        "1": 21
+      }
+    },
+    {
+      "ep": 34,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 103407,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -5.395,
+      "steps": 19,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 13,
+        "6": 5,
+        "1": 1
+      }
+    },
+    {
+      "ep": 35,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 103507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 18.323,
+      "steps": 92,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 36,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 103607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.369,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 37,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 103707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 0.145,
+      "steps": 43,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 10,
+        "1": 4
+      }
+    },
+    {
+      "ep": 38,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 103807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.234,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 39,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 103907,
+      "won": false,
+      "waveReached": 4,
+      "totalReward": -6.34,
+      "steps": 14,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 9,
+        "6": 4,
+        "1": 1
+      }
+    },
+    {
+      "ep": 40,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 104007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 8.18,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 18
+      }
+    },
+    {
+      "ep": 41,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 104107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.783,
+      "steps": 85,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 42,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 104207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.864,
+      "steps": 81,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 43,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 104307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.259,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 44,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 104407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.164,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 17
+      }
+    },
+    {
+      "ep": 45,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 104507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.393,
+      "steps": 86,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 21,
+        "1": 23
+      }
+    },
+    {
+      "ep": 46,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 104607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 8.588,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 47,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 104707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.309,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 30
+      }
+    },
+    {
+      "ep": 48,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 104807,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -1.685,
+      "steps": 31,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 14,
+        "6": 8,
+        "1": 9
+      }
+    },
+    {
+      "ep": 49,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 104907,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 4.686,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 16,
+        "1": 19
+      }
+    },
+    {
+      "ep": 50,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 105007,
+      "won": false,
+      "waveReached": 12,
+      "totalReward": 0.241,
+      "steps": 52,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 12,
+        "1": 5
+      }
+    },
+    {
+      "ep": 51,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 105107,
+      "won": false,
+      "waveReached": 6,
+      "totalReward": -4.91,
+      "steps": 24,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 16,
+        "6": 6,
+        "1": 2
+      }
+    },
+    {
+      "ep": 52,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 105207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.202,
+      "steps": 87,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 53,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 105307,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -1.445,
+      "steps": 34,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 22,
+        "6": 8,
+        "1": 4
+      }
+    },
+    {
+      "ep": 54,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 105407,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 3.134,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 17,
+        "1": 18
+      }
+    },
+    {
+      "ep": 55,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 105507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 16.693,
+      "steps": 88,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 22,
+        "1": 21
+      }
+    },
+    {
+      "ep": 56,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 105607,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 2.17,
+      "steps": 44,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 10,
+        "1": 5
+      }
+    },
+    {
+      "ep": 57,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 105707,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -1.64,
+      "steps": 35,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 19,
+        "6": 8,
+        "1": 8
+      }
+    },
+    {
+      "ep": 58,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 105807,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 5.22,
+      "steps": 49,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 10,
+        "1": 4
+      }
+    },
+    {
+      "ep": 59,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 105907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.194,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 60,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 106007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.409,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 18
+      }
+    },
+    {
+      "ep": 61,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 106107,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 2.303,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 20,
+        "1": 22
+      }
+    },
+    {
+      "ep": 62,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 106207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.114,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 63,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 106307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 19.186,
+      "steps": 107,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 18,
+        "4": 5,
+        "5": 16,
+        "1": 26
+      }
+    },
+    {
+      "ep": 64,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 106407,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": -0.59,
+      "steps": 47,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 10,
+        "1": 2
+      }
+    },
+    {
+      "ep": 65,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 106507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.149,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 66,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 106607,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -4.595,
+      "steps": 30,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 13,
+        "6": 8,
+        "1": 9
+      }
+    },
+    {
+      "ep": 67,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 106707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 5.55,
+      "steps": 47,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 10,
+        "1": 5
+      }
+    },
+    {
+      "ep": 68,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 106807,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": 2.425,
+      "steps": 37,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 8,
+        "1": 6
+      }
+    },
+    {
+      "ep": 69,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 106907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.559,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 18
+      }
+    },
+    {
+      "ep": 70,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 107007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.193,
+      "steps": 83,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 21,
+        "1": 22
+      }
+    },
+    {
+      "ep": 71,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 107107,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 3.616,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 16,
+        "1": 18
+      }
+    },
+    {
+      "ep": 72,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 107207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.234,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 73,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 107307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 8.683,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 21,
+        "1": 16
+      }
+    },
+    {
+      "ep": 74,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 107407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.889,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 21,
+        "1": 18
+      }
+    },
+    {
+      "ep": 75,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 107507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.344,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 76,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 107607,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -4.53,
+      "steps": 31,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 22,
+        "6": 8,
+        "1": 1
+      }
+    },
+    {
+      "ep": 77,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 107707,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": -3.75,
+      "steps": 37,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 9,
+        "1": 1
+      }
+    },
+    {
+      "ep": 78,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 107807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.934,
+      "steps": 79,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 79,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 107907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.604,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 80,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 108007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.118,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 81,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 108107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.054,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 82,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 108207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.374,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 18
+      }
+    },
+    {
+      "ep": 83,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 108307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.479,
+      "steps": 79,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 84,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 108407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 10.646,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 85,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 108507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.219,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 86,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 108607,
+      "won": false,
+      "waveReached": 12,
+      "totalReward": -0.344,
+      "steps": 51,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 12,
+        "1": 7
+      }
+    },
+    {
+      "ep": 87,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 108707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.119,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 88,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 108807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.359,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 89,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 108907,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 2.69,
+      "steps": 45,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 10,
+        "1": 5
+      }
+    },
+    {
+      "ep": 90,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 109007,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -5.735,
+      "steps": 10,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 7,
+        "6": 3
+      }
+    },
+    {
+      "ep": 91,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 109107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.203,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 92,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 109207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.719,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 93,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 109307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 8.553,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 94,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 109407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.304,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 21,
+        "1": 23
+      }
+    },
+    {
+      "ep": 95,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 109507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.299,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 96,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 109607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.224,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 97,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 109707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 18.178,
+      "steps": 94,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 21,
+        "1": 31
+      }
+    },
+    {
+      "ep": 98,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 109807,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 0.555,
+      "steps": 45,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 10,
+        "1": 2
+      }
+    },
+    {
+      "ep": 99,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 109907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.771,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 100,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 110007,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -4.31,
+      "steps": 19,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 14,
+        "6": 5
+      }
+    },
+    {
+      "ep": 101,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 110107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.259,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 102,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 110207,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": 1.621,
+      "steps": 61,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 14,
+        "1": 15
+      }
+    },
+    {
+      "ep": 103,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 110307,
+      "won": false,
+      "waveReached": 7,
+      "totalReward": -4.645,
+      "steps": 28,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 17,
+        "6": 7,
+        "1": 4
+      }
+    },
+    {
+      "ep": 104,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 110407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.819,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 21,
+        "1": 16
+      }
+    },
+    {
+      "ep": 105,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 110507,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 3.89,
+      "steps": 49,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 10,
+        "1": 4
+      }
+    },
+    {
+      "ep": 106,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 110607,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 3.86,
+      "steps": 52,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 10
+      }
+    },
+    {
+      "ep": 107,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 110707,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 4.633,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 20,
+        "1": 25
+      }
+    },
+    {
+      "ep": 108,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 110807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 8.039,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 109,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 110907,
+      "won": false,
+      "waveReached": 13,
+      "totalReward": 1.898,
+      "steps": 54,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 13,
+        "1": 4
+      }
+    },
+    {
+      "ep": 110,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 111007,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -4.485,
+      "steps": 33,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 17,
+        "6": 8,
+        "1": 8
+      }
+    },
+    {
+      "ep": 111,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 111107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 7.145,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 112,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 111207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 18.328,
+      "steps": 89,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 43,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 113,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 111307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.304,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 114,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 111407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 16.513,
+      "steps": 89,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 115,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 111507,
+      "won": false,
+      "waveReached": 4,
+      "totalReward": -7.03,
+      "steps": 9,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 5,
+        "6": 4
+      }
+    },
+    {
+      "ep": 116,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 111607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.194,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 117,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 111707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.608,
+      "steps": 82,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 21,
+        "1": 19
+      }
+    },
+    {
+      "ep": 118,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 111807,
+      "won": false,
+      "waveReached": 4,
+      "totalReward": -4.835,
+      "steps": 14,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 10,
+        "6": 4
+      }
+    },
+    {
+      "ep": 119,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 111907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.453,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 22,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 120,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 112007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 7.1,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 121,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 112107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 18.658,
+      "steps": 91,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 122,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 112207,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": 0.34,
+      "steps": 35,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 22,
+        "6": 8,
+        "1": 5
+      }
+    },
+    {
+      "ep": 123,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 112307,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 1.275,
+      "steps": 49,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 10,
+        "1": 10
+      }
+    },
+    {
+      "ep": 124,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 112407,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": 4.67,
+      "steps": 45,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 9
+      }
+    },
+    {
+      "ep": 125,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 112507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.549,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 21,
+        "1": 18
+      }
+    },
+    {
+      "ep": 126,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 112607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.179,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 127,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 112707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 2.19,
+      "steps": 43,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 10,
+        "1": 4
+      }
+    },
+    {
+      "ep": 128,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 112807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.279,
+      "steps": 85,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 129,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 112907,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -6.37,
+      "steps": 18,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 11,
+        "6": 5,
+        "1": 2
+      }
+    },
+    {
+      "ep": 130,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 113007,
+      "won": false,
+      "waveReached": 7,
+      "totalReward": -5.76,
+      "steps": 28,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 19,
+        "6": 7,
+        "1": 2
+      }
+    },
+    {
+      "ep": 131,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 113107,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": 1.906,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 14,
+        "1": 15
+      }
+    },
+    {
+      "ep": 132,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 113207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.934,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 21,
+        "1": 21
+      }
+    },
+    {
+      "ep": 133,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 113307,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": 0.23,
+      "steps": 36,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 22,
+        "6": 8,
+        "1": 6
+      }
+    },
+    {
+      "ep": 134,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 113407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.601,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 135,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 113507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.313,
+      "steps": 85,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 136,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 113607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 7.13,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 137,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 113707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.294,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 138,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 113807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.309,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 139,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 113907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 16.428,
+      "steps": 85,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 140,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 114007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.704,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 141,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 114107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 10.778,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 21,
+        "1": 17
+      }
+    },
+    {
+      "ep": 142,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 114207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.219,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 143,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 114307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.023,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 144,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 114407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.784,
+      "steps": 81,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 145,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 114507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.344,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 146,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 114607,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -5.46,
+      "steps": 19,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 14,
+        "6": 5
+      }
+    },
+    {
+      "ep": 147,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 114707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.079,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 148,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 114807,
+      "won": false,
+      "waveReached": 4,
+      "totalReward": -7.6,
+      "steps": 14,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 10,
+        "6": 4
+      }
+    },
+    {
+      "ep": 149,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 114907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 10.084,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 22,
+        "6": 21,
+        "1": 32
+      }
+    },
+    {
+      "ep": 150,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 115007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.439,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 151,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 115107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.399,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 21,
+        "1": 23
+      }
+    },
+    {
+      "ep": 152,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 115207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.071,
+      "steps": 83,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 21,
+        "1": 23
+      }
+    },
+    {
+      "ep": 153,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 115307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.384,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 154,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 115407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 7.13,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 155,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 115507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.548,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 156,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 115607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 11.764,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 157,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 115707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 3.42,
+      "steps": 43,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 10,
+        "1": 1
+      }
+    },
+    {
+      "ep": 158,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 115807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.314,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 159,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 115907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 5.615,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 21,
+        "1": 23
+      }
+    },
+    {
+      "ep": 160,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 116007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.139,
+      "steps": 81,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 161,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 116107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.03,
+      "steps": 85,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 41,
+        "6": 21,
+        "1": 23
+      }
+    },
+    {
+      "ep": 162,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 116207,
+      "won": false,
+      "waveReached": 12,
+      "totalReward": 0.321,
+      "steps": 54,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 12,
+        "1": 6
+      }
+    },
+    {
+      "ep": 163,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 116307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.159,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 27
+      }
+    },
+    {
+      "ep": 164,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 116407,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -5.835,
+      "steps": 10,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 7,
+        "6": 3
+      }
+    },
+    {
+      "ep": 165,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 116507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.219,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 21,
+        "1": 30
+      }
+    },
+    {
+      "ep": 166,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 116607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 9.564,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 31
+      }
+    },
+    {
+      "ep": 167,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 116707,
+      "won": false,
+      "waveReached": 4,
+      "totalReward": -6.185,
+      "steps": 14,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 10,
+        "6": 4
+      }
+    },
+    {
+      "ep": 168,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 116807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 8.278,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 21,
+        "1": 20
+      }
+    },
+    {
+      "ep": 169,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 116907,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": -1.905,
+      "steps": 56,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 14,
+        "1": 6
+      }
+    },
+    {
+      "ep": 170,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 117007,
+      "won": false,
+      "waveReached": 7,
+      "totalReward": -3.29,
+      "steps": 28,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 18,
+        "6": 7,
+        "1": 3
+      }
+    },
+    {
+      "ep": 171,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 117107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 16.808,
+      "steps": 88,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 21,
+        "1": 21
+      }
+    },
+    {
+      "ep": 172,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 117207,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 16.878,
+      "steps": 86,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 41,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 173,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 117307,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 13.274,
+      "steps": 83,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 174,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 117407,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": -2.885,
+      "steps": 39,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 9,
+        "1": 7
+      }
+    },
+    {
+      "ep": 175,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 117507,
+      "won": false,
+      "waveReached": 4,
+      "totalReward": -4.285,
+      "steps": 15,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 11,
+        "6": 4
+      }
+    },
+    {
+      "ep": 176,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 117607,
+      "won": false,
+      "waveReached": 6,
+      "totalReward": -4.73,
+      "steps": 23,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 14,
+        "6": 6,
+        "1": 3
+      }
+    },
+    {
+      "ep": 177,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 117707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 15.484,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 21,
+        "1": 21
+      }
+    },
+    {
+      "ep": 178,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 117807,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -1.595,
+      "steps": 32,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 8,
+        "1": 1
+      }
+    },
+    {
+      "ep": 179,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 117907,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 16.203,
+      "steps": 84,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 180,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 118007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.304,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 181,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 118107,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 14.004,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 21,
+        "1": 19
+      }
+    },
+    {
+      "ep": 182,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 118207,
+      "won": false,
+      "waveReached": 13,
+      "totalReward": 1.473,
+      "steps": 58,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 13,
+        "1": 8
+      }
+    },
+    {
+      "ep": 183,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 118307,
+      "won": false,
+      "waveReached": 4,
+      "totalReward": -2.49,
+      "steps": 15,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 11,
+        "6": 4
+      }
+    },
+    {
+      "ep": 184,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 118407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.339,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 185,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 118507,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.419,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 21,
+        "1": 25
+      }
+    },
+    {
+      "ep": 186,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 118607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.254,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 21,
+        "1": 29
+      }
+    },
+    {
+      "ep": 187,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 118707,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -1.27,
+      "steps": 35,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 8
+      }
+    },
+    {
+      "ep": 188,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 118807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.129,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 189,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 118907,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -5.255,
+      "steps": 19,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 12,
+        "6": 5,
+        "1": 2
+      }
+    },
+    {
+      "ep": 190,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 119007,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.038,
+      "steps": 82,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 21,
+        "1": 23
+      }
+    },
+    {
+      "ep": 191,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 119107,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -1.62,
+      "steps": 32,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 18,
+        "6": 8,
+        "1": 6
+      }
+    },
+    {
+      "ep": 192,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 119207,
+      "won": false,
+      "waveReached": 7,
+      "totalReward": -6.07,
+      "steps": 27,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 16,
+        "6": 7,
+        "1": 4
+      }
+    },
+    {
+      "ep": 193,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 119307,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": -2.77,
+      "steps": 48,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 10,
+        "1": 3
+      }
+    },
+    {
+      "ep": 194,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 119407,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.157,
+      "steps": 83,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 195,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 119507,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 5.225,
+      "steps": 44,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 10,
+        "1": 4
+      }
+    },
+    {
+      "ep": 196,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 119607,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 17.848,
+      "steps": 87,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 21,
+        "1": 26
+      }
+    },
+    {
+      "ep": 197,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 119707,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.289,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 28
+      }
+    },
+    {
+      "ep": 198,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 119807,
+      "won": true,
+      "waveReached": 20,
+      "totalReward": 12.424,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 21,
+        "1": 24
+      }
+    },
+    {
+      "ep": 199,
+      "repeat": 1,
+      "mapId": "random",
+      "seed": 119907,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -0.09,
+      "steps": 36,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 8,
+        "1": 1
+      }
+    }
+  ],
+  "seeds": [
+    100007,
+    100107,
+    100207,
+    100307,
+    100407,
+    100507,
+    100607,
+    100707,
+    100807,
+    100907,
+    101007,
+    101107,
+    101207,
+    101307,
+    101407,
+    101507,
+    101607,
+    101707,
+    101807,
+    101907,
+    102007,
+    102107,
+    102207,
+    102307,
+    102407,
+    102507,
+    102607,
+    102707,
+    102807,
+    102907,
+    103007,
+    103107,
+    103207,
+    103307,
+    103407,
+    103507,
+    103607,
+    103707,
+    103807,
+    103907,
+    104007,
+    104107,
+    104207,
+    104307,
+    104407,
+    104507,
+    104607,
+    104707,
+    104807,
+    104907,
+    105007,
+    105107,
+    105207,
+    105307,
+    105407,
+    105507,
+    105607,
+    105707,
+    105807,
+    105907,
+    106007,
+    106107,
+    106207,
+    106307,
+    106407,
+    106507,
+    106607,
+    106707,
+    106807,
+    106907,
+    107007,
+    107107,
+    107207,
+    107307,
+    107407,
+    107507,
+    107607,
+    107707,
+    107807,
+    107907,
+    108007,
+    108107,
+    108207,
+    108307,
+    108407,
+    108507,
+    108607,
+    108707,
+    108807,
+    108907,
+    109007,
+    109107,
+    109207,
+    109307,
+    109407,
+    109507,
+    109607,
+    109707,
+    109807,
+    109907,
+    110007,
+    110107,
+    110207,
+    110307,
+    110407,
+    110507,
+    110607,
+    110707,
+    110807,
+    110907,
+    111007,
+    111107,
+    111207,
+    111307,
+    111407,
+    111507,
+    111607,
+    111707,
+    111807,
+    111907,
+    112007,
+    112107,
+    112207,
+    112307,
+    112407,
+    112507,
+    112607,
+    112707,
+    112807,
+    112907,
+    113007,
+    113107,
+    113207,
+    113307,
+    113407,
+    113507,
+    113607,
+    113707,
+    113807,
+    113907,
+    114007,
+    114107,
+    114207,
+    114307,
+    114407,
+    114507,
+    114607,
+    114707,
+    114807,
+    114907,
+    115007,
+    115107,
+    115207,
+    115307,
+    115407,
+    115507,
+    115607,
+    115707,
+    115807,
+    115907,
+    116007,
+    116107,
+    116207,
+    116307,
+    116407,
+    116507,
+    116607,
+    116707,
+    116807,
+    116907,
+    117007,
+    117107,
+    117207,
+    117307,
+    117407,
+    117507,
+    117607,
+    117707,
+    117807,
+    117907,
+    118007,
+    118107,
+    118207,
+    118307,
+    118407,
+    118507,
+    118607,
+    118707,
+    118807,
+    118907,
+    119007,
+    119107,
+    119207,
+    119307,
+    119407,
+    119507,
+    119607,
+    119707,
+    119807,
+    119907
+  ]
+}

@@ -24,6 +24,10 @@ export interface MatchConfig {
   /** Seed for the whole sim. Same seed + same config → same
    *  outcome once Phase 2 (RNG threading) is done. */
   seed: number;
+  /** Seed for the procedural map when `mapId === 'random'`
+   *  (`generateRandomMap`). Defaults to `seed`, so one seed pins both
+   *  the layout and the match. */
+  mapSeed?: number;
   /** Sim step in ms. Lower = closer to 60 Hz fidelity but slower.
    *  Default 32 (~30 FPS). */
   stepMs?: number;
@@ -40,6 +44,11 @@ export interface MatchConfig {
 export interface MatchResult {
   config: MatchConfig;
   outcome: 'win' | 'loss' | 'timeout' | 'error';
+  /** True only when an endless match ended by successfully clearing the
+   *  configured wave cap. A bare `outcome === 'timeout'` can also mean
+   *  the wall-clock simulation budget ran out mid-wave, which is not a
+   *  cap hit and must not be scored as a win. */
+  capReached?: boolean;
   waveReached: number;
   livesRemaining: number;
   goldEarned: number;

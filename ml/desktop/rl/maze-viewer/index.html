@@ -1,0 +1,344 @@
+<title>RL Maze Atlas</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a game board on the left, its readout on the right; survival chart and findings below. */
+:root {
+  --bg: #eef1ee;
+  --panel: #f8faf8;
+  --fg: #18201c;
+  --muted: #5b6a62;
+  --line: #cdd6d0;
+  --cell: #e3e9e4;
+  --cell-line: #d3dbd5;
+  --rock: #3b4741;
+  --nobuild: #c9d3cc;
+  --entry: #1f8a5b;
+  --exit: #c2412d;
+  --path: #d08a16;
+  --accent: #0f6b62;
+  --arcane: #6a4bc4;
+  --mech: #b25d12;
+  --t0: #6a4bc4; --t1: #2f7fd0; --t2: #1a9aa3; --t3: #c2412d; --t4: #d19a0c;
+  --t5: #8a3fa0; --t6: #4b8a2b; --t7: #7a6a55;
+  --font-display: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121815; --panel: #19211d; --fg: #e3ebe6; --muted: #91a198; --line: #2c3833;
+  --cell: #1d2622; --cell-line: #26312c; --rock: #5e6e66; --nobuild: #2b3631;
+  --entry: #3fbf86; --exit: #ec6a54; --path: #f0a93a; --accent: #4cc2b4;
+  --arcane: #a18af0; --mech: #ec9a52;
+  --t0: #a18af0; --t1: #6aaef0; --t2: #4cc8cf; --t3: #ec6a54; --t4: #f0c040;
+  --t5: #c983dc; --t6: #84c45e; --t7: #b8a68c;
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #121815; --panel: #19211d; --fg: #e3ebe6; --muted: #91a198; --line: #2c3833;
+  --cell: #1d2622; --cell-line: #26312c; --rock: #5e6e66; --nobuild: #2b3631;
+  --entry: #3fbf86; --exit: #ec6a54; --path: #f0a93a; --accent: #4cc2b4;
+  --arcane: #a18af0; --mech: #ec9a52;
+  --t0: #a18af0; --t1: #6aaef0; --t2: #4cc8cf; --t3: #ec6a54; --t4: #f0c040;
+  --t5: #c983dc; --t6: #84c45e; --t7: #b8a68c;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 28px; }
+header { display: grid; gap: 6px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(28px, 4vw, 40px); letter-spacing: 0.01em; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--font-display); font-weight: 600; font-size: 22px; margin: 0; text-wrap: balance; }
+.lede { color: var(--muted); max-width: 68ch; margin: 0; }
+.label { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+.controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: end; }
+.group { display: grid; gap: 6px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.seg button, .maps button {
+  font: 500 13px var(--font-body); color: var(--fg); background: transparent; border: 0; padding: 7px 12px; cursor: pointer;
+}
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.maps { display: flex; flex-wrap: wrap; gap: 6px; }
+.maps button { border: 1px solid var(--line); border-radius: 999px; background: var(--panel); display: inline-flex; gap: 6px; align-items: center; }
+.maps button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.maps .dot { width: 7px; height: 7px; border-radius: 50%; }
+.dot.win { background: var(--entry); } .dot.loss { background: var(--exit); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; align-items: start; }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+.board { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 10px; min-width: 0; }
+.board svg { width: 100%; height: auto; display: block; }
+.scrub { display: flex; gap: 12px; align-items: center; }
+.scrub input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.play { font: 600 13px var(--font-body); border: 1px solid var(--accent); color: var(--accent); background: transparent; border-radius: 8px; padding: 6px 14px; cursor: pointer; min-width: 74px; }
+.wavechip { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; min-width: 72px; text-align: right; }
+
+.readout { display: grid; gap: 16px; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.stat { display: grid; gap: 2px; }
+.stat b { font-family: var(--font-display); font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.stat span:last-child { color: var(--muted); font-size: 12px; }
+.verdict { font-family: var(--font-mono); font-size: 12px; padding: 3px 8px; border-radius: 6px; justify-self: start; }
+.verdict.win { background: color-mix(in srgb, var(--entry) 18%, transparent); color: var(--entry); }
+.verdict.loss { background: color-mix(in srgb, var(--exit) 18%, transparent); color: var(--exit); }
+.legend { display: grid; gap: 6px; }
+.legend div { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
+.legend i { width: 14px; height: 14px; border-radius: 3px; display: block; }
+.legend em { font-style: normal; font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.key span { display: inline-flex; gap: 6px; align-items: center; }
+.key i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+
+.chartcard { display: grid; gap: 12px; }
+.chartwrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.chartwrap svg { display: block; min-width: 640px; width: 100%; height: auto; }
+.chartwrap text { font-family: var(--font-mono); font-size: 11px; fill: var(--muted); }
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.finding { border-top: 2px solid var(--line); padding-top: 10px; display: grid; gap: 4px; min-width: 0; }
+.finding b { font-family: var(--font-display); font-weight: 600; font-size: 16px; }
+.finding p { margin: 0; color: var(--muted); font-size: 14px; }
+.err { color: var(--exit); font-family: var(--font-mono); }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="label">Tower defence · RL policy · hard difficulty</span>
+    <h1>RL Maze Atlas</h1>
+    <p class="lede">The mazes the reinforcement-learning AI builds, wave by wave. Each board is one match played by the schema-2 policy, sampling its moves. Orange lines are the creep paths; the longer the path, the more time towers get to shoot.</p>
+  </header>
+
+  <section class="controls" aria-label="Choose a match">
+    <div class="group"><span class="label">Faction</span><div class="seg" id="faction"></div></div>
+    <div class="group"><span class="label">Mode</span><div class="seg" id="mode"></div></div>
+    <div class="group"><span class="label">Map</span><div class="maps" id="maps"></div></div>
+  </section>
+
+  <section class="stage">
+    <div class="board">
+      <svg id="board" viewBox="0 0 360 260" role="img" aria-label="Game board"></svg>
+      <div class="scrub">
+        <button class="play" id="play" type="button">Play</button>
+        <input id="wave" type="range" min="0" max="0" value="0" aria-label="Wave">
+        <span class="wavechip" id="wavechip">wave 0</span>
+      </div>
+      <div class="key">
+        <span><i style="background:var(--rock)"></i>rock</span>
+        <span><i style="background:var(--nobuild)"></i>walkable, no building</span>
+        <span><i style="background:var(--entry)"></i>entry</span>
+        <span><i style="background:var(--exit)"></i>exit</span>
+        <span><i style="background:var(--path)"></i>creep path</span>
+      </div>
+    </div>
+    <aside class="readout">
+      <div class="group"><span class="label">Result</span><span class="verdict" id="verdict"></span></div>
+      <div class="stats">
+        <div class="stat"><span class="label">Creep path</span><b id="pathlen">–</b><span id="pathnote"></span></div>
+        <div class="stat"><span class="label">Towers</span><b id="towers">–</b><span id="towernote"></span></div>
+        <div class="stat"><span class="label">Lives</span><b id="lives">–</b><span>at wave start</span></div>
+        <div class="stat"><span class="label">Gold</span><b id="gold">–</b><span>unspent at wave start</span></div>
+      </div>
+      <div class="group"><span class="label">Tower mix</span><div class="legend" id="legend"></div></div>
+    </aside>
+  </section>
+
+  <section class="chartcard">
+    <h2>How far does it get?</h2>
+    <p class="lede" id="chartlede"></p>
+    <div class="seg" id="chartmode"></div>
+    <div class="chartwrap"><svg id="chart" viewBox="0 0 900 300" role="img" aria-label="Waves reached per map"></svg></div>
+  </section>
+
+  <section class="findings" id="findings"></section>
+</div>
+
+<script>
+const MAPS = ['crossroads','fortress','gauntlet','islands','plains','serpentine','siege','spiral'];
+const MODES = { standard: 'Standard (20 waves)', survival: 'Survival', endless: 'Endless' };
+const FACTIONS = { arcane: 'Arcane', mechanical: 'Mechanical' };
+const CELL = 10;
+const state = { faction: 'arcane', mode: 'standard', map: 'fortress', idx: 0, chart: 'survival' };
+let DATA = null, timer = null;
+
+const $ = id => document.getElementById(id);
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+function seg(el, options, key, onChange) {
+  el.innerHTML = '';
+  for (const [value, text] of Object.entries(options)) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = text; b.setAttribute('aria-pressed', String(state[key] === value));
+    b.addEventListener('click', () => { state[key] = value; onChange(); });
+    el.appendChild(b);
+  }
+}
+
+function run() { return DATA.runs.find(r => r.faction === state.faction && r.mode === state.mode && r.map === state.map); }
+function towerColor(t) {
+  const sameFaction = DATA.towers.filter(x => x.faction === DATA.towers[t].faction);
+  return `var(--t${sameFaction.indexOf(DATA.towers[t]) % 8})`;
+}
+
+function renderControls() {
+  seg($('faction'), FACTIONS, 'faction', () => { state.idx = -1; renderAll(); });
+  seg($('mode'), MODES, 'mode', () => { state.idx = -1; renderAll(); });
+  const maps = $('maps'); maps.innerHTML = '';
+  for (const m of MAPS) {
+    const r = DATA.runs.find(x => x.faction === state.faction && x.mode === state.mode && x.map === m);
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('aria-pressed', String(state.map === m));
+    const won = r && r.outcome === 'win';
+    b.innerHTML = `<span class="dot ${won ? 'win' : 'loss'}"></span>${cap(m)}`;
+    b.title = r ? `${won ? 'Won' : 'Lost'} at wave ${r.wave}` : '';
+    b.addEventListener('click', () => { state.map = m; state.idx = -1; renderAll(); });
+    maps.appendChild(b);
+  }
+}
+
+function drawStatic(r) {
+  const svg = $('board'); svg.innerHTML = '';
+  const rows = r.layout.length, cols = r.layout[0].length;
+  svg.setAttribute('viewBox', `0 0 ${cols * CELL} ${rows * CELL}`);
+  svg.appendChild(svgEl('rect', { x: 0, y: 0, width: cols * CELL, height: rows * CELL, fill: 'var(--cell)' }));
+  const grid = svgEl('g', { stroke: 'var(--cell-line)', 'stroke-width': 0.5 });
+  for (let c = 1; c < cols; c++) grid.appendChild(svgEl('line', { x1: c * CELL, y1: 0, x2: c * CELL, y2: rows * CELL }));
+  for (let y = 1; y < rows; y++) grid.appendChild(svgEl('line', { x1: 0, y1: y * CELL, x2: cols * CELL, y2: y * CELL }));
+  svg.appendChild(grid);
+  const fills = { '#': 'var(--rock)', '~': 'var(--nobuild)', 'E': 'var(--entry)', 'X': 'var(--exit)' };
+  const terrain = svgEl('g', {});
+  r.layout.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (fills[ch]) terrain.appendChild(svgEl('rect', { x: x * CELL, y: y * CELL, width: CELL, height: CELL, fill: fills[ch] }));
+  }));
+  svg.appendChild(terrain);
+  svg.appendChild(svgEl('g', { id: 'g-paths' }));
+  svg.appendChild(svgEl('g', { id: 'g-towers' }));
+}
+
+function pathLen(p) { return p.length; }
+
+function drawSnap(r) {
+  const s = r.snaps[state.idx];
+  const gp = document.getElementById('g-paths'), gt = document.getElementById('g-towers');
+  gp.innerHTML = ''; gt.innerHTML = '';
+  for (const p of s.p) {
+    const pts = p.map(([c, y]) => `${c * CELL + CELL / 2},${y * CELL + CELL / 2}`).join(' ');
+    gp.appendChild(svgEl('polyline', { points: pts, fill: 'none', stroke: 'var(--path)', 'stroke-width': 2.2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', opacity: 0.85 }));
+  }
+  for (const [c, y, t, lvl] of s.t) {
+    gt.appendChild(svgEl('rect', { x: c * CELL + 0.8, y: y * CELL + 0.8, width: CELL - 1.6, height: CELL - 1.6, rx: 1.6, fill: towerColor(t) }));
+    if (lvl > 1) gt.appendChild(svgEl('circle', { cx: c * CELL + CELL / 2, cy: y * CELL + CELL / 2, r: 1.8, fill: 'var(--panel)' }));
+  }
+  const open = r.snaps[0].p.map(pathLen), now = s.p.map(pathLen);
+  const mean = a => a.reduce((x, v) => x + v, 0) / Math.max(1, a.length);
+  $('pathlen').textContent = now.length ? `${Math.round(mean(now))} tiles` : '–';
+  $('pathnote').textContent = open.length ? `${(mean(now) / mean(open)).toFixed(1)}× the open map's ${Math.round(mean(open))}${now.length > 1 ? `, mean of ${now.length} paths` : ''}` : '';
+  $('towers').textContent = s.t.length;
+  const upgraded = s.t.filter(t => t[3] > 1).length;
+  $('towernote').textContent = upgraded ? `${upgraded} upgraded` : 'none upgraded';
+  $('lives').textContent = s.l;
+  $('gold').textContent = s.g;
+  $('wave').value = state.idx;
+  const last = state.idx === r.snaps.length - 1;
+  $('wavechip').textContent = last && s.w >= r.wave ? `end · w${r.wave}` : `wave ${s.w}`;
+  const counts = {};
+  for (const t of s.t) counts[t[2]] = (counts[t[2]] || 0) + 1;
+  const legend = $('legend'); legend.innerHTML = '';
+  DATA.towers.forEach((tw, i) => {
+    if (tw.faction !== r.faction) return;
+    const d = document.createElement('div');
+    d.innerHTML = `<i style="background:${towerColor(i)}"></i><span>${tw.name} <em>${tw.cost}g</em></span><em>${counts[i] || 0}</em>`;
+    legend.appendChild(d);
+  });
+}
+
+function renderBoard() {
+  const r = run();
+  if (!r) return;
+  if (state.idx < 0 || state.idx >= r.snaps.length) state.idx = r.snaps.length - 1;
+  $('wave').max = r.snaps.length - 1;
+  const v = $('verdict');
+  v.className = `verdict ${r.outcome === 'win' ? 'win' : 'loss'}`;
+  const how = r.mode === 'standard' ? (r.outcome === 'win' ? 'Won all 20 waves' : `Lost at wave ${r.wave}`) : `Survived to wave ${r.wave}`;
+  v.textContent = `${how} · seed ${r.seed}`;
+  drawStatic(r); drawSnap(r);
+}
+
+function renderChart() {
+  const mode = state.chart;
+  const rows = DATA.summary.filter(s => s.mode === mode);
+  const svg = $('chart'); svg.innerHTML = '';
+  const W = 900, H = 300, L = 44, R = 16, T = 18, B = 40;
+  const maxW = 30;
+  const y = w => T + (H - T - B) * (1 - Math.min(w, maxW) / maxW);
+  const band = (W - L - R) / MAPS.length;
+  for (let w = 0; w <= maxW; w += 5) {
+    svg.appendChild(svgEl('line', { x1: L, x2: W - R, y1: y(w), y2: y(w), stroke: 'var(--line)', 'stroke-width': w === 20 ? 0 : 1 }));
+    const t = svgEl('text', { x: L - 8, y: y(w) + 4, 'text-anchor': 'end' }); t.textContent = w; svg.appendChild(t);
+  }
+  svg.appendChild(svgEl('line', { x1: L, x2: W - R, y1: y(20), y2: y(20), stroke: 'var(--accent)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
+  const lab = svgEl('text', { x: W - R, y: y(20) - 6, 'text-anchor': 'end', style: 'fill: var(--accent)' });
+  lab.textContent = 'standard match ends (wave 20)'; svg.appendChild(lab);
+  MAPS.forEach((m, i) => {
+    const cx = L + band * i + band / 2;
+    const t = svgEl('text', { x: cx, y: H - 14, 'text-anchor': 'middle' }); t.textContent = m; svg.appendChild(t);
+    ['arcane', 'mechanical'].forEach((f, fi) => {
+      const pts = rows.filter(s => s.map === m && s.faction === f).sort((a, b) => a.seed - b.seed);
+      const x0 = cx + (fi === 0 ? -14 : 14);
+      pts.forEach((s, k) => {
+        const c = svgEl('circle', { cx: x0 + (k - 2) * 4, cy: y(s.wave), r: 4.2, fill: f === 'arcane' ? 'var(--arcane)' : 'var(--mech)', 'fill-opacity': 0.8, stroke: 'var(--panel)', 'stroke-width': 1 });
+        const ttl = svgEl('title', {}); ttl.textContent = `${FACTIONS[f]} · ${m} · seed ${s.seed}: wave ${s.wave}`;
+        c.appendChild(ttl); svg.appendChild(c);
+      });
+    });
+  });
+  const lg = [['arcane', 'Arcane'], ['mechanical', 'Mechanical']];
+  lg.forEach(([f, name], i) => {
+    svg.appendChild(svgEl('circle', { cx: L + 8 + i * 110, cy: T - 4, r: 4.2, fill: f === 'arcane' ? 'var(--arcane)' : 'var(--mech)' }));
+    const t = svgEl('text', { x: L + 18 + i * 110, y: T, style: 'fill: var(--fg)' }); t.textContent = name; svg.appendChild(t);
+  });
+  const mean = f => { const w = rows.filter(s => s.faction === f).map(s => s.wave); return (w.reduce((a, v) => a + v, 0) / w.length).toFixed(1); };
+  const best = f => Math.max(...rows.filter(s => s.faction === f).map(s => s.wave));
+  $('chartlede').textContent = mode === 'survival'
+    ? `Survival continues the standard waves the AI trained on past wave 20 until it loses. Five seeds per map. Arcane averages wave ${mean('arcane')} (best ${best('arcane')}); Mechanical averages ${mean('mechanical')} (best ${best('mechanical')}). Nobody reaches the wave-30 boss.`
+    : `The game's Endless mode uses its own wave curve, with a boss at double health every 10 waves. Five seeds per map. Arcane averages wave ${mean('arcane')} (best ${best('arcane')}); Mechanical ${mean('mechanical')} (best ${best('mechanical')}). Many runs die exactly at the wave-10 or wave-20 boss.`;
+  seg($('chartmode'), { survival: 'Survival', endless: 'Endless' }, 'chart', renderChart);
+}
+
+function renderFindings() {
+  const f = [
+    ['Gauntlet gets almost no maze', 'On every other map the AI stretches the creep path 1.3–4×. Gauntlet has four entries and the AI barely touches them: three of the four paths stay at their open length, and it loses by wave 10 (Arcane) or wave 3 (Mechanical).'],
+    ['Fortress is the best maze', 'Arcane walls Fortress until its three paths run 67–82 tiles instead of 19, using over 100 towers. This is the map that sampling unlocked: argmax play lost it every time.'],
+    ['It almost never upgrades', 'Across all 176 final boards, 9 of 9,297 towers are upgraded, all of them Mechanical. Past wave 20 the AI keeps buying more cheap towers rather than stronger ones, which is a big part of why survival runs stall in the mid-20s.'],
+    ['Trained for 20 waves', 'Survival runs end within a few waves of the 20-wave horizon the AI was trained on. Training on longer matches, or rewarding late-game scaling, is the obvious next lever.'],
+  ];
+  $('findings').innerHTML = f.map(([t, p]) => `<div class="finding"><b>${t}</b><p>${p}</p></div>`).join('');
+}
+
+function renderAll() { stop(); renderControls(); renderBoard(); }
+
+function stop() { if (timer) { clearInterval(timer); timer = null; } $('play').textContent = 'Play'; }
+$('play').addEventListener('click', () => {
+  if (timer) { stop(); return; }
+  const r = run(); if (!r) return;
+  if (state.idx >= r.snaps.length - 1) state.idx = 0;
+  $('play').textContent = 'Pause';
+  drawSnap(r);
+  timer = setInterval(() => {
+    if (state.idx >= r.snaps.length - 1) { stop(); return; }
+    state.idx++; drawSnap(r);
+  }, 450);
+});
+$('wave').addEventListener('input', e => { stop(); state.idx = +e.target.value; drawSnap(run()); });
+
+fetch('mazes.json').then(r => { if (!r.ok) throw new Error(`mazes.json: HTTP ${r.status}`); return r.json(); }).then(d => {
+  DATA = d; renderAll(); renderChart(); renderFindings();
+}).catch(e => { $('board').outerHTML = `<p class="err">Could not load the match data (${e.message}). Rebuild it with build_maze_data.py.</p>`; });
+</script>

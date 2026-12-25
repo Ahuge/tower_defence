@@ -16,6 +16,10 @@
  * public API the tests rely on; adding more is easy, removing them
  * is a test rewrite.
  */
+import {
+  RL_STRUCTURED_STATE_DIM_V9, RL_STRUCTURED_V9_TOWER_SLOTS,
+  RL_STRUCTURED_V9_TOWER_START, RL_STRUCTURED_V9_TOWER_TOKEN_DIM,
+} from './systems/bots/brains/RLBrain';
 import { gridX, gridY } from './config';
 import { UIBridge } from './ui/UIBridge';
 import { TutorialManager } from './systems/Tutorial/TutorialManager';
@@ -196,6 +200,18 @@ interface TestHook {
   getCircleStatus: () => null | {
     botSlots: number[];
     playerFactions: { [slot: number]: string };
+  };
+  /** Snapshot the VS CPU opponent: its brain id, the policySchema of the
+   *  RL policy it was handed (null for heuristic brains) and the towers
+   *  it has placed so far. Null outside a CPU versus match. */
+  getCpuOpponentStatus: () => null | {
+    brainId: string | null;
+    policySchema: number | null;
+    towers: number;
+    /** Length of the last structured state the RL brain saw, and the sum of its per-tower value block (v2 only). */
+    stateDim: number | null;
+    runningBrain: string | null;
+    towerValueSum: number | null;
   };
 }
 
@@ -561,8 +577,35 @@ export function installTestHook(): void {
       c.playerFactions.forEach((fac, slot) => { factions[slot] = fac; });
       return { botSlots: [...c.botSlots], playerFactions: factions };
     },
+    getCpuOpponentStatus: () => {
+      const game = UIBridge.getGame();
+      const scene = game?.scene.getScene('GameScene') as unknown as {
+        registry?: { get: (k: string) => unknown };
+      } | null;
+      const v = scene?.registry?.get('versus') as {
+        cpuOpponent?: boolean; cpuBrainId?: string; cpuPolicy?: { policySchema?: number } | null;
+        opponentTowers?: unknown[];
+      } | null | undefined;
+      if (!v?.cpuOpponent) return null;
+      const ai = (scene as unknown as { cpuOpponentAI?: { bots?: { brain?: { name?: string; lastStructuredState?: number[] | null } }[] } | null })?.cpuOpponentAI;
+      const st = ai?.bots?.[0]?.brain?.lastStructuredState ?? null;
+      return {
+        brainId: v.cpuBrainId ?? null,
+        policySchema: v.cpuPolicy ? (v.cpuPolicy.policySchema ?? 1) : null,
+        runningBrain: ai?.bots?.[0]?.brain?.name ?? null,
+        towers: v.opponentTowers?.length ?? 0,
+        stateDim: st ? st.length : null,
+        towerValueSum: !st || st.length <= 441 ? null
+          : st.length === RL_STRUCTURED_STATE_DIM_V9
+            // v9: value features are columns 9-11 of each placed-tower token.
+            ? Array.from({ length: RL_STRUCTURED_V9_TOWER_SLOTS }, (_, i) =>
+              RL_STRUCTURED_V9_TOWER_START + i * RL_STRUCTURED_V9_TOWER_TOKEN_DIM)
+              .reduce((sum, t) => sum + st[t + 9] + st[t + 10] + st[t + 11], 0)
+            : st.slice(441).reduce((a, b) => a + b, 0),
+      };
+    },
   };
   // One-line breadcrumb — handy when a test fails and you open the
   // browser's console in trace viewer.
-  console.info('[td-test] debug hook installed');
+console.info('[td-test] debug hook installed');
 }
