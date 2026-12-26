@@ -46,3 +46,27 @@ Cells show average wave (wins of 24). "Zone" uses the bots' own placement;
 - The Nature Crossroads and Fortress plans are mostly Vipers, and the Aliens
   plans mostly mass Spitters and Swarmlings. Mobile units deal no damage on the
   current VS CPU board, so Swarmling plans would not carry over live.
+
+## Live rules: one engine for training and VS CPU (2026-12-25)
+
+The CPU's live board now runs on the engine we train on. While merging them we
+found that `HeadlessMatch` skipped the live game's wave-start/wave-end tower
+rules (expiry, decay, Swarmling spawns, life on kill, mobile units returning
+home). Shipped bots, 8 maps x 24 paired games, hard, 20 waves, wins of 192:
+
+| Faction | Old headless rules | Live rules |
+|---|---|---|
+| Infernal | 165 | **86** (p < 0.001) |
+| Celestial | 144 | 168 (p < 0.001) |
+| Aliens | 89 | 97 (p = 0.008) |
+| Psionic | 141 | 138 (p = 0.45) |
+| Arcane, Cypherpunk, Harmonic, Mechanical, Military, Nature, Void | same | same |
+
+The refactor alone matched the old engine in 176 of 176 games. Consequences:
+
+- Earlier Infernal scores, including its promotion check, overstate the bot. It
+  needs retraining under live rules.
+- The opening-search plans were found under the old rules and must be replayed
+  before use as teachers, above all for Infernal, Celestial and Aliens.
+- Frame cost of the CPU's board at 6x CPU slowdown and 4x game speed (Nature,
+  wave 18, 40 towers): about 1 ms median, 2.5 ms p99.

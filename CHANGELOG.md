@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-25 (The CPU opponent plays the real game)
+
+- In VS CPU, the CPU's board now runs on the real game engine instead of a
+  simplified stand-in. Its towers face the same armor, shields and resistances
+  yours do, mobile units (Swarmlings, wolves, drones) fight, every tower trait
+  works, and it earns the same gold you do, including the 10 base gold per wave
+  it was missing. This applies to every CPU opponent, not just the RL ones.
+- The CPU can no longer build a tower that seals off its path.
+- When you view the CPU's board, its mobile units now walk around.
+- Training and live play now share one engine (`BoardSim`), and a test checks
+  that a bot plays the same match move for move in both.
+- Fixed the training engine skipping wave-end rules: Imps never expired,
+  Hellfires never decayed, Brood Mothers never spawned Swarmlings, and Celestial
+  life gain never paid out. Under the real rules the shipped RL Infernal bot
+  wins 86 of 192 test games instead of 165, so it needs retraining. Celestial
+  and Aliens do slightly better; the other factions don't change measurably.
+
 ## 2026-12-25 (RL bots build at full speed in VS CPU, opening search)
 
 - RL opponents now build as fast as one move per frame (up to 64 a second)

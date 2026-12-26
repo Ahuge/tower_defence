@@ -226,7 +226,7 @@ export class TowerManager {
           this.statsTracker.recordGoldEarned(tower.goldEarned);
           // Live-capture: track trait gold income (soul_drain, gold_on_hit, etc.)
           const goldAmount = tower.goldEarned;
-          void import('./learning/LiveCapture').then(m => {
+          if (this.economy.captured) void import('./learning/LiveCapture').then(m => {
             if (m.isCaptureEnabled()) m.recordIncome('traits', goldAmount);
           }).catch(() => {});
         }

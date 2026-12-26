@@ -1224,7 +1224,13 @@ specialist, and no gain on Aliens/Cypherpunk. See `shared_finetune_validation.cs
 ## Live pacing and the VS CPU board
 
 `RLBrain.fastBuild` makes `BotAI` ask for one move per frame until the policy
-waits, matching the unlimited build phase in `HeadlessMatch`. Known gap: the
-CPU's board in VS CPU is fought by `OpponentSimulation`, not the real engine. It
-has no armor or resistances, and mobile units deal no damage, so headless scores
-don't carry over exactly.
+waits, matching the unlimited build phase in `HeadlessMatch`. The CPU's
+board (`CpuBoard`) and `HeadlessMatch` both run on
+`src/systems/board/BoardSim.ts`, and `CpuBoard.test.ts` checks that whole
+matches come out identical.
+
+**Scores from before 2026-12-25 are not comparable for Infernal, Celestial and
+Aliens.** Headless matches used to skip the wave-start/wave-end tower rules. Set
+`waveLifecycle: false` in `MatchConfig` to reproduce them. Paired results are in
+`experiments/generalization/live_rules/` (run `summarize.py`). One difference
+remains: live policies see non-zero Versus inputs, and training leaves them zero.

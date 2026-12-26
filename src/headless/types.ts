@@ -34,6 +34,11 @@ export interface MatchConfig {
   /** Safety cap to avoid runaway matches. Match aborts as a draw
    *  once sim time exceeds this. Default 30 minutes of sim time. */
   maxSimMs?: number;
+  /** Apply the live game's wave-start/wave-end tower rules (see
+   *  `BoardSimOptions.waveLifecycle`). Default true. Pass false only to
+   *  reproduce results from before 2026-12-25, when headless matches
+   *  skipped them (Imps never expired, Hellfires never decayed). */
+  waveLifecycle?: boolean;
   /** Cap on waves simulated even in endless mode. Default 60. */
   maxWaves?: number;
 }

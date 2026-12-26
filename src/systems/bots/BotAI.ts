@@ -6,11 +6,9 @@
  *     human-path TowerManager so all game systems treat bot towers
  *     like any other tower.
  *
- *   - 1v1 Versus (simulated-peer): one driver owns a single bot on
- *     a private grid. Placements synthesize `tower_placed` /
- *     `tower_upgraded` / `tower_sold` messages into the local
- *     VersusManager so the existing 1v1 opponent pipeline
- *     (OpponentSimulation, minimap, send-flow) works unchanged.
+ *   - 1v1 Versus: one driver owns a single bot playing its own real
+ *     game (`CpuBoard`). The board supplies the economy and the tower
+ *     list, so the bot sees exactly what training shows it.
  *
  * Responsibilities (the "hard mechanics" layer):
  *   1. Cheap. Per-frame work is bounded — each bot decides at most
@@ -50,6 +48,8 @@ interface BotState {
    *  Co-op this is the bot's zone; in 1v1 Versus it's every
    *  placeable cell on the CPU's private grid. Pruned lazily. */
   candidateCells: Cell[];
+  /** Every cell the bot was given at the start. */
+  zoneCells: Cell[];
   /** Cheapest tower cost — used as the "is this bot able to spend
    *  at all?" gate before calling the brain. */
   cheapestCost: number;
@@ -167,6 +167,7 @@ export class BotAI {
   private versusStateSupplier: (() => VersusPublicState | null) | null = null;
   private betweenWavesSupplier: (() => boolean) | null = null;
   private buildPhaseSupplier: (() => boolean) | null = null;
+  private placedTowersSupplier: (() => PlacedTower[]) | null = null;
   /** Match-level context passed to brains (map/mode/waveCap). Constant
    *  for a match; omitted callers leave the state features zeroed. */
   private matchContext: Pick<BotContext, 'mapId' | 'matchMode' | 'waveCap'> = {};
@@ -220,6 +221,9 @@ export class BotAI {
      *  also waits for the bot's own board to clear, so it spends the whole
      *  wave's gold at once like it does in training. */
     buildPhase?: (() => boolean) | null;
+    /** The board's own tower list. Needed where towers come and go without
+     *  the bot choosing it (expiry, spawned units) or can share a cell. */
+    placedTowers?: (() => PlacedTower[]) | null;
   }): void {
     if (opts.sendCb !== undefined) this.sendCallback = opts.sendCb;
     if (opts.frontierCb !== undefined) this.frontierCallback = opts.frontierCb;
@@ -231,6 +235,7 @@ export class BotAI {
     if (opts.versusState !== undefined) this.versusStateSupplier = opts.versusState;
     if (opts.betweenWaves !== undefined) this.betweenWavesSupplier = opts.betweenWaves;
     if (opts.buildPhase !== undefined) this.buildPhaseSupplier = opts.buildPhase;
+    if (opts.placedTowers !== undefined) this.placedTowersSupplier = opts.placedTowers;
   }
 
   /**
@@ -307,9 +312,7 @@ export class BotAI {
     return this.bots.find(b => b.playerIndex === playerIndex)?.sendIncome ?? 0;
   }
 
-  /** Read-only view of this bot's currently-placed towers. Used by
-   *  1v1 Versus to keep OpponentSimulation's grid in sync after
-   *  upgrades/sells. */
+  /** Read-only view of this bot's currently-placed towers. */
   getPlacedTowers(playerIndex: number): PlacedTower[] {
     const bot = this.bots.find(b => b.playerIndex === playerIndex);
     return bot ? bot.placed.slice() : [];
@@ -321,7 +324,10 @@ export class BotAI {
    *  with the policy weights supplied by the lobby (fetched from
    *  /rl-policies/). Falls back to DumbBrain if the id is unknown. */
   addBot(playerIndex: number, faction: FactionId, zoneCells: Cell[], brainId: string = 'dumb',
-         policyJSON?: PolicyWeights | null): void {
+         policyJSON?: PolicyWeights | null,
+         /** Play from an existing economy (1v1: the bot's own board, which
+          *  also pays it) instead of a private one. */
+         wallet?: { events: EventBus; economy: EconomyManager }): void {
     const factionDef = FACTIONS[faction];
     if (!factionDef) return;
 
@@ -359,8 +365,9 @@ export class BotAI {
     // 'waveStarted' on its own bus — identical to the human's
     // economy wiring — so adding a new economy event type applies
     // uniformly to both players.
-    const events = new EventBus();
-    const economy = new EconomyManager(events);
+    const events = wallet?.events ?? new EventBus();
+    const economy = wallet?.economy ?? new EconomyManager(events);
+    economy.captured = false;
 
     const state: BotState = {
       playerIndex,
@@ -368,6 +375,7 @@ export class BotAI {
       brain,
       towerPool: pool,
       candidateCells: zoneCells.slice(),
+      zoneCells: zoneCells.slice(),
       cheapestCost: pool[0].cost,
       // Stagger initial cooldowns so bots don't all fire on frame 1.
       cooldown: brain.fastBuild ? 0 : Math.random() * BASE_COOLDOWN_MS,
@@ -420,7 +428,11 @@ export class BotAI {
 
     if (this.cellsDirty) {
       for (const b of this.bots) {
-        b.candidateCells = b.candidateCells.filter(c => this.grid.canPlaceTower(c.col, c.row));
+        // With a board supplying the towers, start again from the whole zone:
+        // sold and expired towers free their cells, and mobile units never
+        // used one up.
+        const from = this.placedTowersSupplier ? b.zoneCells : b.candidateCells;
+        b.candidateCells = from.filter(c => this.grid.canPlaceTower(c.col, c.row));
       }
       this.cellsDirty = false;
     }
@@ -447,6 +459,7 @@ export class BotAI {
       // divergence between "what the brain sees as budget" and
       // "what we can actually spend".
       const budget = b.economy.gold;
+      if (this.placedTowersSupplier) b.placed = this.placedTowersSupplier();
 
       const sendOptions = this.sendOptionsSupplier?.() ?? [];
       const frontierOptions = this.frontierOptionsSupplier?.() ?? [];

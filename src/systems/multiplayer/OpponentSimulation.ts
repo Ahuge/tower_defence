@@ -8,7 +8,7 @@ import { CREEP_TYPES } from '../../data/CreepTypes';
 import { WaveDefinition } from '../../data/WaveDefinitions';
 import { DifficultyHints } from '../../data/Difficulty';
 import { MapDefinition } from '../../data/Maps';
-import { SendCreepOption } from '../../data/SendCreepTypes';
+import { OpponentBoard, OpponentCreep } from './OpponentBoard';
 
 interface SimPoison { dps: number; expiresAt: number; }
 
@@ -52,9 +52,6 @@ interface SimTower {
   rootDuration: number;   // ms
   poisonPctPerSec: number;
   poisonDuration: number;
-  goldOnHit: number;
-  goldOnHitChance: number; // 1 = always, <1 = chance-based (Void post-nerf)
-  goldOnKill: number;
   jackpotKillChance: number; // instant kill chance
   jackpotMissChance: number;
   dmgVarMin: number;      // multiplier, 1 = no variance
@@ -68,33 +65,25 @@ interface SimTower {
 }
 
 /**
- * Per-tower-per-creep combat simulation for the CPU opponent in
- * 1v1 Versus. Replaces the earlier DPS-smear approximation so
- * per-hit traits (gold_on_hit, jackpot, damage variance) credit
- * the bot's economy correctly and the opponent minimap reflects
- * a realistic creep attrition curve.
+ * Rough picture of a REMOTE HUMAN's board, for the minimap and board
+ * view: we only receive their tower messages, so this guesses the fight.
+ * Nothing here affects the match — their client owns their real lives,
+ * gold and waves. The CPU opponent has a real board instead (`CpuBoard`).
  *
  * Simplifications vs. the real `TowerManager`/`Tower` pipeline:
  *  - No projectile travel time (hits resolve immediately).
  *  - Targeting mode is always "first-in-line" (closest to the path end).
- *  - Range-bonus and growth_scaling traits are ignored (minor fidelity).
- *  - Creeps have no armor / shield / mage resistances.
- *
- * These simplifications are fine because the sim only exists to
- * drive the CPU's economy and the opponent-minimap visuals — the
- * user never directly sees the damage numbers.
+ *  - Range-bonus and growth_scaling traits are ignored.
+ *  - Creeps have no armor / shield / mage resistances, and mobile units
+ *    don't fight.
  */
-export class OpponentSimulation {
+export class OpponentSimulation implements OpponentBoard {
   grid: Grid;
   private versus: VersusManager;
   private difficulty: DifficultyHints;
   private mapDef: MapDefinition;
   creeps: SimCreep[] = [];
   private spawnQueue: { typeId: string; hp: number; speed: number }[] = [];
-  /** Sends bought between waves. They are merged into the next wave in
-   *  startWave(); enqueueing directly into spawnQueue was wrong because
-   *  startWave clears that queue and silently discarded every send. */
-  private pendingSends: SendCreepOption[] = [];
   private spawnTimer: number = 0;
   private spawnInterval: number = 500;
   paths: (PathPoint[] | null)[] = [];
@@ -102,22 +91,8 @@ export class OpponentSimulation {
 
   /** Per-cell tower combat state. Keyed `col,row`. */
   private simTowers: Map<string, SimTower> = new Map();
-  /** Monotonic sim clock (ms). Used for cooldown/status-effect timing.
-   *  Read by the opponent-board view to tell active status effects
-   *  (root / slow) from expired ones. */
-  simTime: number = 0;
-
-  /** Creeps that leaked since the last drain. For CPU-opponent 1v1,
-   *  GameScene reads these each tick and applies life loss + game-
-   *  over detection against `versus.opponentLives`. */
-  private pendingLeaks: number = 0;
-  /** Typed kills since the last drain. Used by CPU-opponent 1v1 to
-   *  credit the bot's economy. */
-  private pendingKills: { typeId: string; isBoss: boolean }[] = [];
-  /** Per-hit / per-kill gold earned since the last drain. Routed
-   *  into the CPU bot's EconomyManager so void siphon / gambler /
-   *  soul drain credit correctly. */
-  private pendingGold: number = 0;
+  /** Monotonic sim clock (ms). Used for cooldown/status-effect timing. */
+  private simTime: number = 0;
 
   constructor(versus: VersusManager, mapDef: MapDefinition, difficulty: DifficultyHints) {
     this.versus = versus;
@@ -173,7 +148,6 @@ export class OpponentSimulation {
       slowFactor: 1, slowDuration: 0,
       rootChance: 0, rootDuration: 0,
       poisonPctPerSec: 0, poisonDuration: 0,
-      goldOnHit: 0, goldOnHitChance: 1, goldOnKill: 0,
       jackpotKillChance: 0, jackpotMissChance: 0,
       dmgVarMin: 1, dmgVarMax: 1,
       auraDamageRadius: 0,
@@ -197,11 +171,6 @@ export class OpponentSimulation {
           sim.poisonPctPerSec = (tr.percentPerSec ?? 0);
           sim.poisonDuration = (tr.duration ?? 0);
           break;
-        case 'gold_on_hit':
-          sim.goldOnHit = (tr.amount ?? 0);
-          sim.goldOnHitChance = (tr.chance ?? 1);
-          break;
-        case 'gold_on_kill': sim.goldOnKill = (tr.amount ?? 0); break;
         case 'jackpot':
           sim.jackpotKillChance = (tr.killChance ?? 0);
           sim.jackpotMissChance = (tr.missChance ?? 0);
@@ -297,26 +266,6 @@ export class OpponentSimulation {
       }
     }
 
-    // Merge sends purchased during the preceding between-wave window.
-    // They are real pressure on the CPU, not cosmetic queue entries.
-    const waveTemplate = this.spawnQueue[0];
-    for (const opt of this.pendingSends) {
-      const ct = CREEP_TYPES[opt.creepType];
-      if (!ct) continue;
-      const resolved = ct.applyDifficulty(this.difficulty);
-      const count = opt.count * (ct.count || 1) * resolved.countMult;
-      const hp = waveTemplate
-        ? waveTemplate.hp
-        : Math.round(20 * ct.hpMultiplier * resolved.hpMult * this.difficulty.toughness * difficultyWaveBoost);
-      const speed = waveTemplate
-        ? waveTemplate.speed
-        : 80 * ct.speedMultiplier * resolved.speedMult;
-      for (let i = 0; i < count; i++) {
-        this.spawnQueue.push({ typeId: opt.creepType, hp, speed });
-      }
-    }
-    this.pendingSends = [];
-
     this.spawnInterval = waveDef.spawnInterval || 500;
     this.spawnTimer = 0;
     this.waveActive = true;
@@ -370,7 +319,7 @@ export class OpponentSimulation {
       }
       if (pDps > 0) {
         c.hp -= pDps * deltaSec;
-        if (c.hp <= 0) this.killCreep(c, null);
+        if (c.hp <= 0) c.alive = false;
       }
     }
 
@@ -406,7 +355,6 @@ export class OpponentSimulation {
       if (c.rootUntil > this.simTime) continue;
       if (c.pathIndex >= c.path.length) {
         c.reached = true;
-        this.pendingLeaks++;
         continue;
       }
       const target = c.path[c.pathIndex];
@@ -451,7 +399,7 @@ export class OpponentSimulation {
   }
 
   /** Resolve a shot from `t` against `target`. Applies damage,
-   *  variance, splash, status effects, per-hit gold. */
+   *  variance, splash, status effects. */
   private fire(t: SimTower, target: SimCreep): void {
     // Jackpot — instant kill / miss dice roll. Kill slice is
     // quartered against bosses (×0.25) to match the real jackpot
@@ -461,11 +409,9 @@ export class OpponentSimulation {
       const r = Math.random();
       if (r < killChance) {
         this.applyHit(t, target, target.hp + 1);
-        this.creditGoldOnHit(t);
         return;
       }
       if (r < killChance + t.jackpotMissChance) {
-        this.creditGoldOnHit(t); // counts as a shot
         return;
       }
     }
@@ -484,11 +430,10 @@ export class OpponentSimulation {
         if (dx * dx + dy * dy <= r2) this.applyHit(t, c, dmg);
       }
     }
-    this.creditGoldOnHit(t);
   }
 
   /** Apply a single hit's damage + on-hit debuffs to a creep.
-   *  Credits gold_on_kill through the bot's event path. */
+   */
   private applyHit(t: SimTower, c: SimCreep, dmg: number): void {
     c.hp -= dmg;
     if (t.slowDuration > 0 && t.slowFactor < 1) {
@@ -502,50 +447,21 @@ export class OpponentSimulation {
       const dps = c.maxHp * t.poisonPctPerSec;
       c.poisons.push({ dps, expiresAt: this.simTime + t.poisonDuration });
     }
-    if (c.hp <= 0) this.killCreep(c, t);
-  }
-
-  /** Mark a creep dead and credit any per-kill gold from the
-   *  killing tower (Soul Drain). */
-  private killCreep(c: SimCreep, killer: SimTower | null): void {
-    if (!c.alive) return;
-    c.alive = false;
-    this.pendingKills.push({ typeId: c.typeId, isBoss: c.isBoss });
-    if (killer && killer.goldOnKill > 0) {
-      this.pendingGold += killer.goldOnKill;
-    }
-  }
-
-  private creditGoldOnHit(t: SimTower): void {
-    if (t.goldOnHit > 0) {
-      if (t.goldOnHitChance >= 1 || Math.random() < t.goldOnHitChance) {
-        this.pendingGold += t.goldOnHit;
-      }
-    }
+    if (c.hp <= 0) c.alive = false;
   }
 
   isWaveActive(): boolean {
     return this.waveActive;
   }
 
-  /** Drain accumulated leaks/kills/gold since the last call. */
-  drainEvents(): { leaks: number; kills: { typeId: string; isBoss: boolean }[]; goldEarned: number } {
-    const out = {
-      leaks: this.pendingLeaks,
-      kills: this.pendingKills,
-      goldEarned: this.pendingGold,
-    };
-    this.pendingLeaks = 0;
-    this.pendingKills = [];
-    this.pendingGold = 0;
-    return out;
+  creepTypeId(creep: OpponentCreep): string { return (creep as SimCreep).typeId; }
+
+  creepStatus(creep: OpponentCreep): 'root' | 'slow' | 'poison' | null {
+    const c = creep as SimCreep;
+    if (c.rootUntil > this.simTime) return 'root';
+    if (c.slowFactor < 1) return 'slow';
+    return c.poisons.length > 0 ? 'poison' : null;
   }
 
-  /** Queue extra creeps for the CPU side — the shadow-sim equivalent
-   *  of `SendManager.queueSend`. */
-  enqueueSend(opt: SendCreepOption): void {
-    const ct = CREEP_TYPES[opt.creepType];
-    if (!ct) return;
-    this.pendingSends.push(opt);
-  }
+  towerPosition(): null { return null; }
 }

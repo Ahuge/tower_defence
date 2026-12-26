@@ -204,6 +204,8 @@ interface TestHook {
   /** Snapshot the VS CPU opponent: its brain id, the policySchema of the
    *  RL policy it was handed (null for heuristic brains) and the towers
    *  it has placed so far. Null outside a CPU versus match. */
+  /** The raw GameScene, for tools that time or poke at internals. */
+  getGameScene: () => unknown;
   getCpuOpponentStatus: () => null | {
     brainId: string | null;
     policySchema: number | null;
@@ -580,6 +582,7 @@ export function installTestHook(): void {
       c.playerFactions.forEach((fac, slot) => { factions[slot] = fac; });
       return { botSlots: [...c.botSlots], playerFactions: factions };
     },
+    getGameScene: () => UIBridge.getGame()?.scene.getScene('GameScene') ?? null,
     getCpuOpponentStatus: () => {
       const game = UIBridge.getGame();
       const scene = game?.scene.getScene('GameScene') as unknown as {

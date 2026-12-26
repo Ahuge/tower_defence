@@ -58,6 +58,8 @@ import { BotAI } from '../systems/bots/BotAI';
 import type { PolicyWeights } from '../systems/bots/brains/RLBrain';
 import { loadScorerModel } from '../systems/bots/brains/scorerModelLoader';
 import { OpponentSimulation } from '../systems/multiplayer/OpponentSimulation';
+import { OpponentBoard } from '../systems/multiplayer/OpponentBoard';
+import { CpuBoard } from '../systems/multiplayer/CpuBoard';
 import { OpponentMinimap } from '../ui/OpponentMinimap';
 import { CircleLeakHandler } from '../systems/CircleLeakHandler';
 import { SidebarOverlay } from '../ui/SidebarOverlay';
@@ -240,14 +242,10 @@ export class GameScene extends Phaser.Scene {
   // (needs playerFactions + zone data).
   circleBotAI: BotAI | null = null;
   cpuOpponentAI: BotAI | null = null;
-  /** CPU-side frontier uses the real FrontierManager, not the old flat
-   *  income approximation, so trained manage actions have live state. */
-  private _cpuFrontierMgr: FrontierManager | null = null;
-  private _cpuFrontierIncome: IncomeManager | null = null;
   /** Sends the human has bought for the CPU's current wave. Public to
-   *  the CPU policy; cleared when the shadow sim starts the wave. */
+   *  the CPU policy; cleared when its board starts the wave. */
   private _cpuIncomingSendIds: string[] = [];
-  /** Wave number the CPU opponent's shadow sim has most recently
+  /** Wave number the CPU opponent's board has most recently
    *  completed. Guards against re-firing `wave_cleared` every frame
    *  while the countdown is ticking between waves. */
   private _cpuLastClearedWave: number = 0;
@@ -265,7 +263,9 @@ export class GameScene extends Phaser.Scene {
   private _circleSyncTimer: number = 0;
   sidebarOverlay: SidebarOverlay | null = null;
   opponentMinimap: OpponentMinimap | null = null;
-  opponentSim: OpponentSimulation | null = null;
+  opponentSim: OpponentBoard | null = null;
+  /** Set in VS CPU only (then it is also `opponentSim`). */
+  cpuBoard: CpuBoard | null = null;
   viewingOpponent: boolean = false;
   arenaManager: ArenaManager | null = null;
   private creepCounter: Phaser.GameObjects.Text | null = null;
@@ -913,10 +913,9 @@ export class GameScene extends Phaser.Scene {
     this.opponentMinimap = null;
     GameUIStore.setOpponentMinimapVisible(false);
     this.opponentSim = null;
+    this.cpuBoard = null;
     this.viewingOpponent = false;
     this.cpuOpponentAI = null;
-    this._cpuFrontierMgr = null;
-    this._cpuFrontierIncome = null;
     this._cpuIncomingSendIds = [];
     this._cpuLastClearedWave = 0;
     this._attackerCpuBotAI = null;
@@ -1538,9 +1537,9 @@ export class GameScene extends Phaser.Scene {
       canStartWave: () => !!this.currentPath,
       onWaveStart: (wave, waveNum, totalWaves) => {
         this.towerMgr.spawnBroodMotherSwarmlings();
-        this.opponentSim?.startWave(wave);
+        this.opponentSim?.startWave(wave, waveNum);
         // The CPU policy could see human sends while planning this wave;
-        // once the shadow sim consumes them, they are no longer pending.
+        // once its board consumes them, they are no longer pending.
         this._cpuIncomingSendIds = [];
         const creepTypes = [...new Set(wave.groups.map(g => g.creepType))];
         this.eventLog.waveStarted(waveNum, totalWaves, creepTypes);
@@ -1550,7 +1549,6 @@ export class GameScene extends Phaser.Scene {
         // Fan waveStarted out to bot economies — they subscribe
         // on their own EventBus instances, not the shared one.
         this.circleBotAI?.creditWaveStart(waveNum);
-        this.cpuOpponentAI?.creditWaveStart(waveNum);
         this._attackerCpuBotAI?.creditWaveStart(waveNum);
         this.gameMode.onWaveStart?.(wave, waveNum);
         // Boss-wave banner — only on `isBoss: true`. Title rolls up the
@@ -1813,8 +1811,7 @@ export class GameScene extends Phaser.Scene {
           case 'tower_placed':
           case 'tower_sold':
           case 'tower_upgraded':
-            // Rebuild opponent simulation grid when their towers change
-            this.opponentSim?.rebuildGrid();
+            if (this.opponentSim instanceof OpponentSimulation) this.opponentSim.rebuildGrid();
             break;
           case 'chat':
             this.eventLog.gameMessage(`[OPP] ${msg.text}`);
@@ -1833,15 +1830,9 @@ export class GameScene extends Phaser.Scene {
       });
       // Tells the DOM sidebar to keep its top-right corner clear on phone.
       GameUIStore.setOpponentMinimapVisible(true);
-      // Create opponent simulation
-      this.opponentSim = new OpponentSimulation(this.versus, this.getMapDef(), this.difficultyHints);
-
-      // CPU opponent (local, no networking): spin up a BotAI that
-      // places/upgrades/sells on the opponent's shadow grid and
-      // publishes each action as a synthetic tower_* message via
-      // `versus.injectFromCpu`, so the existing opponent pipeline
-      // (opponentTowers, opponentSim.rebuildGrid) stays the single
-      // source of truth for the CPU's board.
+      // CPU opponent (local, no networking): a real second board played by
+      // a BotAI. A remote human's board is only guessed at, from their
+      // tower messages.
       if (this.versus.cpuOpponent) {
         // RL CPU brains place cells with the imitation scorer. The lobby
         // preloads it when you pick the brain, but a default CPU brain
@@ -1853,6 +1844,8 @@ export class GameScene extends Phaser.Scene {
           void loadScorerModel(this.versus.cpuFaction);
         }
         this.setupCpuOpponent();
+      } else {
+        this.opponentSim = new OpponentSimulation(this.versus, this.getMapDef(), this.difficultyHints);
       }
 
       // Wire versus into the game mode context so sends go to opponent
@@ -2873,161 +2866,47 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * 1v1 Versus CPU opponent setup. Builds a private grid + BotAI
-   * whose place/upgrade/sell operations synthesize `tower_*`
-   * messages into the VersusManager — from the rest of the scene's
-   * point of view, an invisible peer is playing on the other side.
-   * Cheap: the CPU side is not a real Phaser simulation, just the
-   * existing OpponentSimulation driven by the bot's placements.
+   * 1v1 Versus CPU opponent setup: a `CpuBoard` (the real game systems,
+   * undrawn) and a BotAI playing on it. The board owns the CPU's gold,
+   * towers, creeps, lives and frontier, and publishes what the player can
+   * see into VersusManager.
    */
   private setupCpuOpponent(): void {
-    if (!this.versus || !this.opponentSim) return;
+    if (!this.versus) return;
     const CPU_INDEX = 1; // arbitrary non-0 index — the human is 0
     const cpuFaction = this.versus.cpuFaction as FactionId;
-    const cpuGrid = new Grid(this.getMapDef());
-    // Real frontier state for the CPU: purchase, growth/dig/gamble and
-    // overcharge all use the same manager as the human. Only the payout
-    // is routed into the bot's private economy.
-    const cpuFrontierEvents = new EventBus();
-    this._cpuFrontierIncome = new IncomeManager(cpuFrontierEvents);
-    this._cpuFrontierIncome.baseIncome = 0;
-    this._cpuFrontierMgr = new FrontierManager(cpuFrontierEvents, this._cpuFrontierIncome, cpuFaction);
-    // Full-grid candidate set — unlike Circle Co-op, no zone
-    // restriction. Every placeable cell is fair game for the bot.
-    const candidates: { col: number; row: number }[] = [];
-    for (let r = 0; r < cpuGrid.cells.length; r++) {
-      for (let c = 0; c < cpuGrid.cells[r].length; c++) {
-        if (cpuGrid.canPlaceTower(c, r)) candidates.push({ col: c, row: r });
-      }
-    }
-
-    // Synthesise `tower_placed` / `tower_upgraded` / `tower_sold`
-    // into the VersusManager so OpponentSimulation + minimap see
-    // the bot's board as though a real remote peer were playing it.
-    const injectPlaced = (towerId: string, col: number, row: number) => {
-      this.versus!.injectFromCpu({ type: 'tower_placed', towerId, col, row });
-    };
-    const injectUpgraded = (col: number, row: number, level: number) => {
-      this.versus!.injectFromCpu({ type: 'tower_upgraded', col, row, level });
-    };
-    const injectSold = (col: number, row: number) => {
-      this.versus!.injectFromCpu({ type: 'tower_sold', col, row });
-    };
-
-    // Helper to look up the last-placed tower def for deriving
-    // upgrade cost / sell value + any branches available at the
-    // current upgrade point. Without a live Tower instance we work
-    // directly off the TowerType definitions.
-    const derive = (towerId: string, level: number) => {
-      const def = TOWER_TYPES[towerId];
-      if (!def) return { upgradeCost: 0, sellValue: 0, upgradeBranches: [], branchUpgradeCosts: {} };
-      const upg = def.upgrades[level - 1];
-      const totalCost = def.cost + def.upgrades.slice(0, level - 1).reduce((s, u) => s + u.cost, 0);
-      const branches = upg?.branches ?? [];
-      const branchUpgradeCosts: Record<string, number> = {};
-      for (const b of branches) {
-        const target = TOWER_TYPES[b.transformsTo];
-        if (target) branchUpgradeCosts[b.id] = target.cost;
-      }
-      return {
-        upgradeCost: upg?.cost ?? 0,
-        sellValue: Math.round(totalCost * 0.75),
-        upgradeBranches: branches.map(b => b.id),
-        branchUpgradeCosts,
-      };
-    };
+    const board = new CpuBoard(this.versus, {
+      faction: cpuFaction,
+      mapDef: this.getMapDef(),
+      difficulty: this.difficultyHints,
+      seed: this.versus.sharedSeed,
+      waves: this.waves,
+    });
+    this.cpuBoard = board;
+    this.opponentSim = board;
+    const sim = board.sim;
 
     this.cpuOpponentAI = new BotAI(
-      cpuGrid,
-      (_botIdx, col, row, towerType) => {
-        if (!cpuGrid.canPlaceTower(col, row)) return { ok: false, upgradeCost: 0, sellValue: 0 };
-        cpuGrid.placeTower(col, row);
-        injectPlaced(towerType.id, col, row);
-        this.opponentSim?.rebuildGrid();
-        this.cpuOpponentAI?.invalidate();
-        // derive() returns both the linear next-upgrade cost AND any
-        // branch info — surfaces Bramble → Razor for the brain.
-        const stats = derive(towerType.id, 1);
-        return { ok: true, ...stats };
-      },
+      sim.grid,
+      (_botIdx, col, row, towerType) => board.place(col, row, towerType),
       () => this.currentWave,
-      () => this.versus?.opponentLives ?? 0,
-      () => {
-        // Supply every entry→exit path on the CPU grid so the
-        // brain's maze/DPS scoring runs against the right graph.
-        const paths: (PathPoint[] | null)[] = [];
-        for (const entry of cpuGrid.entries) {
-          for (const exit of cpuGrid.exits) {
-            paths.push(findPath(cpuGrid, entry, exit));
-          }
-        }
-        return paths;
-      },
-      (_botIdx, col, row, branchId) => {
-        const t = this.versus!.opponentTowers.find(x => x.col === col && x.row === row);
-        if (!t) return { ok: false, newLevel: 0, nextUpgradeCost: 0, sellValue: 0 };
-        const def = TOWER_TYPES[t.towerId];
-        if (!def) return { ok: false, newLevel: t.level, nextUpgradeCost: 0, sellValue: 0 };
-        const upg = def.upgrades[t.level - 1];
-        if (!upg) return { ok: false, newLevel: t.level, nextUpgradeCost: 0, sellValue: 0 };
-        // Branch path: swap the stored towerId so subsequent
-        // upgrades pull from the target TowerType's ladder.
-        if (branchId && upg.branches) {
-          const branch = upg.branches.find(b => b.id === branchId);
-          const target = branch ? TOWER_TYPES[branch.transformsTo] : null;
-          if (!target) return { ok: false, newLevel: t.level, nextUpgradeCost: 0, sellValue: 0 };
-          t.towerId = target.id;
-          t.level = upg.level;
-          injectUpgraded(col, row, t.level);
-          this.versus!.injectFromCpu({ type: 'tower_upgraded', col, row, level: t.level, branch: branchId });
-          const stats = derive(t.towerId, t.level);
-          return {
-            ok: true, newLevel: t.level,
-            nextUpgradeCost: stats.upgradeCost, sellValue: stats.sellValue,
-            upgradeBranches: stats.upgradeBranches, branchUpgradeCosts: stats.branchUpgradeCosts,
-          };
-        }
-        // Default (linear) path.
-        t.level += 1;
-        injectUpgraded(col, row, t.level);
-        const stats = derive(t.towerId, t.level);
-        return {
-          ok: true, newLevel: t.level,
-          nextUpgradeCost: stats.upgradeCost, sellValue: stats.sellValue,
-          upgradeBranches: stats.upgradeBranches, branchUpgradeCosts: stats.branchUpgradeCosts,
-        };
-      },
-      (_botIdx, col, row) => {
-        const idx = this.versus!.opponentTowers.findIndex(x => x.col === col && x.row === row);
-        if (idx < 0) return 0;
-        const t = this.versus!.opponentTowers[idx];
-        const def = TOWER_TYPES[t.towerId];
-        if (!def) return 0;
-        const totalCost = def.cost + def.upgrades.slice(0, t.level - 1).reduce((s, u) => s + u.cost, 0);
-        const refund = Math.round(totalCost * 0.75);
-        cpuGrid.removeTower(col, row);
-        injectSold(col, row);
-        this.opponentSim?.rebuildGrid();
-        this.cpuOpponentAI?.invalidate();
-        return refund;
-      },
+      () => sim.lives,
+      () => sim.allPaths,
+      (_botIdx, col, row, branchId) => board.upgrade(col, row, branchId ?? null),
+      (_botIdx, col, row) => board.sell(col, row),
     );
+    board.onTowersChanged = () => this.cpuOpponentAI?.invalidate();
     this.cpuOpponentAI.setMatchContext({
       mapId: this.mapId,
       matchMode: this.matchMode === 'endless' ? 'endless' : 'standard',
       waveCap: this.matchMode === 'endless' ? 60 : (this.waves?.length ?? this.waveCount ?? 30),
     });
-    this.cpuOpponentAI.addBot(CPU_INDEX, this.versus.cpuFaction as FactionId, candidates, this.versus.cpuBrainId,
-      this.versus.cpuPolicy as PolicyWeights | null);
+    this.cpuOpponentAI.addBot(CPU_INDEX, cpuFaction, sim.candidateCells(), this.versus.cpuBrainId,
+      this.versus.cpuPolicy as PolicyWeights | null, { events: sim.events, economy: sim.economy });
 
-    // Wire the meta economy: sends + frontier buildings. The human's
-    // sends land on the CPU's shadow sim (so send is no longer
-    // cosmetic in CPU matches), and the bot can purchase its own
-    // sends / frontier to build income and pressure the human.
+    // Wire the meta economy: the bot can buy sends (pressure on the human)
+    // and frontier buildings (income).
     this.cpuOpponentAI.setMetaCallbacks({
-      // Human sends land on CPU shadow sim.
-      // (Wired on versus below — this block only sets up the bot's
-      // purchase pipeline; receiving happens via cpuSendReceiver.)
       sendCb: (_idx, optionId, _cost, income) => {
         const opt = SEND_OPTIONS.find(o => o.id === optionId);
         if (!opt) return false;
@@ -3037,32 +2916,17 @@ export class GameScene extends Phaser.Scene {
         this.sendMgr.queueSend(opt);
         this.eventLog.gameMessage(`CPU sent ${opt.name}!`);
         this.versus!.sendsReceived++;
-        this.cpuOpponentAI?.addSendIncome(1, income);
+        this.cpuOpponentAI?.addSendIncome(CPU_INDEX, income);
+        sim.income.addSendBonus(income);
         return true;
       },
       frontierCb: (_idx, buildingId) => {
-        const b = this._cpuFrontierMgr?.availableBuildings.find(b => b.id === buildingId);
-        if (!b || !this._cpuFrontierMgr) return false;
-        this._cpuFrontierMgr.purchaseBuilding(b);
+        const b = sim.frontier.availableBuildings.find(b => b.id === buildingId);
+        if (!b || !sim.buyFrontier(buildingId, true)) return false;
         this.eventLog.gameMessage(`CPU built ${b.name} (+${b.baseIncome}g/wave).`);
         return true;
       },
-      frontierActionCb: (_idx, action, target) => {
-        const mgr = this._cpuFrontierMgr;
-        if (!mgr) return false;
-        let gold = 0;
-        if (target.defId) {
-          if (action === 'overcharge') gold = mgr.overchargeAllOfType(target.defId);
-          else if (action === 'dig') mgr.digAllOfType(target.defId);
-          else gold = mgr.harvestAllOfType(target.defId);
-        } else if (target.idx !== undefined) {
-          if (action === 'overcharge') gold = mgr.overchargeBuilding(target.idx);
-          else if (action === 'dig') mgr.digDeeper(target.idx);
-          else gold = mgr.harvestGrowth(target.idx);
-        }
-        if (gold > 0) this.cpuOpponentAI?.creditGold(1, gold);
-        return true;
-      },
+      frontierActionCb: (_idx, action, target) => sim.manageFrontier(action, target),
       sendOpts: () => {
         const wave = this.currentWave;
         return SEND_OPTIONS.map(opt => ({
@@ -3072,17 +2936,9 @@ export class GameScene extends Phaser.Scene {
           unlocked: wave >= opt.unlockWave,
         }));
       },
-      frontierOpts: () => (this._cpuFrontierMgr?.availableBuildings ?? [])
-        .map(b => ({ id: b.id, cost: b.cost, income: b.baseIncome })),
-      frontierOwned: () => (this._cpuFrontierMgr?.getActiveBuildings() ?? []).map(b => ({
-        id: b.def.id,
-        cost: b.def.cost,
-        income: b.def.baseIncome,
-        mechanic: b.def.mechanic,
-        growthStacks: b.growthStacks,
-        digLevel: b.digLevel,
-        dormantWaves: b.dormantWaves,
-      })),
+      frontierOpts: () => sim.frontierOptions(),
+      frontierOwned: () => sim.frontierOwned(),
+      placedTowers: () => sim.placedTowers(),
       upcomingWaves: () => this.waves.slice(this.currentWave, this.currentWave + 3),
       versusState: () => {
         const counts = new Map<string, number>();
@@ -3095,16 +2951,16 @@ export class GameScene extends Phaser.Scene {
         };
       },
       betweenWaves: () => this.betweenWaves,
-      buildPhase: () => this.betweenWaves && !this.opponentSim?.isWaveActive(),
+      buildPhase: () => this.betweenWaves && !board.isWaveActive(),
     });
 
-    // Install the send receiver so the human's `versus.send` for
-    // `send_purchased` actually lands on the CPU's shadow sim.
+    // The human's `versus.send` for `send_purchased` lands on the CPU's
+    // board with its next wave.
     this.versus.cpuSendReceiver = (sendOptionId) => {
       const opt = SEND_OPTIONS.find(o => o.id === sendOptionId);
       if (opt) {
         this._cpuIncomingSendIds.push(sendOptionId);
-        this.opponentSim?.enqueueSend(opt);
+        sim.sendMgr.queueSend(opt);
       }
     };
 
@@ -4492,49 +4348,24 @@ export class GameScene extends Phaser.Scene {
         this.drawOpponentView();
       }
 
-      // CPU opponent: tick the bot AI, then drain shadow-sim events
-      // (leaks → opponentLives down, kills → bot economy + wave
-      // progress). All state changes flow through versus via
-      // injectFromCpu so the existing opponent pipeline stays
-      // authoritative.
+      // CPU opponent: its board has just advanced (gold, lives and wave
+      // included), so let the bot act, then report its progress through
+      // VersusManager as a remote peer would.
       if (this.versus.cpuOpponent && this.cpuOpponentAI) {
-        const { leaks, kills, goldEarned } = this.opponentSim?.drainEvents() ?? { leaks: 0, kills: [], goldEarned: 0 };
-        if (leaks > 0) {
-          const boss = kills.some(k => k.isBoss);
-          const cost = boss ? 5 : 1;
-          const newLives = Math.max(0, (this.versus.opponentLives ?? 0) - leaks * cost);
-          this.versus.injectFromCpu({ type: 'lives_update', lives: newLives });
-          if (newLives <= 0 && !this.versus.opponentGameOver) {
-            this.versus.injectFromCpu({
-              type: 'game_over', won: false,
-              stats: { damageDealt: 0, creepsKilled: 0, towersBuilt: 0, goldSpent: 0, goldEarned: 0, timePlayed: 0 } as any,
-              wave: this.currentWave, lives: 0,
-              sendsSent: 0, sendsReceived: 0,
-            });
-          }
+        if (this.versus.opponentLives <= 0 && !this.versus.opponentGameOver) {
+          this.versus.injectFromCpu({
+            type: 'game_over', won: false,
+            stats: { damageDealt: 0, creepsKilled: 0, towersBuilt: 0, goldSpent: 0, goldEarned: 0, timePlayed: 0 } as any,
+            wave: this.currentWave, lives: 0,
+            sendsSent: 0, sendsReceived: 0,
+          });
         }
-        if (kills.length > 0) {
-          // Approximate gold reward per creep — mirrors the human's
-          // killGold curve (falls off slightly each 10 waves). Boss
-          // kills pay ~5× a trash kill.
-          const baseGold = Math.max(2, 4 - Math.floor(this.currentWave / 10));
-          for (const k of kills) {
-            this.cpuOpponentAI.creditKill(1, k.isBoss ? baseGold * 5 : baseGold);
-          }
-        }
-        // Per-hit / per-kill gold from the shadow sim — covers void
-        // siphon, gambler jackpot, soul drain etc. that the earlier
-        // DPS-smear simulation couldn't credit.
-        if (goldEarned > 0) {
-          this.cpuOpponentAI.creditGold(1, goldEarned);
-        }
-        // After the credits above, so a wave's last kills are spendable.
         this.cpuOpponentAI.tick(delta);
         // Checked every frame: starting a countdown clears both ready flags.
         if (this.versus.waveTimerActive && !this.versus.opponentReady && this.cpuOpponentAI.isReadyForWave(1)) {
           this.versus.injectFromCpu({ type: 'wave_ready' });
         }
-        // If the shadow sim finished its wave (no queue, no creeps,
+        // If the CPU's board finished its wave (no queue, no creeps,
         // not active) and we haven't already fired `wave_cleared`
         // for this wave, synth wave_cleared so the 1v1
         // wave-sync flow progresses as if the remote player had
@@ -5526,7 +5357,7 @@ export class GameScene extends Phaser.Scene {
       for (const spr of this._opponentSprites) spr.destroy();
       this._opponentSprites = [];
 
-      for (const t of this.versus.opponentTowers) {
+      for (const [index, t] of this.versus.opponentTowers.entries()) {
         const towerDef = TOWER_TYPES[t.towerId];
         const x = gridLeftX(t.col) + TILE_SIZE / 2;
         const y = t.row * TILE_SIZE + TILE_SIZE / 2;
@@ -5541,6 +5372,7 @@ export class GameScene extends Phaser.Scene {
           spr.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
           spr.setAlpha(0.85);
           this._opponentSprites.push(spr);
+          spr.setData('towerIndex', index);
         } else {
           // Fallback: colored square
           const color = towerDef?.color ?? 0xffffff;
@@ -5551,6 +5383,12 @@ export class GameScene extends Phaser.Scene {
           this.opponentOverlay.strokeRect(x - s, y - s, s * 2, s * 2);
         }
       }
+    }
+
+    // The CPU's mobile units really walk about, so follow them.
+    for (const spr of this._opponentSprites) {
+      const pos = this.opponentSim?.towerPosition(spr.getData('towerIndex'));
+      if (pos) spr.setPosition(pos.x, pos.y);
     }
 
     // Level pips along each tower's bottom edge so an upgraded tower
@@ -5565,7 +5403,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Creeps from the shadow sim: real sprites when the sheet is loaded,
+    // Creeps on the opponent's board: real sprites when the sheet is loaded,
     // otherwise a tinted dot. Sprites are keyed by creep object so they
     // track each creep instead of being recreated every frame.
     const ready = this.opponentCreepSpritesReady();
@@ -5579,9 +5417,10 @@ export class GameScene extends Phaser.Scene {
 
         let spr = this._opponentCreepSprites.get(creep);
         if (ready && !spr) {
-          spr = createCreepSprite(this, this.creepFaction, creep.typeId, creep.x, creep.y) ?? undefined;
+          const typeId = this.opponentSim.creepTypeId(creep);
+          spr = createCreepSprite(this, this.creepFaction, typeId, creep.x, creep.y) ?? undefined;
           if (spr) {
-            spr.setScale(getCreepSpriteScale(creep.typeId)).setAlpha(0.9).setDepth(22);
+            spr.setScale(getCreepSpriteScale(typeId)).setAlpha(0.9).setDepth(22);
             this._opponentCreepSprites.set(creep, spr);
           }
         }
@@ -5590,9 +5429,10 @@ export class GameScene extends Phaser.Scene {
           else if (spr.x < creep.x) spr.setFlipX(false);
           spr.setPosition(creep.x, creep.y);
           spr.clearTint();
-          if (creep.rootUntil > this.opponentSim.simTime) spr.setTint(0xffffff);
-          else if (creep.slowFactor < 1) spr.setTint(0x6688cc);
-          else if (creep.poisons.length > 0) spr.setTint(0x44cc22);
+          const status = this.opponentSim.creepStatus(creep);
+          if (status === 'root') spr.setTint(0xffffff);
+          else if (status === 'slow') spr.setTint(0x6688cc);
+          else if (status === 'poison') spr.setTint(0x44cc22);
         } else {
           this.opponentOverlay.fillStyle(creep.color, 0.85);
           this.opponentOverlay.fillCircle(creep.x, creep.y, drawSize);
@@ -6026,16 +5866,7 @@ export class GameScene extends Phaser.Scene {
     // Fan waveCleared out to bot economies so they get the same
     // bonus via their own EconomyManager subscriptions.
     this.circleBotAI?.creditWaveClear(waveNum);
-    this.cpuOpponentAI?.creditWaveClear(waveNum);
     this._attackerCpuBotAI?.creditWaveClear(waveNum);
-    // CPU frontier uses the real manager: pay steady income plus this
-    // wave's dig/grow/gamble bonus into the bot's private economy.
-    if (this._cpuFrontierMgr && this._cpuFrontierIncome) {
-      const frontierBonus = this._cpuFrontierMgr.onWaveEnd(waveNum);
-      this._cpuFrontierMgr.rotateRandomFrontier();
-      const frontierIncome = this._cpuFrontierIncome.frontierIncome + frontierBonus;
-      if (frontierIncome > 0) this.cpuOpponentAI?.creditGold(1, frontierIncome);
-    }
     this.eventLog.waveCleared(waveNum, this.incomeMgr.getWaveIncome());
     this.statsTracker.recordWaveCompleted();
 
