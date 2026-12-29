@@ -94,7 +94,7 @@ import {
   StructuredRLAction, RLActionMasks, RLFrontierManageAction,
   upgradeChoices, frontierManageActions,
   RL_HEAD_NAMES, RL_HEAD_SIZES, RL_HEAD_PARENTS, RL_KIND_HEADS, RLHeadName,
-  encodeStructuredAction, decodeStructuredAction, RLActionKind,
+  encodeStructuredAction, decodeStructuredAction, flattenStructuredMasks, RLActionKind,
 } from '../learning/RLActionContract';
 
 /** Arcane tower ids in action order (actions 0-6). Costs from
@@ -939,6 +939,44 @@ export interface SoftHeadDistributions {
   manageActionMasks?: number[][];
 }
 
+/** A hand-written or searched build plan, expressed in the policy's own
+ *  masked action space so its games can be used as training labels. */
+export interface ScriptedPlan {
+  acts: boolean;
+  /** Head indices in RL_HEAD_NAMES order, or null to defer to the policy. */
+  heads(
+    ctx: BotContext, masks: RLActionMasks,
+    maskFor: (head: RLHeadName, parentIdx: number) => number[],
+    pickCell: (tower: TowerType, zone: number) => { col: number; row: number } | null,
+  ): number[] | null;
+  /** The action that was really played, whoever chose it. */
+  played(ctx: BotContext, action: StructuredRLAction, spent: number): void;
+}
+
+/** One-hot SoftHeadDistributions for a scripted action. */
+function oneHotSoft(
+  heads: readonly number[],
+  maskFor: (head: RLHeadName, parentIdx: number) => number[],
+): SoftHeadDistributions {
+  const at = (h: RLHeadName) => heads[RL_HEAD_NAMES.indexOf(h)];
+  const hot = (h: RLHeadName) => Array.from({ length: RL_HEAD_SIZES[h] }, (_, i) => (i === at(h) ? 1 : 0));
+  const flat = (h: RLHeadName) => (at(h) < 0 ? [] : hot(h));
+  const child = (h: RLHeadName, p: RLHeadName, mask: boolean) =>
+    Array.from({ length: RL_HEAD_SIZES[p] }, (_, i) =>
+      (at(h) < 0 || i !== at(p) ? [] : mask ? maskFor(h, i) : hot(h)));
+  return {
+    kind: hot('kind'), buildTower: flat('buildTower'), upgradeTarget: flat('upgradeTarget'),
+    sellTarget: flat('sellTarget'), send: flat('send'), frontierBuy: flat('frontierBuy'),
+    manageTarget: flat('manageTarget'),
+    buildZone: child('buildZone', 'buildTower', false),
+    branch: child('branch', 'upgradeTarget', false),
+    manageAction: child('manageAction', 'manageTarget', false),
+    buildZoneMasks: child('buildZone', 'buildTower', true),
+    branchMasks: child('branch', 'upgradeTarget', true),
+    manageActionMasks: child('manageAction', 'manageTarget', true),
+  };
+}
+
 export interface RLBrainOptions {
   /** Faction to play (default 'arcane'). Must have an entry in
    *  RL_FACTION_TOWERS. */
@@ -987,6 +1025,10 @@ export interface RLBrainOptions {
    *  version) and the recorded heads / mask / soft / value become ITS
    *  answers, while `policyPath` keeps driving the match. */
   teacherPolicyPath?: string;
+  /** Schema-2: a scripted build plan that labels every decision instead of a
+   *  teacher network. With `acts` it also plays the match; without, the
+   *  policy plays and the plan only answers what it would have done. */
+  scripted?: ScriptedPlan;
   /** Schema-2: record trajectory states in this layout instead of the
    *  acting policy's own (e.g. v9 states from a v2 teacher's games). */
   recordStateVersion?: RLStructuredStateVersion;
@@ -1250,6 +1292,7 @@ export class RLBrain implements BotBrain {
   private disabledKinds: readonly RLActionKind[] = [];
   private structuredStateVersion: RLStructuredStateVersion = 1;
   private teacher: PolicyWeights | null = null;
+  private scripted: ScriptedPlan | null = null;
   private recordStateVersion: RLStructuredStateVersion | null = null;
   /** Last schema-2 state vector fed to the policy (read by the e2e test hook). */
   lastStructuredState: number[] | null = null;
@@ -1308,6 +1351,7 @@ export class RLBrain implements BotBrain {
       this.applyPolicyShape();
     }
     this.recordStateVersion = options.recordStateVersion ?? null;
+    this.scripted = options.scripted ?? null;
     if (options.teacherPolicyPath) {
       const teacher = loadPolicyCached(options.teacherPolicyPath);
       if (derivePolicyShape(teacher).policySchema !== RL_POLICY_SCHEMA_STRUCTURED_V2 ||
@@ -1595,6 +1639,9 @@ export class RLBrain implements BotBrain {
         soft: this.recordSoftTargets && !this.teacher,
       },
     );
+    const planned = this.scripted?.heads(ctx, masks, maskFor,
+      (tower, zone) => this.pickCellInZone(ctx, tower, zone)) ?? null;
+    if (planned && this.scripted!.acts) sample.heads = planned;
     // Teacher labels are computed before the action is applied, on the
     // same board and masks. Greedy, so no RNG is consumed.
     const label = this.teacher && this.recordTrajectory
@@ -1658,6 +1705,7 @@ export class RLBrain implements BotBrain {
     this.structuredStats.decisions++;
     if (!resolved) this.structuredStats.downgraded++;
     const decision: BotDecision = resolved ?? { kind: 'skip' };
+    const playedAction: StructuredRLAction = resolved ? action : { kind: 'wait' };
 
     let spent = 0;
     let refunded = 0;
@@ -1702,6 +1750,8 @@ export class RLBrain implements BotBrain {
       this.shapingByCell.delete(key);
     }
 
+    this.scripted?.played(ctx, playedAction, spent);
+
     if (this.recordTrajectory) {
       const downgraded = !resolved;
       const executedHeads = downgraded
@@ -1734,6 +1784,19 @@ export class RLBrain implements BotBrain {
         step.structuredHeads = label.heads;
         step.structuredAction = decodeStructuredAction(label.heads);
         if (label.soft) step.soft = label.soft;
+      }
+      if (planned) {
+        step.structuredHeads = planned;
+        step.structuredAction = decodeStructuredAction(planned);
+        // Same convention as the policy path: child segments hold the
+        // mask for the parent actually chosen.
+        const used = { ...masks };
+        for (const h of ['branch', 'manageAction'] as const) {
+          const parent = planned[RL_HEAD_NAMES.indexOf(RL_HEAD_PARENTS[h]!)];
+          if (parent >= 0) used[h] = maskFor(h, parent);
+        }
+        step.mask = flattenStructuredMasks(used);
+        if (this.recordSoftTargets) step.soft = oneHotSoft(planned, maskFor);
       }
       this.trajectory.push(step);
       this.window.push({ step, spent });

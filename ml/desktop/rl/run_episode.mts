@@ -44,8 +44,9 @@ const STANDARD_MAPS: readonly MapId[] = [
   'islands', 'gauntlet', 'spiral', 'siege',
 ];
 
-import { writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { PlanTeacher } from './plan_teacher.mts';
 
 const args = process.argv.slice(2);
 const getArg = (name: string): string | null => {
@@ -77,6 +78,10 @@ const PLANNING_CELLS = process.env.RL_PLANNING_CELLS === '1';
 // DAgger labelling: --policy plays, --teacher labels every visited state
 // (heads / mask / soft / value in the output are the teacher's).
 const TEACHER = getArg('teacher') ?? undefined;
+// Plan labelling: --plan <json> holds one build plan ({genome}); it labels
+// every decision, and with --plan-acts it plays the match too.
+const PLAN = getArg('plan') ?? undefined;
+const PLAN_ACTS = args.includes('--plan-acts');
 // Record states in this schema-2 layout instead of the acting policy's own.
 const RECORD_STATE_VERSION = getArg('record-state-version') !== null
   ? parseInt(getArg('record-state-version')!, 10) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
@@ -310,6 +315,8 @@ async function main(): Promise<void> {
       recordTrajectory: true,
       recordSoftTargets: RECORD_SOFT,
       teacherPolicyPath: TEACHER,
+      ...(PLAN ? { scripted: new PlanTeacher(
+        JSON.parse(readFileSync(PLAN, 'utf8')).genome, FACTION, PLAN_ACTS) } : {}),
       recordStateVersion: RECORD_STATE_VERSION,
       stateVersion: STATE_VERSION,
       rewardWave: REWARD_WAVE,

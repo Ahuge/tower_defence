@@ -10,6 +10,8 @@ ten heads, vectorised over every alternative parent.
 
 --hard uses the teacher's greedy action instead of its distributions.
 --holdout f1,f2 leaves factions out (leave-one-faction-out test).
+--plan-data adds shards from collect_plans.py: --plan-frac of every batch
+comes from them, split evenly over the faction+map cells.
 --arch flat trains the old flat MLP on the same v9 vector (architecture control).
 """
 import argparse
@@ -129,25 +131,32 @@ def agreement(logits, b):
     return res
 
 
-def load(dirs, holdout, val_frac):
-    """Concatenate shards; whole runner jobs go to train or validation."""
-    parts, val = [], []
-    files = sorted(f for d in dirs for f in Path(d).glob('*.npz') if '.part' not in f.name)
+def load(dirs, holdout, val_frac, plan_dirs=()):
+    """Concatenate shards; whole runner jobs go to train or validation.
+    Adds 'cell': -1 for ordinary shards, else the plan cell's index."""
+    parts, val, cells = [], [], {}
+    files = sorted(f for d in [*dirs, *plan_dirs] for f in Path(d).glob('*.npz') if '.part' not in f.name)
+    plan = {Path(d).resolve() for d in plan_dirs}
     rng = np.random.default_rng(0)
     for f in files:
         if f.name.split('-')[0] in holdout:
             continue
         z = np.load(f)
         parts.append({k: z[k] for k in z.files})
+        name = '/'.join(f.name.split('-')[:2])
+        cell = cells.setdefault(name, len(cells)) if f.parent.resolve() in plan else -1
+        parts[-1]['cell'] = np.full(len(z['ret']), cell, dtype=np.int16)
         val.append(np.full(len(z['ret']), rng.random() < val_frac))
     data = {k: torch.from_numpy(np.concatenate([p[k] for p in parts])) for k in parts[0]}
-    return data, torch.from_numpy(np.concatenate(val)), len(parts)
+    return data, torch.from_numpy(np.concatenate(val)), len(parts), list(cells)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--data', required=True, help='comma-separated shard directories')
     ap.add_argument('--out', required=True)
+    ap.add_argument('--plan-data', default='', help='comma-separated collect_plans.py directories')
+    ap.add_argument('--plan-frac', type=float, default=0.4)
     ap.add_argument('--init', default=None)
     ap.add_argument('--arch', default='entity_set_v2', choices=['entity_set_v2', 'flat'])
     ap.add_argument('--hard', action='store_true')
@@ -165,14 +174,20 @@ def main():
     torch.manual_seed(a.seed)
     dev = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     holdout = set(filter(None, a.holdout.split(',')))
-    data, is_val, n_files = load(a.data.split(','), holdout, a.val_frac)
+    data, is_val, n_files, cells = load(a.data.split(','), holdout, a.val_frac,
+                                        list(filter(None, a.plan_data.split(','))))
     data = {k: v.to(dev) for k, v in data.items()}
     tr, va = torch.where(~is_val)[0].to(dev), torch.where(is_val)[0].to(dev)
     fac = data['faction'].long()
+    cell = data['cell'].long()
+    plan_pools = [tr[cell[tr] == i] for i in range(len(cells))]
+    plan_va, va = va[cell[va] >= 0], va[cell[va] < 0]
+    tr = tr[cell[tr] < 0]
     pools = [tr[fac[tr] == i] for i in range(len(FACTIONS))]
     present = [i for i, p in enumerate(pools) if len(p)]
     log.info('%d shards, train %d val %d, %s', n_files, len(tr), len(va),
              {FACTIONS[i]: len(pools[i]) for i in present})
+    log.info('plan cells %s', {c: len(p) for c, p in zip(cells, plan_pools)})
 
     if a.init:
         policy = load_any_policy(a.init)
@@ -193,6 +208,20 @@ def main():
     def batch(ix):
         b = {k: v[ix] for k, v in data.items()}
         return {k: v.float() if v.is_floating_point() else v for k, v in b.items()}
+
+    @torch.no_grad()
+    def validate_plans():
+        """Full-move agreement with the plan, per cell."""
+        policy.eval()
+        ok = []
+        for i in range(0, len(plan_va), 4096):
+            b = batch(plan_va[i:i + 4096])
+            with amp():
+                lg = all_head_logits(policy, b['state'])
+            ok.append(agreement(lg, b)['full'].float())
+        policy.train()
+        ok, c = torch.cat(ok), cell[plan_va]
+        return {cells[j]: round(ok[c == j].mean().item(), 2) for j in c.unique().tolist()}
 
     def validate():
         policy.eval()
@@ -222,10 +251,13 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     best, hist, t0, run = float('inf'), [], time.time(), []
     policy.train()
-    per_f = a.batch // len(present)
+    n_plan = int(a.batch * a.plan_frac) if cells else 0
+    per_f = (a.batch - n_plan) // len(present)
+    per_c = n_plan // max(1, len(cells))
     for step in range(1, a.steps + 1):
         ix = torch.cat([pools[i][torch.randint(len(pools[i]), (per_f,), device=dev)]
-                        for i in present])
+                        for i in present] + [p[torch.randint(len(p), (per_c,), device=dev)]
+                                             for p in plan_pools])
         b = batch(ix)
         with amp():
             lg = all_head_logits(policy, b['state'])
@@ -244,13 +276,16 @@ def main():
                      torch.stack(run).mean().item(), nll, full, acc, time.time() - t0)
             hist.append({'step': step, 'val_nll': nll, 'full': full, 'acc': acc, 'per_faction': per})
             run = []
-            if nll < best:
+            if len(plan_va):
+                log.info('  plan agreement %s', validate_plans())
+            # with plan data the ordinary score alone would pick the start: keep the last
+            if nll < best or cells:
                 best = nll
                 cpu = {k: v.detach().cpu().clone() for k, v in policy.state_dict().items()}
     policy.load_state_dict(cpu)
     policy.cpu().export_json(out)
     out.with_suffix('.hist.json').write_text(json.dumps({'args': vars(a), 'history': hist}, indent=1))
-    last = min(hist, key=lambda h: h['val_nll'])
+    last = hist[-1] if cells else min(hist, key=lambda h: h['val_nll'])
     log.info('best step %d val_nll %.4f full %.3f -> %s', last['step'], best, last['full'], out)
     for f, (n, g) in last['per_faction'].items():
         log.info('  %-11s nll %.3f full_agree %.3f', f, n, g)

@@ -8,6 +8,10 @@ inside each (faction, mode) group and takes one PPO update with the exact
 KL(pi || init) as an anchor. Terminal rewards are aligned: endless pays +1
 for getting past wave 30, like a standard win (RL_ENDLESS_WIN_WAVE).
 
+--cells adds games on chosen faction/map pairs (standard, 30 waves), with their
+own advantage group. --loose names factions or faction/map pairs whose KL
+anchor is multiplied by --loose-kl.
+
 Every --eval-every iterations the policy is scored on the Phase 3 DEV seeds
 with eval_gate2.py (greedy + sampled, all four settings) and kept as
 es2/ppo/<run>/it<N>.json. Pick from those with the printed dev table; the
@@ -62,6 +66,12 @@ def make_jobs(it, a):
                 maps = [MAPS[(it * n + c + i) % len(MAPS)] for i in range(k)] if fixed else ['random']
                 jobs.append((f, name, mode, maps, list(range(seed, seed + k))))
                 seed += k
+    for cell in filter(None, a.cells.split(',')):
+        f, m = cell.split('/')
+        for c in range(0, a.n_cell, CHUNK):
+            k = min(CHUNK, a.n_cell - c)
+            jobs.append((f, 'cell', 'standard', [m], list(range(seed, seed + k))))
+            seed += k
     return jobs
 
 
@@ -92,7 +102,7 @@ def play(job, policy_json, a, tmp):
     rows = json.loads(Path(stem + '.json').read_text())['episodes']
     os.unlink(stem + '.jsonl')
     # a game that ended before its first decision has no steps to learn from
-    return [(f'{f}:{mode}', f, name, rows[i], eps[rows[i]['episode']])
+    return [(f'{f}:{"cell" if name == "cell" else mode}', f, name, rows[i], eps[rows[i]['episode']])
             for i in range(len(rows)) if rows[i]['episode'] in eps]
 
 
@@ -132,6 +142,10 @@ def main():
     ap.add_argument('--n-rstd', type=int, default=8)
     ap.add_argument('--n-end', type=int, default=8)
     ap.add_argument('--n-rend', type=int, default=4)
+    ap.add_argument('--cells', default='', help='extra faction/map pairs, comma-separated')
+    ap.add_argument('--n-cell', type=int, default=8, help='extra games per pair and iteration')
+    ap.add_argument('--loose', default='', help='factions or faction/map pairs with a weaker anchor')
+    ap.add_argument('--loose-kl', type=float, default=0.2)
     ap.add_argument('--lr', type=float, default=1e-4)
     ap.add_argument('--lr-final', type=float, default=3e-5)
     ap.add_argument('--critic-lr', type=float, default=3e-4)
@@ -201,6 +215,10 @@ def main():
         episodes = [g[4] for g in games]
         compute_gae(episodes, gamma=a.gamma, lam=a.lam)
         batch = flatten(episodes, groups=[g[0] for g in games])
+        loose = set(a.loose.split(','))
+        batch['kl_weight'] = np.concatenate([np.full(
+            len(g[4]), a.loose_kl if {g[1], f'{g[1]}/{g[3]["mapId"]}'} & loose else 1.0,
+            dtype=np.float32) for g in games])
         var = float(1 - np.var(batch['returns'] - batch['old_values']) / np.var(batch['returns']))
         normalize_advantages_by_group(batch)
         warm = it <= a.critic_warmup
@@ -210,13 +228,19 @@ def main():
         rec = {'it': it, 'steps': len(batch['returns']), 'explained_var': round(var, 3),
                'play_s': round(t1 - t0), 'total_s': round(time.time() - t0),
                **{k: round(v, 5) for k, v in upd.items()}}
-        for s in ('std', 'rstd', 'end', 'rend'):
+        for s in ('std', 'rstd', 'end', 'rend', 'cell'):
             rows = [g[3] for g in games if g[2] == s]
             if rows:
                 rec[s] = [round(float(np.mean([r['waveReached'] for r in rows])), 2),
                           round(float(np.mean([r['won'] for r in rows])), 3)]
         rec['wave'] = {f: round(float(np.mean([g[3]['waveReached'] for g in games if g[1] == f])), 1)
                        for f in a.factions.split(',')}
+        cells = {}
+        for g in games:
+            if g[2] == 'cell':
+                cells.setdefault(f'{g[1]}/{g[3]["mapId"]}', []).append(g[3]['waveReached'])
+        if cells:
+            rec['cells'] = {k: round(float(np.mean(v)), 1) for k, v in cells.items()}
         log(json.dumps(rec))
         if not all(torch.isfinite(p).all() for p in policy.parameters()):
             raise RuntimeError('non-finite weights')

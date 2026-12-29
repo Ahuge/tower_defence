@@ -1,10 +1,12 @@
-"""Run opening_search over every faction+map cell the shipped bots lose.
+"""Run opening_search under the live rules over cells the shipped bots lose.
 
     npx esbuild opening_search.mts --bundle --platform=node --format=esm \
         --external:jsdom --external:canvas --outfile=opening_search.bundle.mjs
-    python run_opening_search.py [games] [workers]
+    python run_opening_search.py infernal/spiral,infernal/fortress [games] [workers] [restarts]
 
-Finished cells are skipped, so an interrupted run can be restarted.
+Writes es2/openings_live/<faction>-<map>-r<restart>.json. Finished runs are
+skipped, so an interrupted search can be restarted. Old-rules plans for the
+same cell, if any, are put in the first population.
 """
 import subprocess
 import sys
@@ -15,31 +17,24 @@ RL = Path(__file__).resolve().parent
 sys.path.insert(0, str(RL))
 from eval_promotion import shipped  # noqa: E402
 
-HARD = ['crossroads', 'fortress', 'gauntlet']  # searched, but not for training
-CELLS = {
-    'mechanical': HARD, 'nature': HARD + ['spiral'],
-    'military': HARD + ['islands', 'plains', 'siege'], 'aliens': HARD + ['spiral'],
-    'psionic': ['gauntlet'], 'harmonic': ['fortress', 'gauntlet', 'spiral'],
-    'celestial': ['gauntlet', 'spiral'], 'arcane': ['gauntlet'],
-    'infernal': ['gauntlet'], 'cypherpunk': ['gauntlet'],
-}
-OUT = RL / 'es2/openings'
+OUT = RL / 'es2/openings_live'
 
 
 def job(j):
-    f, m, arm, games = j
-    out = OUT / f'{f}-{m}-{arm}.json'
+    f, m, k, games = j
+    out = OUT / f'{f}-{m}-r{k}.json'
     if out.exists():
         return
-    r = subprocess.run(['node', str(RL / 'opening_search.bundle.mjs'), f, m, arm,
-                        str(shipped(f)), str(out), games], capture_output=True, text=True)
+    r = subprocess.run(['node', str(RL / 'opening_search.bundle.mjs'), f, m, str(shipped(f)), str(out),
+                        games, str(k), str(RL / f'es2/openings/{f}-{m}-zone.json')],
+                       capture_output=True, text=True)
     print(r.stdout.strip() if r.returncode == 0 else f'FAILED {j}: {r.stderr[-600:]}', flush=True)
 
 
 if __name__ == '__main__':
-    games = sys.argv[1] if len(sys.argv) > 1 else '6000'
+    arg = lambda i, d: sys.argv[i] if len(sys.argv) > i else d
     OUT.mkdir(parents=True, exist_ok=True)
-    jobs = [(f, m, arm, games) for arm in ('zone', 'free') for f, ms in CELLS.items() for m in ms]
-    with ThreadPoolExecutor(int(sys.argv[2]) if len(sys.argv) > 2 else 26) as ex:
+    jobs = [(*c.split('/'), k, arg(2, '6000')) for k in range(int(arg(4, '3'))) for c in sys.argv[1].split(',')]
+    with ThreadPoolExecutor(int(arg(3, '24'))) as ex:
         list(ex.map(job, jobs))
-    print('DONE', len(list(OUT.glob('*.json'))), 'of', len(jobs))
+    print('DONE')

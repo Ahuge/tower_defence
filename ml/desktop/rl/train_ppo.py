@@ -535,7 +535,7 @@ def _structured_log_probs(policy, states, heads_idx, masks, cell_features=None):
 
 
 def _structured_kl_to_base(policy, base_policy, states, heads_idx, masks,
-                           cell_features=None):
+                           cell_features=None, weight=None):
     """Exact per-head KL(pi || base), averaged over used heads.
 
     The previous implementation used a detached single-sample logprob
@@ -557,6 +557,8 @@ def _structured_kl_to_base(policy, base_policy, states, heads_idx, masks,
         p = lsm.exp()
         term = (p * (lsm - base_lsm)).sum(-1)
         kl = kl + term * used.to(term.dtype)
+    if weight is not None:  # per-row anchor strength, e.g. looser on losing cells
+        kl = kl * weight
     return kl.mean()
 
 
@@ -589,6 +591,8 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
     cell_features = None
     if structured and batch.get('cell_features') is not None:
         cell_features = torch.tensor(batch['cell_features'], device=device)
+    kl_weight = (torch.tensor(batch['kl_weight'], device=device)
+                 if 'kl_weight' in batch else None)
     n = len(states)
 
     stats = {'policy_loss': 0.0, 'value_loss': 0.0, 'entropy': 0.0,
@@ -611,7 +615,8 @@ def ppo_update(policy, opt, batch, device, clip, ppo_epochs, minibatch,
                 if base_policy is not None and base_kl_coef > 0:
                     base_kl_term = _structured_kl_to_base(
                         policy, base_policy, states[idx], heads[idx],
-                        masks[idx], eval_kwargs.get('cell_features'))
+                        masks[idx], eval_kwargs.get('cell_features'),
+                        None if kl_weight is None else kl_weight[idx])
             else:
                 logits, value = policy(states[idx], masks[idx])
                 v_pred = value.squeeze(-1)

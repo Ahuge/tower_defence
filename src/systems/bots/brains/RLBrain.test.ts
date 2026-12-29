@@ -1267,6 +1267,34 @@ describe('RL training-bug regressions (2026-12-20)', () => {
     }
   });
 
+  it('a scripted plan labels every decision, and plays only when told to', () => {
+    const student = entitySetParity.policy as PolicyWeights;
+    const base = {
+      useLearnedScorer: false, recordTrajectory: true, recordSoftTargets: true,
+      policySeed: 3, policyJSON: student,
+    };
+    const played: string[] = [];
+    const script = (acts: boolean) => ({
+      acts,
+      heads: () => encodeStructuredAction({ kind: 'wait' }),
+      played: (_c: BotContext, a: { kind: string }) => { if (acts) played.push(a.kind); },
+    });
+    const plain = new RLBrain(base);
+    const labelled = new RLBrain({ ...base, scripted: script(false) });
+    const driven = new RLBrain({ ...base, scripted: script(true) });
+    for (let i = 0; i < 4; i++) {
+      expect(labelled.decide(ctx())).toEqual(plain.decide(ctx()));
+      expect(driven.decide(ctx())).toEqual({ kind: 'skip' });
+      for (const b of [labelled, driven]) {
+        const s = b.getTrajectory()[i];
+        expect(s.structuredAction).toEqual({ kind: 'wait' });
+        expect(s.soft!.kind).toEqual(RL_ACTION_KINDS.map(k => (k === 'wait' ? 1 : 0)));
+        expect(s.mask).toHaveLength(plain.getTrajectory()[i].mask.length);
+      }
+    }
+    expect(played).toEqual(['wait', 'wait', 'wait', 'wait']);
+  });
+
   it('marks downgraded actions as executed waits with a wait logprob', () => {
     // A policy that always builds in an empty-candidate context: the
     // action cannot resolve, so the env must record a wait instead.

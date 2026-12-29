@@ -2,29 +2,32 @@
  * opening_search.mts — evolutionary search for build plans on one
  * faction+map cell the RL bots lose (next phase, step 1).
  *
- * A plan is a small genome: three wave phases, each splitting gold between
- * towers / upgrades / frontier, a zone preference, and a wave after which
- * the shipped RL policy takes over (or never). Two placement arms:
- *   zone — cells come from RLBrain's own zone picker, so every move is one
- *          the network can already express (results are directly learnable)
- *   free — cells nearest a chosen point along the creep path (tells us
- *          whether the 12-zone action space is what limits the bots)
- * Neither arm acts mid-wave or sells, same as the shipped bots.
+ * A plan is a small genome (see plan_teacher.mts): three wave phases, each
+ * splitting gold between towers / upgrades / frontier, a zone preference, and
+ * a wave after which the shipped RL policy takes over (or never). It plays
+ * through the policy's own masked actions, so results are directly learnable.
+ * (An arm with free cell placement was dropped after the 2026-12-25 search;
+ * see git 91756bbb.)
  *
  * Seeds: search 2_900_000+, validation 2_950_000+ (training range; no
  * evaluation set uses it). The reported plan is chosen on search seeds only.
  *
- *   node opening_search.bundle.mjs <faction> <map> <zone|free> <policy.json> <out.json> [games]
+ *   node opening_search.bundle.mjs <faction> <map> <policy.json> <out.json> [games] [restart] [seedPlans.json]
  */
 import '../../../src/headless/harness/jsdom-setup';
-import { writeFileSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { runMatch } from '../../../src/headless/HeadlessMatch';
 import { RLBrain, RL_FACTION_TOWERS } from '../../../src/systems/bots/brains/RLBrain';
 import type { BotBrain, BotContext, BotDecision } from '../../../src/systems/bots/BotBrain';
+import {
+  computeBranchMask, computeManageActionMask, computeStructuredActionMasks,
+  decodeStructuredAction, resolveStructuredAction,
+} from '../../../src/systems/bots/learning/RLActionContract';
+import { PlanTeacher, type Genome } from './plan_teacher.mts';
 
-const [, , faction, mapId, arm, policyPath, outPath, gamesArg] = process.argv;
-if (!outPath || !['zone', 'free'].includes(arm)) {
-  console.error('usage: opening_search <faction> <map> <zone|free> <policy.json> <out.json> [games]');
+const [, , faction, mapId, policyPath, outPath, gamesArg, restart = '0', seedPlans] = process.argv;
+if (!outPath) {
+  console.error('usage: opening_search <faction> <map> <policy.json> <out.json> [games] [restart] [seedPlans.json]');
   process.exit(2);
 }
 console.warn = console.info = console.debug = () => {};
@@ -32,19 +35,9 @@ const GAMES = Number(gamesArg ?? 3000);
 const WAVES = 20;
 const SEARCH_SEED = 2_900_000, VALID_SEED = 2_950_000, VALID_N = 24;
 const towers = RL_FACTION_TOWERS[faction];
-const T = towers.length, UP = T, FR = T + 1;   // phase weight slots
+const T = towers.length, UP = T;   // phase weight slots
 
-interface Genome {
-  w: number[][];          // 3 phases x (towers, upgrade, frontier) gold shares
-  split: [number, number];// first wave of phase 2 / phase 3
-  zone: number[];         // 12 zone shares (zone arm)
-  pos: number[];          // 3 path fractions, one per phase (free arm)
-  save: boolean;          // wait for the due item instead of buying what's affordable
-  branch: number;         // 0 = default upgrade path, n = nth branch
-  handover: number;       // RL takes over from this wave (99 = never)
-}
-
-let seedState = [...`${faction}/${mapId}/${arm}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+let seedState = [...`${faction}/${mapId}/zone/${restart}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const rnd = () => {        // mulberry32
   seedState = (seedState + 0x6D2B79F5) >>> 0;
   let t = seedState;
@@ -65,7 +58,7 @@ const phase = () => {
 };
 const randomGenome = (): Genome => ({
   w: [phase(), phase(), phase()], split: [2 + ri(5), 7 + ri(8)],
-  zone: sparse(12, 1 + ri(4)), pos: [rnd(), rnd(), rnd()],
+  zone: sparse(12, 1 + ri(4)),
   save: rnd() < 0.5, branch: ri(4), handover: [99, 99, 4, 7, 11][ri(5)],
 });
 /** One tower only, upgrades on or off: the "only riflemen" family. */
@@ -81,7 +74,7 @@ const mutate = (p: Genome): Genome => {
     case 0: case 1: { const v = g.w[ri(3)], i = ri(T + 2); v[i] = v[i] > 0 && rnd() < 0.4 ? 0 : rnd() * 1.5; break; }
     case 2: g.w[ri(3)] = rnd() < 0.5 ? phase() : [...g.w[ri(3)]]; break;
     case 3: { const i = ri(12); g.zone[i] = g.zone[i] > 0 && rnd() < 0.5 ? 0 : rnd() * 1.2; break; }
-    case 4: if (rnd() < 0.3) g.zone = sparse(12, 1 + ri(4)); g.pos[ri(3)] = rnd(); break;
+    case 4: if (rnd() < 0.3) g.zone = sparse(12, 1 + ri(4)); break;
     case 5: g.split = [Math.max(1, g.split[0] + ri(5) - 2), Math.max(3, g.split[1] + ri(7) - 3)]; break;
     case 6: if (rnd() < 0.5) g.save = !g.save; else g.branch = ri(4); break;
     case 7: g.handover = [99, 99, 3, 5, 8, 12][ri(6)]; break;
@@ -90,95 +83,45 @@ const mutate = (p: Genome): Genome => {
 };
 const cross = (a: Genome, b: Genome): Genome => {
   const c = structuredClone(a), d = structuredClone(b);
-  for (let i = 0; i < 3; i++) if (rnd() < 0.5) { c.w[i] = d.w[i]; c.pos[i] = d.pos[i]; }
+  for (let i = 0; i < 3; i++) if (rnd() < 0.5) c.w[i] = d.w[i];
   if (rnd() < 0.5) c.zone = d.zone;
   if (rnd() < 0.5) { c.save = d.save; c.branch = d.branch; }
   if (rnd() < 0.5) c.handover = d.handover;
   return c;
 };
 
-/** Index with the largest gap between its target share and what it has had. */
-function due(weights: number[], had: number[], skip: Set<number>): number {
-  const W = weights.reduce((a, b) => a + b, 0), H = had.reduce((a, b) => a + b, 0) + 1;
-  let best = -1, gap = -Infinity;
-  weights.forEach((w, i) => {
-    if (w <= 0 || skip.has(i)) return;
-    const d = w / W - had[i] / H;
-    if (d > gap) { gap = d; best = i; }
-  });
-  return best;
-}
-
 class PlanBrain implements BotBrain {
   readonly name = 'opening-search';
   readonly acts: string[] = [];
-  private spent: number[][] = [0, 1, 2].map(() => new Array(T + 2).fill(0));
-  private zoneHad = new Array(12).fill(0);
-  constructor(private g: Genome | null, private rl: RLBrain) {}
+  private plan: PlanTeacher | null;
+  constructor(g: Genome | null, private rl: RLBrain) {
+    this.plan = g && new PlanTeacher(g, faction, true);
+  }
 
   decide(ctx: BotContext): BotDecision {
     if (!ctx.betweenWaves) return { kind: 'skip' };
-    const d = !this.g || ctx.wave >= this.g.handover ? this.rl.decide(ctx) : this.plan(ctx, this.g);
+    const d = this.planned(ctx) ?? this.rl.decide(ctx);
     if (d.kind === 'place') this.acts.push(`${ctx.wave}:${d.type.id}@${d.col},${d.row}`);
     else if (d.kind !== 'skip') this.acts.push(`${ctx.wave}:${d.kind}`);
     return d;
   }
 
-  private plan(ctx: BotContext, g: Genome): BotDecision {
-    const p = ctx.wave < g.split[0] ? 0 : ctx.wave < g.split[1] ? 1 : 2;
-    const skip = new Set<number>();
-    for (;;) {
-      const i = due(g.w[p], this.spent[p], skip);
-      if (i < 0) return { kind: 'skip' };
-      const r = i === UP ? this.upgrade(ctx, g) : i === FR ? this.frontier(ctx) : this.build(ctx, g, i, p);
-      if (r && r !== 'poor') { this.spent[p][i] += r.cost; return r.d; }
-      if (r === 'poor' && g.save) return { kind: 'skip' };
-      skip.add(i);
-    }
-  }
-
-  private build(ctx: BotContext, g: Genome, i: number, p: number): { d: BotDecision; cost: number } | 'poor' | null {
-    const type = ctx.towerPool.find(t => t.id === towers[i]);
-    if (!type) return null;
-    if (type.cost > ctx.budget) return 'poor';
-    if (arm === 'free') {
-      const path = ctx.allPaths.find(q => q && q.length);
-      if (!path) return null;
-      const at = path[Math.min(path.length - 1, Math.floor(g.pos[p] * path.length))];
-      let best: { col: number; row: number } | null = null, bd = Infinity;
-      for (const c of ctx.candidateCells) {
-        const d = (c.col - at.col) ** 2 + (c.row - at.row) ** 2;
-        if (d < bd) { bd = d; best = c; }
-      }
-      return best && { d: { kind: 'place', col: best.col, row: best.row, type }, cost: type.cost };
-    }
-    const tried = new Set<number>();
-    for (;;) {
-      const z = due(g.zone, this.zoneHad, tried);
-      if (z < 0) return null;
-      const c = (this.rl as any).pickCellInZone(ctx, type, z) as { col: number; row: number } | null;
-      if (c) { this.zoneHad[z]++; return { d: { kind: 'place', col: c.col, row: c.row, type }, cost: type.cost }; }
-      tried.add(z);
-    }
-  }
-
-  private upgrade(ctx: BotContext, g: Genome): { d: BotDecision; cost: number } | 'poor' | null {
-    let best: { d: BotDecision; cost: number } | null = null, any = false;
-    for (const t of ctx.placedTowers) {
-      const branch = g.branch > 0 ? t.upgradeBranches[g.branch - 1] ?? null : null;
-      const cost = branch ? t.branchUpgradeCosts[branch] : t.upgradeCost;
-      if (!cost) continue;
-      any = true;
-      if (cost <= ctx.budget && (!best || cost > best.cost)) {
-        best = { d: { kind: 'upgrade', col: t.col, row: t.row, branch }, cost };
-      }
-    }
-    return best ?? (any ? 'poor' : null);
-  }
-
-  private frontier(ctx: BotContext): { d: BotDecision; cost: number } | null {
-    const o = ctx.frontierOptions[ctx.frontierOptions.length - 1];
-    return o ? { d: { kind: 'frontier', buildingId: o.id }, cost: o.cost } : null;
+  /** Same steps as RLBrain's scripted path, without the network forward pass. */
+  private planned(ctx: BotContext): BotDecision | null {
+    if (!this.plan) return null;
+    const pick = (tower: any, zone: number) => (this.rl as any).pickCellInZone(ctx, tower, zone);
+    const masks = computeStructuredActionMasks(ctx, towers);
+    const heads = this.plan.heads(ctx, masks, (h, p) =>
+      h === 'branch' ? computeBranchMask(ctx, p) : h === 'manageAction' ? computeManageActionMask(ctx, p) : masks[h], pick);
+    if (!heads) return null;
+    const action = decodeStructuredAction(heads);
+    const d = resolveStructuredAction(ctx, action, { towerIds: towers, pickBuildCell: (_c, t, z) => pick(t, z) });
+    const at = d && (d.kind === 'upgrade') ? ctx.placedTowers.find(t => t.col === d.col && t.row === d.row) : null;
+    const spent = !d ? 0 : d.kind === 'place' ? d.type.cost
+      : d.kind === 'upgrade' ? (d.branch ? at!.branchUpgradeCosts[d.branch] ?? at!.upgradeCost : at!.upgradeCost)
+      : d.kind === 'frontier' ? ctx.frontierOptions.find(o => o.id === d.buildingId)?.cost ?? 0 : 0;
+    this.plan.played(ctx, d ? action : { kind: 'wait' }, spent);
+    return d ?? { kind: 'skip' };
   }
 }
 
@@ -208,6 +151,10 @@ async function grow(e: Entry, n: number) {
 
 const t0 = Date.now();
 let pool: Entry[] = [];
+if (seedPlans && existsSync(seedPlans)) {
+  const d = JSON.parse(readFileSync(seedPlans, 'utf8'));
+  for (const g of [d.genome, ...(d.runnersUp ?? []).map((r: any) => r.genome)]) pool.push({ g, fits: [] });
+}
 for (let t = 0; t < T; t++) for (const u of [false, true]) for (let k = 0; k < 3; k++) pool.push({ g: pureGenome(t, u), fits: [] });
 while (pool.length < 120) pool.push({ g: randomGenome(), fits: [] });
 for (const e of pool) await grow(e, 2);
@@ -224,7 +171,7 @@ const select = async () => {
   curve.push([games, +mean(pool[0]).toFixed(2)]);
 };
 await select();
-const MAX_MS = 75 * 60_000;   // long matches: stop on time, report games played
+const MAX_MS = 70 * 60_000;   // long matches: stop on time, report games played
 while (games < GAMES && Date.now() - t0 < MAX_MS) {
   const kids: Entry[] = [];
   for (let i = 0; i < 40; i++) {
@@ -248,10 +195,10 @@ for (let i = 0; i < VALID_N; i++) {
   best.push(await play(top.g, VALID_SEED + i));
   base.push(await play(null, VALID_SEED + i));
 }
-const out = { faction, mapId, arm, games, sec: Math.round((Date.now() - t0) / 1000), towers,
+const out = { faction, mapId, restart, games, sec: Math.round((Date.now() - t0) / 1000), towers,
   search: +mean(top).toFixed(2), plan: summary(best), rl: summary(base), genome: top.g,
   runnersUp: pool.slice(1, 6).map(e => ({ fit: +mean(e).toFixed(2), n: e.fits.length, genome: e.g })),
   curve, sample: best[0].acts };
 writeFileSync(outPath + '.part', JSON.stringify(out));
 renameSync(outPath + '.part', outPath);
-console.log(JSON.stringify({ faction, mapId, arm, plan: out.plan.wave, planWins: out.plan.wins, rl: out.rl.wave, rlWins: out.rl.wins, sec: out.sec }));
+console.log(JSON.stringify({ faction, mapId, restart, plan: out.plan.wave, planWins: out.plan.wins, rl: out.rl.wave, rlWins: out.rl.wins, sec: out.sec }));
