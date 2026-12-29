@@ -28,6 +28,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from distill_shared import returns_for  # noqa: E402
 from env import STRUCTURED_STATE_DIM_V9  # noqa: E402
+from eval_protocol import MAPS  # noqa: E402
 
 RL = Path(__file__).resolve().parent
 REPO = RL.parents[2]
@@ -97,12 +98,20 @@ def convert(traj, faction, setting, gamma):
     return out
 
 
+def planned_cells(plans, min_wins=8):
+    cells = [json.loads(p.read_text()) for p in Path(plans).glob('*.json')]
+    return {(c['faction'], c['mapId']) for c in cells if c['wins'] >= min_wins}
+
+
 def run_job(job, a):
     faction, name, mode, maps, greedy, seed0, n = job
     out = Path(a.out) / f'{faction}-{name}-{"g" if greedy else "s"}-{seed0}.npz'
     if out.exists():
         return job, None
-    teacher = RL / TEACHERS[faction]
+    teacher = Path(a.teacher).resolve() if a.teacher else RL / TEACHERS[faction]
+    if maps == 'all' and a.skip_plans:
+        # a plan labels these cells; the teacher's losing play there would contradict it
+        maps = ','.join(m for m in MAPS if (faction, m) not in planned_cells(a.skip_plans))
     driver = teacher if a.driver == 'teacher' else Path(a.driver).resolve()
     with tempfile.TemporaryDirectory(dir=a.tmp) as tmp:
         traj, summ = f'{tmp}/t.jsonl', f'{tmp}/s.json'
@@ -132,6 +141,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--driver', required=True, help='"teacher" or a student policy JSON')
     ap.add_argument('--out', required=True)
+    ap.add_argument('--teacher', default=None, help='one teacher for every faction (default: specialists)')
+    ap.add_argument('--skip-plans', default=None, help='plans directory: leave its winning cells out')
     ap.add_argument('--games', type=int, default=144, help='games per faction')
     ap.add_argument('--factions', default=','.join(FACTIONS))
     ap.add_argument('--seed-base', type=int, required=True, help='2_000_000 or above')

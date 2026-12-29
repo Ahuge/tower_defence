@@ -1293,6 +1293,7 @@ describe('RL training-bug regressions (2026-12-20)', () => {
       }
     }
     expect(played).toEqual(['wait', 'wait', 'wait', 'wait']);
+    expect(() => new RLBrain({ scripted: script(true) })).toThrow(/schema-2/);
   });
 
   it('marks downgraded actions as executed waits with a wait logprob', () => {

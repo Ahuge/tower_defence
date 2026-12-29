@@ -24,7 +24,9 @@ RANK, CONFIRM = 2_950_024, 2_950_100
 def play(faction, map_id, plan, seeds, tmp, waves=20):
     """One runner process; returns its episode summaries."""
     stem = tempfile.mktemp(dir=tmp)
-    cmd = ['node', str(RL / 'run_episode.bundle.mjs'), '--policy', str(shipped(faction)),
+    # legacy (multimap) bots cannot play a plan; the shared policy file can
+    policy = shipped('nature') if plan else shipped(faction)
+    cmd = ['node', str(RL / 'run_episode.bundle.mjs'), '--policy', str(policy),
            '--faction', faction, '--map', map_id, '--difficulty', 'hard',
            '--seeds', ','.join(map(str, seeds)), '--episodes', str(len(seeds)),
            '--out', stem + '.jsonl', '--summary', stem + '.json']

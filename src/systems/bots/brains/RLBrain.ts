@@ -1352,6 +1352,9 @@ export class RLBrain implements BotBrain {
     }
     this.recordStateVersion = options.recordStateVersion ?? null;
     this.scripted = options.scripted ?? null;
+    if (this.scripted && this.policySchema !== RL_POLICY_SCHEMA_STRUCTURED_V2) {
+      throw new Error('RLBrain: a scripted plan needs a schema-2 policy (legacy policies would ignore it)');
+    }
     if (options.teacherPolicyPath) {
       const teacher = loadPolicyCached(options.teacherPolicyPath);
       if (derivePolicyShape(teacher).policySchema !== RL_POLICY_SCHEMA_STRUCTURED_V2 ||
