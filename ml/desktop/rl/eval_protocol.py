@@ -51,6 +51,7 @@ FRESH_SEED_STARTS = [
     1_080_031,  # Phase 3 DEV set: checkpoint selection during PPO, not held out
     1_190_041,  # Phase 3 gate report set (one shot)
     1_300_057,  # Phase 4 promotion set (one shot)
+    1_410_067,  # live-rules promotion set (one shot): p4 it80 at T 0.7, all 11 factions
 ]
 
 
