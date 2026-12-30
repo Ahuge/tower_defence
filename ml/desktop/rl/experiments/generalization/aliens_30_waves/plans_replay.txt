@@ -1,0 +1,8 @@
+cell                       old wins now: orig plan best (rank) best (fresh)   wave
+aliens/crossroads             15/24             15          15           19   29.8   at 20 waves: 24 (20.0)
+aliens/fortress                0/24              0           0            0   27.8   at 20 waves: 24 (20.0)
+aliens/islands                 7/24              3          20           19   29.8   at 20 waves: 24 (20.0)
+aliens/plains                 24/24             23          24           23   30.0   at 20 waves: 24 (20.0)
+aliens/serpentine             24/24             24          24           24   30.0   at 20 waves: 24 (20.0)
+aliens/siege                  22/24             23          24           24   30.0   at 20 waves: 24 (20.0)
+aliens/spiral                 20/24             22          24           22   29.9   at 20 waves: 24 (20.0)

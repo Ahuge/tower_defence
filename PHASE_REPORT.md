@@ -117,3 +117,27 @@ it got back; live play does not. The final check above ran with that bug in both
 arms. Replaying the new bot's dev games (880 per setting, paired) after the fix:
 20 waves 680 -> 686 wins, 30 waves 339 -> 341 (+0.11 waves, 95% CI 0.02 to 0.21),
 Random 199 -> 197. The shipped bots were not replayed.
+
+## Aliens at 30 waves (2026-12-30)
+
+**Plans.** Searching at 30 waves (four phases instead of three, four restarts
+per map) found Aliens plans that win 19-24 of 24 fresh 30-wave games on six maps,
+and 24 of 24 at 20 waves on all seven. Fortress reaches wave 27.8 but wins none
+at 30. Gauntlet was not searched.
+
+**Training.** Aliens only, from the installed shared bot: plan games plus four
+DAgger rounds -> al4. A further 80 PPO rounds weighted to Random maps did not
+help enough: its best checkpoint won 219 of 480 dev games against al4's 242.
+
+**Final check** (seeds 1520071+, now consumed; 160 sampled games per setting):
+
+| Setting | Installed: wins (avg wave) | al4: wins (avg wave) | Wave change [95% CI] |
+|---|---|---|---|
+| 20 waves | 104 (17.7) | 134 (18.2) | +0.47 [0.21, 0.81] |
+| 30 waves | 1 (21.0) | 98 (26.1) | +5.10 [4.46, 5.75] |
+| Random, 30 waves | 0 (15.1) | 3 (15.8) | +0.66 [0.04, 1.27] |
+| Endless | 0 (19.0) | 0 (20.2) | +1.19 [0.44, 1.93] |
+| Endless, Random | 0 (15.2) | 0 (15.3) | +0.15 [-0.17, 0.46] |
+
+Verdict SHIP, not installed yet. Random maps stay weak: the plans are per map.
+One training seed. Files: `ml/desktop/rl/experiments/generalization/aliens_30_waves/`.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-30 (An Aliens bot that wins 30-wave games; not in the game yet)
+
+- Searched for build plans in full 30-wave games and trained an Aliens-only RL
+  bot on them. On untouched test seeds it wins 98 of 160 30-wave games instead
+  of 1, and 134 of 160 20-wave games instead of 104. It no longer slips on
+  Islands, Plains or Siege. Random maps and Gauntlet are still weak.
+- Fixed the browser tests crashing on GitHub before running any test: Playwright
+  was loading this branch's 6.9 GB diff into memory.
+
 ## 2026-12-29 (RL bots learn from searched build plans)
 
 - Trained a new shared RL bot under the real rules by showing it winning build
