@@ -106,3 +106,14 @@ setting; `promotion.txt`, `games.csv`). Wins over 11 factions, shipped -> new:
 - Nature's Crossroads and Fortress plans lean on Vipers, which people do not
   build, so its gain says nothing about balance.
 - One training seed. The plan and PPO steps were not ablated beyond the dev table.
+
+**Installed** as `policy-shared-s2.json` for Aliens, Celestial, Harmonic,
+Infernal, Military, Nature and Psionic. Cypherpunk keeps the old shared policy
+as `policy-cypherpunk-s2.json`; Void, Arcane and Mechanical are unchanged.
+
+**Engine fix found while installing.** `HeadlessMatch` asked the brain for a
+mid-wave move even on the tick that ended the wave, then dropped the build move
+it got back; live play does not. The final check above ran with that bug in both
+arms. Replaying the new bot's dev games (880 per setting, paired) after the fix:
+20 waves 680 -> 686 wins, 30 waves 339 -> 341 (+0.11 waves, 95% CI 0.02 to 0.21),
+Random 199 -> 197. The shipped bots were not replayed.

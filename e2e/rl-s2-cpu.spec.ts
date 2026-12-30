@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { test, expect } from './fixtures';
 import { rlPolicyFiles } from '../src/systems/bots/rlPolicyFiles';
 
-for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mechanical'], ['harmonic', 'RL Harmonic'], ['infernal', 'RL Infernal'], ['aliens', 'RL Spawn Aliens'], ['military', 'RL Military'], ['cypherpunk', 'RL Cypherpunk'], ['void', 'RL Void'], ['nature', 'RL Nature']] as const) {
+for (const [faction, label] of [['arcane', 'RL Arcane'], ['mechanical', 'RL Mechanical'], ['harmonic', 'RL Harmonic'], ['infernal', 'RL Infernal'], ['aliens', 'RL Spawn Aliens'], ['military', 'RL Military'], ['cypherpunk', 'RL Cypherpunk'], ['void', 'RL Void'], ['nature', 'RL Nature'], ['celestial', 'RL Celestial'], ['psionic', 'RL Psionic']] as const) {
   test(`VS CPU ${label} plays the schema-2 policy`, async ({ page, gotoFresh }) => {
     test.setTimeout(120_000);
     const errors: string[] = [];

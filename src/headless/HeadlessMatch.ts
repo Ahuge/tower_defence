@@ -225,8 +225,9 @@ async function runMatchInner(
 
     // In-wave brain upgrades — occasionally let the brain spend
     // kill gold mid-wave (on upgrades). Cheap: one decide() every 30
-    // ticks (~1s sim time).
-    if (brainTicksSinceProgress % 30 === 0) {
+    // ticks (~1s sim time). Not on the tick that ends the wave: the brain
+    // would plan its build phase here and have the move thrown away.
+    if (brainTicksSinceProgress % 30 === 0 && !waveMgr.betweenWaves) {
       const decision = brain.decide(makeCtx());
       if (decision.kind === 'upgrade' || decision.kind === 'sell') {
         applyDecision(decision);

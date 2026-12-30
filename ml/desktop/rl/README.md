@@ -404,6 +404,11 @@ Mechanical and Void keep their own `-s2` file; Celestial and Psionic use the
 legacy one. The exporter zeroes the Versus block at columns 69-74 for v9.
 Promotion checks use `eval_promotion.py`.
 
+**Update 2026-12-29:** `policy-shared-s2.json` is now the plan-taught bot (p4
+it80, temperature 0.7) and plays Aliens, Celestial, Harmonic, Infernal,
+Military, Nature and Psionic. Cypherpunk keeps the previous shared policy as
+`policy-cypherpunk-s2.json`. Arcane, Mechanical and Void are unchanged.
+
 #### 30-wave step (2026-12-10)
 
 `.launch-w30.sh` trained from the mix25 best policies on all-30-wave

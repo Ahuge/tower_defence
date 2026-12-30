@@ -1,13 +1,13 @@
 /** Which file in public/rl-policies/ each faction's RL bot plays from. */
 
-/** One policy trained on every faction at once. */
+/** One policy trained on every faction at once, taught from searched plans. */
 export const RL_SHARED_POLICY_FILE = 'policy-shared-s2.json';
 
-/** Factions where the shared policy beat the faction's own one in the final
- *  held-out check (PHASE_REPORT.md, Phase 4). Mirrored in
- *  ml/desktop/rl/eval_promotion.py. */
+/** Factions the shared policy plays, chosen from the plan-taught bot's final
+ *  held-out check (PHASE_REPORT.md). Cypherpunk keeps the previous shared
+ *  policy as its own file. Mirrored in ml/desktop/rl/eval_promotion.py. */
 export const RL_SHARED_POLICY_FACTIONS: ReadonlySet<string> = new Set([
-  'aliens', 'cypherpunk', 'harmonic', 'infernal', 'military', 'nature',
+  'aliens', 'celestial', 'harmonic', 'infernal', 'military', 'nature', 'psionic',
 ]);
 
 /** Candidate files for a faction, best first. Not every faction has its own

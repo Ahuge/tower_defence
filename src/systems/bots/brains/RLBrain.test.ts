@@ -1092,7 +1092,7 @@ describe('schema-2 structured policy', () => {
     // at their random init; export_live_policy.py zeroes them so a live VS
     // CPU match feeds the policy exactly what it was trained and scored on.
     // The block ends the v1 state in v1-v8 and the global token in v9.
-    for (const f of ['arcane', 'mechanical', 'void', 'shared']) {
+    for (const f of ['arcane', 'mechanical', 'void', 'cypherpunk', 'shared']) {
       const raw = JSON.parse(readFileSync(`public/rl-policies/policy-${f}-s2.json`, 'utf8'));
       const end = raw.structured_state_version === 9 ? RL_STRUCTURED_V9_GLOBAL_DIM : RL_STRUCTURED_STATE_DIM;
       for (const trunk of ['actor_in_w', 'critic_in_w']) {
@@ -1108,7 +1108,7 @@ describe('schema-2 structured policy', () => {
       expect(rlPolicyFiles(f).some(p => existsSync(`public/rl-policies/${p}`)), f).toBe(true);
     }
     const raw = JSON.parse(readFileSync(`public/rl-policies/${RL_SHARED_POLICY_FILE}`, 'utf8'));
-    expect(raw.play).toEqual({ temperature: 1, disabledKinds: ['sell'] });
+    expect(raw.play).toEqual({ temperature: 0.7, disabledKinds: ['sell'] });
     for (const f of RL_SHARED_POLICY_FACTIONS) {
       expect(rlPolicyFiles(f)[0]).toBe(RL_SHARED_POLICY_FILE);
       expect(() => new RLBrain({ faction: f, policyJSON: raw, useLearnedScorer: false }), f).not.toThrow();

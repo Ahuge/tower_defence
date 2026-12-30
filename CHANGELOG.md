@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-29 (RL bots learn from searched build plans; not in the game yet)
+## 2026-12-29 (RL bots learn from searched build plans)
 
 - Trained a new shared RL bot under the real rules by showing it winning build
   plans on maps it always lost, then letting it practise. On untouched test
@@ -9,9 +9,16 @@
   Infernal 75 to 111.
 - It passes the ship rule for Nature, Military, Aliens, Infernal and Psionic.
   Void, Celestial and Harmonic are trade-offs; Arcane, Mechanical and
-  Cypherpunk are better off with their current bots. No bot files changed yet.
+  Cypherpunk are better off with their current bots.
 - A build plan can now drive or label a bot's games (`ScriptedPlan` in RLBrain),
   and a plan given to an old-format bot raises an error instead of being ignored.
+- The new bot now plays Aliens, Celestial, Harmonic, Infernal, Military, Nature
+  and Psionic in VS CPU. Known costs: Aliens drops some games on Islands, Plains
+  and Siege that it always won, and Harmonic is slightly worse in endless. Void
+  keeps its bot because the new one wins fewer 30-wave and endless games.
+- Fixed training games throwing away the bot's first build move when a wave ended
+  on one of its mid-wave turns. Live games never did this. Replaying 2,640 games
+  moved wins by at most 6 in 880, so the scores above still stand.
 
 ## 2026-12-25 (The CPU opponent plays the real game)
 

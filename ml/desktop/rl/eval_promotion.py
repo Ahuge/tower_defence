@@ -7,6 +7,9 @@ public/rl-policies, each played exactly as the live game plays it.
 The shipped bot follows rlPolicyFiles.ts: policy-shared-s2.json for SHARED
 factions, else policy-<faction>-s2.json, else policy-<faction>-multimap.json. Temperature and disabled kinds come from each file's
 `play` block (none: T=1, nothing disabled), so RL_DISABLED_KINDS stays unset.
+Finished cells are cached as promo-shipped__*: after installing a new bot, use a
+new --seed-start, or "shipped" still means the bot shipped when they were played.
+The bots changed on 2026-12-29, so that applies to 4940001 (dev) too.
 Candidate files are <dir>/policy-<faction>-s2.json from export_live_policy.py.
 
 Ship rule, fixed before the run and applied to sampled play:
@@ -32,7 +35,7 @@ ARMS = {'std20': ('standard', 20, MAPS), 'std30': ('standard', 30, MAPS),
         'rstd30': ('standard', 30, ['random']), 'end60': ('endless', 60, MAPS),
         'rend60': ('endless', 60, ['random'])}
 # Mirrors RL_SHARED_POLICY_FACTIONS in src/systems/bots/rlPolicyFiles.ts.
-SHARED = {'aliens', 'cypherpunk', 'harmonic', 'infernal', 'military', 'nature'}
+SHARED = {'aliens', 'celestial', 'harmonic', 'infernal', 'military', 'nature', 'psionic'}
 GAIN_ARMS = ('std30', 'rstd30', 'rend60')
 
 
