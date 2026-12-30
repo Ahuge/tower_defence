@@ -98,9 +98,14 @@ def convert(traj, faction, setting, gamma):
     return out
 
 
+def plan_wins(cell):
+    """Best score over the match lengths a plan was tested at (replay_plans.py)."""
+    return max(cell['wins'], cell.get('wins20', 0))
+
+
 def planned_cells(plans, min_wins=8):
     cells = [json.loads(p.read_text()) for p in Path(plans).glob('*.json')]
-    return {(c['faction'], c['mapId']) for c in cells if c['wins'] >= min_wins}
+    return {(c['faction'], c['mapId']) for c in cells if plan_wins(c) >= min_wins}
 
 
 def run_job(job, a):

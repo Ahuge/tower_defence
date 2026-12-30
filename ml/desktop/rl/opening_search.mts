@@ -2,7 +2,7 @@
  * opening_search.mts — evolutionary search for build plans on one
  * faction+map cell the RL bots lose (next phase, step 1).
  *
- * A plan is a small genome (see plan_teacher.mts): three wave phases, each
+ * A plan is a small genome (see plan_teacher.mts): three wave phases (four for 30-wave matches), each
  * splitting gold between towers / upgrades / frontier, a zone preference, and
  * a wave after which the shipped RL policy takes over (or never). It plays
  * through the policy's own masked actions, so results are directly learnable.
@@ -12,7 +12,7 @@
  * Seeds: search 2_900_000+, validation 2_950_000+ (training range; no
  * evaluation set uses it). The reported plan is chosen on search seeds only.
  *
- *   node opening_search.bundle.mjs <faction> <map> <policy.json> <out.json> [games] [restart] [seedPlans.json]
+ *   node opening_search.bundle.mjs <faction> <map> <policy.json> <out.json> [games] [restart] [seedPlans.json,...] [waves]
  */
 import '../../../src/headless/harness/jsdom-setup';
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
@@ -25,14 +25,15 @@ import {
 } from '../../../src/systems/bots/learning/RLActionContract';
 import { PlanTeacher, type Genome } from './plan_teacher.mts';
 
-const [, , faction, mapId, policyPath, outPath, gamesArg, restart = '0', seedPlans] = process.argv;
+const [, , faction, mapId, policyPath, outPath, gamesArg, restart = '0', seedPlans, wavesArg = '20'] = process.argv;
 if (!outPath) {
-  console.error('usage: opening_search <faction> <map> <policy.json> <out.json> [games] [restart] [seedPlans.json]');
+  console.error('usage: opening_search <faction> <map> <policy.json> <out.json> [games] [restart] [seedPlans.json,...] [waves]');
   process.exit(2);
 }
 console.warn = console.info = console.debug = () => {};
 const GAMES = Number(gamesArg ?? 3000);
-const WAVES = 20;
+const WAVES = Number(wavesArg);
+const LATE = WAVES > 20;   // one more phase, starting around wave 20
 const SEARCH_SEED = 2_900_000, VALID_SEED = 2_950_000, VALID_N = 24;
 const towers = RL_FACTION_TOWERS[faction];
 const T = towers.length, UP = T;   // phase weight slots
@@ -51,39 +52,40 @@ const sparse = (n: number, k: number) => {
   for (let i = 0; i < k; i++) v[ri(n)] = 0.2 + rnd();
   return v;
 };
+const PHASES = LATE ? 4 : 3;
 const phase = () => {
   const v = sparse(T, 1 + ri(3));
   v.push(rnd() < 0.6 ? rnd() * 1.5 : 0, rnd() < 0.4 ? rnd() * 0.6 : 0);
   return v;
 };
 const randomGenome = (): Genome => ({
-  w: [phase(), phase(), phase()], split: [2 + ri(5), 7 + ri(8)],
+  w: Array.from({ length: PHASES }, phase), split: [2 + ri(5), 7 + ri(8), ...(LATE ? [16 + ri(8)] : [])],
   zone: sparse(12, 1 + ri(4)),
   save: rnd() < 0.5, branch: ri(4), handover: [99, 99, 4, 7, 11][ri(5)],
 });
 /** One tower only, upgrades on or off: the "only riflemen" family. */
 const pureGenome = (t: number, upgrade: boolean): Genome => {
   const g = randomGenome();
-  g.w = [0, 1, 2].map(() => { const v = new Array(T + 2).fill(0); v[t] = 1; if (upgrade) v[UP] = 0.7; return v; });
+  g.w = g.w.map(() => { const v = new Array(T + 2).fill(0); v[t] = 1; if (upgrade) v[UP] = 0.7; return v; });
   g.handover = 99;
   return g;
 };
 const mutate = (p: Genome): Genome => {
   const g: Genome = structuredClone(p);
   for (let n = 1 + ri(3); n > 0; n--) switch (ri(8)) {
-    case 0: case 1: { const v = g.w[ri(3)], i = ri(T + 2); v[i] = v[i] > 0 && rnd() < 0.4 ? 0 : rnd() * 1.5; break; }
-    case 2: g.w[ri(3)] = rnd() < 0.5 ? phase() : [...g.w[ri(3)]]; break;
+    case 0: case 1: { const v = g.w[ri(PHASES)], i = ri(T + 2); v[i] = v[i] > 0 && rnd() < 0.4 ? 0 : rnd() * 1.5; break; }
+    case 2: g.w[ri(PHASES)] = rnd() < 0.5 ? phase() : [...g.w[ri(PHASES)]]; break;
     case 3: { const i = ri(12); g.zone[i] = g.zone[i] > 0 && rnd() < 0.5 ? 0 : rnd() * 1.2; break; }
     case 4: if (rnd() < 0.3) g.zone = sparse(12, 1 + ri(4)); break;
-    case 5: g.split = [Math.max(1, g.split[0] + ri(5) - 2), Math.max(3, g.split[1] + ri(7) - 3)]; break;
+    case 5: g.split = g.split.map((s, i) => Math.max([1, 3, 12][i], s + ri(5 + 2 * i) - 2 - i)); break;
     case 6: if (rnd() < 0.5) g.save = !g.save; else g.branch = ri(4); break;
-    case 7: g.handover = [99, 99, 3, 5, 8, 12][ri(6)]; break;
+    case 7: g.handover = (LATE ? [99, 99, 8, 12, 16, 20, 24] : [99, 99, 3, 5, 8, 12])[ri(LATE ? 7 : 6)]; break;
   }
   return g;
 };
 const cross = (a: Genome, b: Genome): Genome => {
   const c = structuredClone(a), d = structuredClone(b);
-  for (let i = 0; i < 3; i++) if (rnd() < 0.5) c.w[i] = d.w[i];
+  for (let i = 0; i < PHASES; i++) if (rnd() < 0.5) c.w[i] = d.w[i];
   if (rnd() < 0.5) c.zone = d.zone;
   if (rnd() < 0.5) { c.save = d.save; c.branch = d.branch; }
   if (rnd() < 0.5) c.handover = d.handover;
@@ -151,9 +153,13 @@ async function grow(e: Entry, n: number) {
 
 const t0 = Date.now();
 let pool: Entry[] = [];
-if (seedPlans && existsSync(seedPlans)) {
-  const d = JSON.parse(readFileSync(seedPlans, 'utf8'));
-  for (const g of [d.genome, ...(d.runnersUp ?? []).map((r: any) => r.genome)]) pool.push({ g, fits: [] });
+for (const file of (seedPlans ?? '').split(',')) {
+  if (!file || !existsSync(file)) continue;
+  const d = JSON.parse(readFileSync(file, 'utf8'));
+  for (const g of [d.genome, ...(d.runnersUp ?? []).map((r: any) => r.genome)] as Genome[]) {
+    while (g.w.length < PHASES) { g.w.push([...g.w[g.w.length - 1]]); g.split.push(20); }
+    pool.push({ g, fits: [] });
+  }
 }
 for (let t = 0; t < T; t++) for (const u of [false, true]) for (let k = 0; k < 3; k++) pool.push({ g: pureGenome(t, u), fits: [] });
 while (pool.length < 120) pool.push({ g: randomGenome(), fits: [] });
@@ -171,7 +177,7 @@ const select = async () => {
   curve.push([games, +mean(pool[0]).toFixed(2)]);
 };
 await select();
-const MAX_MS = 70 * 60_000;   // long matches: stop on time, report games played
+const MAX_MS = (LATE ? 95 : 70) * 60_000;   // long matches: stop on time, report games played
 while (games < GAMES && Date.now() - t0 < MAX_MS) {
   const kids: Entry[] = [];
   for (let i = 0; i < 40; i++) {
@@ -195,7 +201,7 @@ for (let i = 0; i < VALID_N; i++) {
   best.push(await play(top.g, VALID_SEED + i));
   base.push(await play(null, VALID_SEED + i));
 }
-const out = { faction, mapId, restart, games, sec: Math.round((Date.now() - t0) / 1000), towers,
+const out = { faction, mapId, waves: WAVES, restart, games, sec: Math.round((Date.now() - t0) / 1000), towers,
   search: +mean(top).toFixed(2), plan: summary(best), rl: summary(base), genome: top.g,
   runnersUp: pool.slice(1, 6).map(e => ({ fit: +mean(e).toFixed(2), n: e.fits.length, genome: e.g })),
   curve, sample: best[0].acts };

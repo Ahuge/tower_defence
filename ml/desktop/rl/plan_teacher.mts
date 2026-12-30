@@ -18,8 +18,8 @@ import {
 } from '../../../src/systems/bots/learning/RLActionContract.ts';
 
 export interface Genome {
-  w: number[][];           // 3 phases x (towers, upgrade, frontier) gold shares
-  split: [number, number]; // first wave of phase 2 / phase 3
+  w: number[][];           // phases x (towers, upgrade, frontier) gold shares
+  split: number[];         // first wave of phase 2, 3, ... (one fewer than w)
   zone: number[];          // 12 zone shares
   pos?: number[];          // unused here (old free-placement arm)
   save: boolean;           // wait for the due item instead of buying what's affordable
@@ -48,11 +48,12 @@ export class PlanTeacher implements ScriptedPlan {
   constructor(private g: Genome, faction: string, readonly acts: boolean) {
     this.towers = RL_FACTION_TOWERS[faction];
     this.T = this.towers.length;
-    this.spent = [0, 1, 2].map(() => new Array(this.T + 2).fill(0));
+    this.spent = g.w.map(() => new Array(this.T + 2).fill(0));
   }
 
   private phase(wave: number): number {
-    return wave < this.g.split[0] ? 0 : wave < this.g.split[1] ? 1 : 2;
+    const p = this.g.split.findIndex(s => wave < s);
+    return p < 0 ? this.g.w.length - 1 : p;
   }
 
   played(ctx: BotContext, a: StructuredRLAction, spent: number): void {

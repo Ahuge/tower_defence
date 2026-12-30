@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from collect_dagger import CHUNK, REPO, RL, convert
+from collect_dagger import CHUNK, REPO, RL, convert, plan_wins
 
 
 def run_job(job, a):
@@ -74,7 +74,7 @@ def main():
         ap.error('seed base must be in 2_000_000..2_899_999')
     Path(a.out).mkdir(parents=True, exist_ok=True)
     cells = [json.loads(p.read_text()) for p in sorted(Path(a.plans).glob('*.json'))]
-    cells = [c for c in cells if c['wins'] >= a.min_wins]
+    cells = [c for c in cells if plan_wins(c) >= a.min_wins]
     jobs = []
     for ci, c in enumerate(cells):
         seed = a.seed_base + 1000 * ci

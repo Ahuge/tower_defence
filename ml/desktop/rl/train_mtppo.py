@@ -8,8 +8,8 @@ inside each (faction, mode) group and takes one PPO update with the exact
 KL(pi || init) as an anchor. Terminal rewards are aligned: endless pays +1
 for getting past wave 30, like a standard win (RL_ENDLESS_WIN_WAVE).
 
---cells adds games on chosen faction/map pairs (standard, 30 waves), with their
-own advantage group. --loose names factions or faction/map pairs whose KL
+--cells adds games on chosen faction/map pairs (standard, --cell-waves long;
+several lengths take turns), with their own advantage group per length. --loose names factions or faction/map pairs whose KL
 anchor is multiplied by --loose-kl.
 
 Every --eval-every iterations the policy is scored on the Phase 3 DEV seeds
@@ -68,9 +68,12 @@ def make_jobs(it, a):
                 seed += k
     for cell in filter(None, a.cells.split(',')):
         f, m = cell.split('/')
-        for c in range(0, a.n_cell, CHUNK):
+        lengths = a.cell_waves.split(',')
+        for i, c in enumerate(range(0, a.n_cell, CHUNK)):
             k = min(CHUNK, a.n_cell - c)
-            jobs.append((f, 'cell', 'standard', [m], list(range(seed, seed + k))))
+            # offset by iteration so one chunk per iteration still covers every length
+            waves = lengths[(it * -(-a.n_cell // CHUNK) + i) % len(lengths)]
+            jobs.append((f, f'cell{waves}', 'standard', [m], list(range(seed, seed + k))))
             seed += k
     return jobs
 
@@ -84,7 +87,8 @@ def play(job, policy_json, a, tmp):
            '--out', stem + '.jsonl', '--summary', stem + '.json']
     if mode == 'endless':
         cmd += ['--match-mode', 'endless', '--max-waves', '60']
-    env = dict(os.environ, RL_WAVE_COUNT='30', RL_DISABLED_KINDS='sell',
+    env = dict(os.environ, RL_WAVE_COUNT=name.removeprefix('cell') if name.startswith('cell') else '30',
+               RL_DISABLED_KINDS='sell',
                RL_POLICY_SEED=str(seeds[0] * 31 + 7), RL_ENDLESS_WIN_WAVE='30',
                RL_REWARD_TERMINAL=str(a.terminal), RL_REWARD_WAVE_LATE=str(a.wave_late),
                RL_REWARD_LATE_FROM='20', RL_REWARD_LIFE_PENALTY=str(a.life),
@@ -102,7 +106,7 @@ def play(job, policy_json, a, tmp):
     rows = json.loads(Path(stem + '.json').read_text())['episodes']
     os.unlink(stem + '.jsonl')
     # a game that ended before its first decision has no steps to learn from
-    return [(f'{f}:{"cell" if name == "cell" else mode}', f, name, rows[i], eps[rows[i]['episode']])
+    return [(f'{f}:{name if name.startswith("cell") else mode}', f, name, rows[i], eps[rows[i]['episode']])
             for i in range(len(rows)) if rows[i]['episode'] in eps]
 
 
@@ -112,14 +116,14 @@ def dev_eval(a, out, tag, log):
     for n, p in zip(names, (a.init, out / f'{tag}.json')):
         subprocess.run([sys.executable, str(RL / 'eval_gate2.py'), '--name', n, '--policy', str(p),
                         '--seed-start', str(a.dev_seeds), '--games', str(a.eval_games),
-                        '--arms', ','.join(ARMS), '--workers', str(a.workers)],
+                        '--arms', ','.join(ARMS), '--workers', str(a.workers), '--factions', a.factions],
                        check=True, stdout=subprocess.DEVNULL)
     ev = RL / 'es2' / 'eval' / str(a.dev_seeds)
     res = {'tag': tag}
     for m in 'gs':
         for arm in ARMS:
             rel, wins = [], [0, 0]
-            for f in FACTIONS:
+            for f in a.factions.split(','):
                 b, n = (json.loads((ev / f'{x}__{f}__{arm}__{m}.json').read_text()) for x in names)
                 rel.append(np.mean([e['waveReached'] for e in n]) / np.mean([e['waveReached'] for e in b]))
                 wins[0] += sum(e['won'] for e in b)
@@ -144,6 +148,7 @@ def main():
     ap.add_argument('--n-rend', type=int, default=4)
     ap.add_argument('--cells', default='', help='extra faction/map pairs, comma-separated')
     ap.add_argument('--n-cell', type=int, default=8, help='extra games per pair and iteration')
+    ap.add_argument('--cell-waves', default='30', help='match lengths for --cells, e.g. 20,30')
     ap.add_argument('--loose', default='', help='factions or faction/map pairs with a weaker anchor')
     ap.add_argument('--loose-kl', type=float, default=0.2)
     ap.add_argument('--lr', type=float, default=1e-4)
@@ -228,7 +233,7 @@ def main():
         rec = {'it': it, 'steps': len(batch['returns']), 'explained_var': round(var, 3),
                'play_s': round(t1 - t0), 'total_s': round(time.time() - t0),
                **{k: round(v, 5) for k, v in upd.items()}}
-        for s in ('std', 'rstd', 'end', 'rend', 'cell'):
+        for s in ('std', 'rstd', 'end', 'rend', *(f'cell{w}' for w in a.cell_waves.split(','))):
             rows = [g[3] for g in games if g[2] == s]
             if rows:
                 rec[s] = [round(float(np.mean([r['waveReached'] for r in rows])), 2),
@@ -237,8 +242,9 @@ def main():
                        for f in a.factions.split(',')}
         cells = {}
         for g in games:
-            if g[2] == 'cell':
-                cells.setdefault(f'{g[1]}/{g[3]["mapId"]}', []).append(g[3]['waveReached'])
+            if g[2].startswith('cell'):
+                key = f'{g[1]}/{g[3]["mapId"]}' + ('' if a.cell_waves == '30' else f'/{g[2][4:]}w')
+                cells.setdefault(key, []).append(g[3]['waveReached'])
         if cells:
             rec['cells'] = {k: round(float(np.mean(v)), 1) for k, v in cells.items()}
         log(json.dumps(rec))

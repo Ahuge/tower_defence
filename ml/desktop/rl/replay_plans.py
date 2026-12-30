@@ -48,6 +48,8 @@ def main():
     ap.add_argument('--out', default='es2/plans')
     ap.add_argument('--games', type=int, default=24)
     ap.add_argument('--workers', type=int, default=26)
+    ap.add_argument('--waves', type=int, default=20, help='match length plans are ranked at')
+    ap.add_argument('--also', type=int, default=0, help='also score the winner at this length')
     a = ap.parse_args()
     out = RL / a.out
     out.mkdir(parents=True, exist_ok=True)
@@ -57,10 +59,10 @@ def main():
         gs = [d['genome']] + [r['genome'] for r in d.get('runnersUp', [])]
         cells.setdefault((d['faction'], d['mapId']), (d, []))[1].extend(gs)
     with tempfile.TemporaryDirectory(dir='/dev/shm') as tmp, ThreadPoolExecutor(a.workers) as ex:
-        def submit(key, i, g, base):
+        def submit(key, i, g, base, waves=a.waves):
             p = Path(tmp) / f'{key[0]}-{key[1]}-{i}.json'
             p.write_text(json.dumps({'genome': g}))
-            return [ex.submit(play, *key, p, list(range(base + s, base + min(s + 6, a.games))), tmp)
+            return [ex.submit(play, *key, p, list(range(base + s, base + min(s + 6, a.games))), tmp, waves)
                     for s in range(0, a.games, 6)]
         def score(fs):
             e = [x for f in fs for x in f.result()]
@@ -71,14 +73,17 @@ def main():
             best.setdefault(k, []).append((*score(fs), -i))
         top = {k: max(v) for k, v in best.items()}
         conf = {k: submit(k, 'c', cells[k][1][-t[2]], CONFIRM) for k, t in top.items()}
+        also = {k: submit(k, 'c', cells[k][1][-t[2]], CONFIRM, a.also) for k, t in top.items()} if a.also else {}
         print(f'{"cell":26}{"old wins":>9}{"now: orig plan":>15}{"best (rank)":>12}{"best (fresh)":>13}{"wave":>7}')
         for k, t in top.items():
             w, wave = score(conf[k])
             d, gs = cells[k]
             old = f"{d['plan']['wins']}/{d['plan']['n']}"
-            print(f'{k[0] + "/" + k[1]:26}{old:>9}{best[k][0][0]:>15}{t[0]:>12}{w:>13}{wave:7.1f}', flush=True)
+            print(f'{k[0] + "/" + k[1]:26}{old:>9}{best[k][0][0]:>15}{t[0]:>12}{w:>13}{wave:7.1f}'
+                  + (f'   at {a.also} waves: %d (%.1f)' % (o := score(also[k])) if also else ''), flush=True)
             (out / f'{k[0]}-{k[1]}.json').write_text(json.dumps(
-                {'faction': k[0], 'mapId': k[1], 'wins': w, 'n': a.games, 'wave': wave, 'genome': gs[-t[2]]}))
+                {'faction': k[0], 'mapId': k[1], 'wins': w, 'n': a.games, 'wave': wave, 'waves': a.waves, 'genome': gs[-t[2]],
+                 **({f'wins{a.also}': o[0]} if also else {})}))
 
 
 if __name__ == '__main__':
