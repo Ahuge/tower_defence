@@ -52,6 +52,7 @@ FRESH_SEED_STARTS = [
     1_190_041,  # Phase 3 gate report set (one shot)
     1_300_057,  # Phase 4 promotion set (one shot)
     1_410_067,  # live-rules promotion set (one shot): p4 it80 at T 0.7, all 11 factions
+    1_520_071,  # Aliens promotion set (one shot): al4 at T 0.7, Aliens only
 ]
 
 
