@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-29 (RL bots learn from searched build plans; not in the game yet)
+
+- Trained a new shared RL bot under the real rules by showing it winning build
+  plans on maps it always lost, then letting it practise. On untouched test
+  seeds it wins 1364 of 1760 20-wave games instead of 1151, and 675 instead of
+  553 at 30 waves. Biggest jumps: Military 39 to 131 of 160, Nature 80 to 127,
+  Infernal 75 to 111.
+- It passes the ship rule for Nature, Military, Aliens, Infernal and Psionic.
+  Void, Celestial and Harmonic are trade-offs; Arcane, Mechanical and
+  Cypherpunk are better off with their current bots. No bot files changed yet.
+- A build plan can now drive or label a bot's games (`ScriptedPlan` in RLBrain),
+  and a plan given to an old-format bot raises an error instead of being ignored.
+
 ## 2026-12-25 (The CPU opponent plays the real game)
 
 - In VS CPU, the CPU's board now runs on the real game engine instead of a

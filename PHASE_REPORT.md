@@ -70,3 +70,39 @@ The refactor alone matched the old engine in 176 of 176 games. Consequences:
   before use as teachers, above all for Infernal, Celestial and Aliens.
 - Frame cost of the CPU's board at 6x CPU slowdown and 4x game speed (Nature,
   wave 18, 40 towers): about 1 ms median, 2.5 ms p99.
+
+## Bots taught by searched plans, under live rules (2026-12-29)
+
+**Plans.** All 13 plans found under the old rules still win under live rules and
+the exact action masks (12-24 of 24 fresh games). New ones: Military Crossroads
+18, Infernal Spiral 24, Serpentine 24, Crossroads 22, Psionic Siege 23, Spiral
+18. Still none for Mechanical Crossroads/Fortress and Infernal Fortress; the
+Gauntlet was left out. A first replay for Celestial and Psionic scored their
+legacy bots instead of the plans (legacy policies ignored the plan); RLBrain now
+refuses that, and `plans_30_waves_first_pass.txt` is wrong for those two.
+
+**Training.** From p3b/it120: plan games (40% of each batch, balanced by map)
+mixed with p3b's own play elsewhere, then four DAgger rounds (student plays, plan
+labels) -> live4. Then 80 PPO rounds (p4) with extra games on 21 hard pairs and a
+0.3x KL anchor there and for Infernal. Picked it80 at T 0.7 on dev seeds
+4940001+ (`dev_selection.txt`), committed before the final check.
+
+**Final check** (seeds 1410067+, now consumed; 160 sampled games per faction and
+setting; `promotion.txt`, `games.csv`). Wins over 11 factions, shipped -> new:
+20 waves 1151 -> 1364, 30 waves 553 -> 675, Random maps 320 -> 428, endless 137
+-> 122, endless Random 35 -> 47 (of 1760 each).
+
+| Verdict | Factions |
+|---|---|
+| SHIP | Nature, Military, Aliens, Infernal, Psionic |
+| ASK | Void, Celestial, Harmonic |
+| KEEP | Arcane, Mechanical, Cypherpunk |
+
+- Aliens passes on totals but slips on maps it always won: Islands 20 -> 17,
+  Plains 20 -> 17, Siege 20 -> 16 (of 20).
+- Void: standard-30 wins 133 -> 118 and endless 87 -> 51; Random 37 -> 62.
+- Harmonic: 20-wave wins 100 -> 122; endless Random -2.2 waves.
+- Celestial: 20-wave wins level at 140 (-0.09 waves); Random 68 -> 113.
+- Nature's Crossroads and Fortress plans lean on Vipers, which people do not
+  build, so its gain says nothing about balance.
+- One training seed. The plan and PPO steps were not ablated beyond the dev table.

@@ -1234,3 +1234,21 @@ Aliens.** Headless matches used to skip the wave-start/wave-end tower rules. Set
 `waveLifecycle: false` in `MatchConfig` to reproduce them. Paired results are in
 `experiments/generalization/live_rules/` (run `summarize.py`). One difference
 remains: live policies see non-zero Versus inputs, and training leaves them zero.
+
+## Teaching from searched plans
+
+For faction+map cells the bots lose (results in
+`experiments/generalization/plan_taught/`):
+
+1. `run_opening_search.py infernal/spiral,...` evolves build plans.
+2. `replay_plans.py --src es2/openings_live --glob '*-r?.json' --out es2/plans`
+   re-scores them on fresh seeds and keeps the best per cell.
+3. `collect_plans.py --driver plan ...` writes labelled games; with
+   `--driver student.json` the student plays and the plan labels (DAgger).
+4. `collect_dagger.py --teacher P.json --skip-plans es2/plans ...` collects the
+   ordinary games to hold on to, leaving planned cells out.
+5. `train_dagger.py --plan-data ... --init P.json` mixes the two.
+6. `train_mtppo.py --cells ... --loose ...` practises with extra games and a
+   weaker drift penalty on those cells.
+7. `cand_table.py` compares candidates on dev seeds; `eval_promotion.py` is the
+   one-shot check.
