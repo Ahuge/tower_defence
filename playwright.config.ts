@@ -33,6 +33,9 @@ export default defineConfig({
   fullyParallel: false,
   retries: process.env.CI ? 2 : 0,
   workers: 1,
+  // On CI Playwright reads the PR's whole git diff into one string to put in
+  // the report, and crashes before any test runs if the PR is very large.
+  captureGitInfo: { commit: false, diff: false },
   reporter: process.env.CI ? [['html', { open: 'never' }], ['list']] : 'list',
 
   use: {
