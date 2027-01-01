@@ -11,6 +11,8 @@
   Serpentine, and make exactly the same moves as before. On a slowed-down phone
   test, building still drops frames late in the game.
 - Stopped tracking 6.5 GB of old tuning results. They stay on local disk.
+- Browser tests on GitHub skip the CPU-board timing run, which has nothing to
+  pass or fail and pushed the job past its 20-minute limit.
 
 ## 2026-12-30 (An Aliens bot that wins 30-wave games)
 

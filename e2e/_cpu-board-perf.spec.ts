@@ -9,6 +9,7 @@
 import { test } from './fixtures';
 
 test('CPU board frame cost', async ({ page, gotoFresh }) => {
+  test.skip(!!process.env.CI, 'a 5-minute measurement with nothing to pass or fail');
   test.setTimeout(400_000);
   await gotoFresh();
   await page.evaluate(() => window.__td_test?.showScreen('lobby'));
