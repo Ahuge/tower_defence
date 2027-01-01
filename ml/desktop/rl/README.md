@@ -409,6 +409,9 @@ it80, temperature 0.7) and plays Aliens, Celestial, Harmonic, Infernal,
 Military, Nature and Psionic. Cypherpunk keeps the previous shared policy as
 `policy-cypherpunk-s2.json`. Arcane, Mechanical and Void are unchanged.
 
+**Update 2026-12-31:** Aliens plays its own `policy-aliens-s2.json` (al4, taught
+from 30-wave plans). Weights are rounded to 6 decimals like the shared file.
+
 #### 30-wave step (2026-12-10)
 
 `.launch-w30.sh` trained from the mix25 best policies on all-30-wave

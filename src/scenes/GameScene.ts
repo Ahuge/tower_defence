@@ -5234,11 +5234,9 @@ export class GameScene extends Phaser.Scene {
   private opponentOverlay: Phaser.GameObjects.Graphics | null = null;
 
   private opponentLabel: Phaser.GameObjects.Text | null = null;
-  private _opponentSprites: Phaser.GameObjects.Sprite[] = [];
-  /** Tower-list signature the opponent tower sprites were built for.
-   *  drawOpponentView runs every frame, so sprites are only rebuilt when
-   *  the opponent's board actually changes. */
-  private _opponentTowerSig: string | null = null;
+  /** One per `opponentTowers` entry, with what it was drawn as; null where
+   *  the tower has no sprite sheet and is drawn as a square instead. */
+  private _opponentSprites: ({ spr: Phaser.GameObjects.Sprite; towerId: string; level: number } | null)[] = [];
   /** Creep sprites for the opponent's shadow simulation, keyed by the
    *  SimCreep object so they follow it frame to frame. */
   private _opponentCreepSprites = new Map<object, Phaser.GameObjects.Sprite>();
@@ -5254,9 +5252,8 @@ export class GameScene extends Phaser.Scene {
      *  sprites, creep sprites, overlay graphics, banner. Called when
    *  leaving the view and on shutdown. */
   private clearOpponentView(): void {
-    for (const spr of this._opponentSprites) spr.destroy();
+    for (const drawn of this._opponentSprites) drawn?.spr.destroy();
     this._opponentSprites = [];
-    this._opponentTowerSig = null;
     for (const spr of this._opponentCreepSprites.values()) spr.destroy();
     this._opponentCreepSprites.clear();
     this.opponentOverlay?.clear();
@@ -5349,46 +5346,44 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Draw opponent towers with their real sprites (fallback: colored
-    // squares). Rebuilt only when the opponent's board changes.
-    const towerSig = this.versus.opponentTowers
-      .map(t => `${t.col},${t.row},${t.towerId},${t.level}`).join('|');
-    if (towerSig !== this._opponentTowerSig) {
-      this._opponentTowerSig = towerSig;
-      for (const spr of this._opponentSprites) spr.destroy();
-      this._opponentSprites = [];
+    // squares). Sprites are kept and re-aimed when the board changes: a CPU
+    // can build every frame with hundreds of units already on the board.
+    const towers = this.versus.opponentTowers;
+    while (this._opponentSprites.length > towers.length) this._opponentSprites.pop()?.spr.destroy();
+    for (const [index, t] of towers.entries()) {
+      const x = gridLeftX(t.col) + TILE_SIZE / 2;
+      const y = t.row * TILE_SIZE + TILE_SIZE / 2;
+      const cfg = getTowerSpriteConfig(t.towerId);
+      const drawn = this._opponentSprites[index];
 
-      for (const [index, t] of this.versus.opponentTowers.entries()) {
-        const towerDef = TOWER_TYPES[t.towerId];
-        const x = gridLeftX(t.col) + TILE_SIZE / 2;
-        const y = t.row * TILE_SIZE + TILE_SIZE / 2;
-
-        const cfg = getTowerSpriteConfig(t.towerId);
-        if (cfg && this.textures.exists(cfg.sheetKey)) {
-          // Calculate frame for this tower's level
-          const levelOffset = Math.min(t.level - 1, (cfg.maxLevel ?? 1) - 1) * (cfg.rowsPerLevel ?? 4);
-          const frameIdx = (levelOffset + cfg.rows.idle) * cfg.totalCols + cfg.column;
-          const spr = this.add.sprite(x, y, cfg.sheetKey, frameIdx).setDepth(22);
-          spr.setScale(TILE_SIZE / 64 * 0.85);
-          spr.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
-          spr.setAlpha(0.85);
-          this._opponentSprites.push(spr);
-          spr.setData('towerIndex', index);
-        } else {
-          // Fallback: colored square
-          const color = towerDef?.color ?? 0xffffff;
-          const s = TILE_SIZE * 0.4;
-          this.opponentOverlay.fillStyle(color, 0.9);
-          this.opponentOverlay.fillRect(x - s, y - s, s * 2, s * 2);
-          this.opponentOverlay.lineStyle(2, 0xffffff, 0.5);
-          this.opponentOverlay.strokeRect(x - s, y - s, s * 2, s * 2);
-        }
+      if (!cfg || !this.textures.exists(cfg.sheetKey)) {
+        drawn?.spr.destroy();
+        this._opponentSprites[index] = null;
+        const color = TOWER_TYPES[t.towerId]?.color ?? 0xffffff;
+        const s = TILE_SIZE * 0.4;
+        this.opponentOverlay.fillStyle(color, 0.9);
+        this.opponentOverlay.fillRect(x - s, y - s, s * 2, s * 2);
+        this.opponentOverlay.lineStyle(2, 0xffffff, 0.5);
+        this.opponentOverlay.strokeRect(x - s, y - s, s * 2, s * 2);
+        continue;
       }
-    }
 
-    // The CPU's mobile units really walk about, so follow them.
-    for (const spr of this._opponentSprites) {
-      const pos = this.opponentSim?.towerPosition(spr.getData('towerIndex'));
-      if (pos) spr.setPosition(pos.x, pos.y);
+      let spr = drawn?.spr;
+      if (!spr || drawn?.towerId !== t.towerId || drawn.level !== t.level) {
+        const levelOffset = Math.min(t.level - 1, (cfg.maxLevel ?? 1) - 1) * (cfg.rowsPerLevel ?? 4);
+        const frameIdx = (levelOffset + cfg.rows.idle) * cfg.totalCols + cfg.column;
+        if (spr) spr.setTexture(cfg.sheetKey, frameIdx);
+        else spr = this.add.sprite(x, y, cfg.sheetKey, frameIdx).setDepth(22).setAlpha(0.85);
+        spr.setScale(TILE_SIZE / 64 * 0.85);
+        // Setting a filter took about 3 ms in testing, so do it once per sheet.
+        if (spr.texture.source[0].scaleMode !== Phaser.Textures.FilterMode.NEAREST) {
+          spr.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+        }
+        this._opponentSprites[index] = { spr, towerId: t.towerId, level: t.level };
+      }
+      // The CPU's mobile units really walk about, so follow them.
+      const pos = this.opponentSim?.towerPosition(index);
+      spr.setPosition(pos?.x ?? x, pos?.y ?? y);
     }
 
     // Level pips along each tower's bottom edge so an upgraded tower

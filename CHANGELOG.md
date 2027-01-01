@@ -1,6 +1,18 @@
 # Changelog
 
-## 2026-12-30 (An Aliens bot that wins 30-wave games; not in the game yet)
+## 2026-12-31 (New Aliens bot in the game, and big armies no longer freeze it)
+
+- The Aliens bot trained on 30-wave builds now plays RL Spawn Aliens in VS CPU.
+  It wins by massing Swarmlings: up to about 700 units by wave 30.
+- Fixed a freeze when watching the CPU's board: every CPU move redrew every unit
+  from scratch. With 400 units each move froze the test browser for about 1.1
+  seconds; it now takes about 0.1 ms. Opening the view is quick too.
+- RL bots choose moves faster with big armies, 11.5 to 5.3 ms at wave 30 on
+  Serpentine, and make exactly the same moves as before. On a slowed-down phone
+  test, building still drops frames late in the game.
+- Stopped tracking 6.5 GB of old tuning results. They stay on local disk.
+
+## 2026-12-30 (An Aliens bot that wins 30-wave games)
 
 - Searched for build plans in full 30-wave games and trained an Aliens-only RL
   bot on them. On untouched test seeds it wins 98 of 160 30-wave games instead

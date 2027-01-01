@@ -35,7 +35,7 @@ ARMS = {'std20': ('standard', 20, MAPS), 'std30': ('standard', 30, MAPS),
         'rstd30': ('standard', 30, ['random']), 'end60': ('endless', 60, MAPS),
         'rend60': ('endless', 60, ['random'])}
 # Mirrors RL_SHARED_POLICY_FACTIONS in src/systems/bots/rlPolicyFiles.ts.
-SHARED = {'aliens', 'celestial', 'harmonic', 'infernal', 'military', 'nature', 'psionic'}
+SHARED = {'celestial', 'harmonic', 'infernal', 'military', 'nature', 'psionic'}
 GAIN_ARMS = ('std30', 'rstd30', 'rend60')
 
 

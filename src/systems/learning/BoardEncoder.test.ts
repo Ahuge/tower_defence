@@ -10,7 +10,7 @@ import { describe, it, expect } from 'vitest';
 import { Grid, CellType } from '../Grid';
 import { BotContext } from '../bots/BotBrain';
 import {
-  encodeBoard, boardChannelMeans, extractSpatialFeatures,
+  armyExposureScorer, encodeBoard, boardChannelMeans, extractSpatialFeatures,
   BOARD_CHANNEL_NAMES, BOARD_CHANNELS, SPATIAL_FEATURE_NAMES, SPATIAL_FEATURE_COUNT,
 } from './BoardEncoder';
 import { TOWER_TYPES } from '../../data/TowerTypes';
@@ -234,5 +234,31 @@ describe('extractSpatialFeatures', () => {
   it('is deterministic', () => {
     const ctx = makeCtx({ allPaths: [[{ col: 1, row: 1 }]], candidateCells: [{ col: 2, row: 1 }] });
     expect(extractSpatialFeatures(ctx)).toEqual(extractSpatialFeatures(ctx));
+  });
+});
+
+describe('armyExposureScorer', () => {
+  it('matches a direct count for stacked towers and repeated paths', () => {
+    const ids = Object.keys(TOWER_TYPES).filter((_, i) => i % 9 === 0);
+    const placedTowers = Array.from({ length: 300 }, (_, i) => ({
+      towerId: ids[i % ids.length], col: (i * 5) % COLS, row: (i * 3) % ROWS, level: 1,
+    })) as unknown as BotContext['placedTowers'];
+    const score = armyExposureScorer(makeCtx({ placedTowers }));
+    const direct = (paths: { col: number; row: number }[][]) => {
+      let total = 0;
+      for (const t of placedTowers) {
+        const r = Math.max(2, TOWER_TYPES[t.towerId].range ?? 3);
+        for (const pt of paths.flat()) {
+          if ((pt.col - t.col) ** 2 + (pt.row - t.row) ** 2 <= r * r) total++;
+        }
+      }
+      return total;
+    };
+    const straight = Array.from({ length: COLS }, (_, col) => ({ col, row: 3 }));
+    const bent = [...straight.slice(0, 6), { col: 5, row: 4 }, { col: 5, row: 5 }, { col: -1, row: 5 }];
+    for (const paths of [[straight], [straight, bent], [bent, bent], []]) {
+      expect(score(paths)).toBe(direct(paths));
+    }
+    expect(score([straight])).toBeGreaterThan(0);
   });
 });

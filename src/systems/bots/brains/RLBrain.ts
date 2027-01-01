@@ -72,7 +72,7 @@ import {
   extractZoneTopologyFeatures, ZONE_TOPOLOGY_FEATURE_COUNT,
   extractAuraFeatures, AURA_FEATURE_COUNT,
   extractZoneSynergyFeatures, ZONE_SYNERGY_FEATURE_COUNT,
-  computeArmyExposure,
+  armyExposureScorer,
 } from '../../learning/BoardEncoder';
 import {
   DEFAULT_FIREWALL_SPEC, firewallBoardFeatures,
@@ -2058,7 +2058,8 @@ export class RLBrain implements BotBrain {
     }
 
     const baseLen = paths.reduce((s, p) => s + p.length, 0);
-    const baseArmyExp = computeArmyExposure(ctx, paths);
+    const armyExposure = armyExposureScorer(ctx);
+    const baseArmyExp = armyExposure(paths);
 
     const perPathSets: Set<string>[] = paths.map(p => {
       const s = new Set<string>();
@@ -2116,7 +2117,7 @@ export class RLBrain implements BotBrain {
           illegalBlockSet.add(k);
           continue;
         }
-        const newArmyExp = computeArmyExposure(ctx, newPaths);
+        const newArmyExp = armyExposure(newPaths);
         simResultMap.set(k, {
           gain: Math.max(0, newLen - baseLen),
           armyDelta: newArmyExp - baseArmyExp,
@@ -2942,7 +2943,8 @@ export function computePlacementImpact(
     return { mazeDelta: 0, exposureDelta: selfCov };
   }
 
-  const baseArmyExp = computeArmyExposure(ctx, paths);
+  const armyExposure = armyExposureScorer(ctx);
+  const baseArmyExp = armyExposure(paths);
   const rowArr = ctx.grid.cells[row];
   if (!rowArr) return { mazeDelta: 0, exposureDelta: 0 };
   const original = rowArr[col];
@@ -2961,7 +2963,7 @@ export function computePlacementImpact(
       newPaths.push(newP);
     }
     const mazeDelta = Math.max(0, newTotal - oldTotal);
-    const newArmyExp = computeArmyExposure(ctx, newPaths);
+    const newArmyExp = armyExposure(newPaths);
     let selfCov = 0;
     for (const np of newPaths) {
       selfCov += pathCellsWithinRange({ col, row }, np, effRange);

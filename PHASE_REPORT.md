@@ -139,5 +139,5 @@ help enough: its best checkpoint won 219 of 480 dev games against al4's 242.
 | Endless | 0 (19.0) | 0 (20.2) | +1.19 [0.44, 1.93] |
 | Endless, Random | 0 (15.2) | 0 (15.3) | +0.15 [-0.17, 0.46] |
 
-Verdict SHIP, not installed yet. Random maps stay weak: the plans are per map.
+Verdict SHIP. Installed 2026-12-31 as `policy-aliens-s2.json`. Random maps stay weak: the plans are per map.
 One training seed. Files: `ml/desktop/rl/experiments/generalization/aliens_30_waves/`.

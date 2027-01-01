@@ -478,18 +478,46 @@ function countPathTilesInRange(
   return hits;
 }
 
-/** Total (tower, path_tile) exposure across all currently placed towers for `paths`. */
-export function computeArmyExposure(
+/** Total (tower, path_tile) exposure of the placed towers, as a function of
+ *  the paths. Callers score many candidate paths against one army, so the
+ *  towers covering each tile are counted once and remembered. Towers sharing
+ *  a cell and range (stacked mobile units) are counted together. Only valid
+ *  while `ctx.placedTowers` is unchanged. */
+export function armyExposureScorer(
   ctx: BotContext,
-  paths: readonly PathPoint[][],
-): number {
-  let total = 0;
+): (paths: readonly (readonly PathPoint[])[]) => number {
+  const groups = new Map<string, { col: number; row: number; r2: number; count: number }>();
   for (const t of ctx.placedTowers) {
-    const def = TOWER_TYPES[t.towerId];
-    const r = Math.max(2, def?.range ?? 3);
-    total += countPathTilesInRange(t.col, t.row, r, paths);
+    const r = Math.max(2, TOWER_TYPES[t.towerId]?.range ?? 3);
+    const key = `${t.col},${t.row},${r}`;
+    const g = groups.get(key);
+    if (g) g.count++;
+    else groups.set(key, { col: t.col, row: t.row, r2: r * r, count: 1 });
   }
-  return total;
+  const towers = [...groups.values()];
+  const coverByCol = new Map<number, Map<number, number>>();
+
+  return paths => {
+    let total = 0;
+    for (const p of paths) {
+      for (const pt of p) {
+        let byRow = coverByCol.get(pt.col);
+        if (!byRow) coverByCol.set(pt.col, byRow = new Map());
+        let cover = byRow.get(pt.row);
+        if (cover === undefined) {
+          cover = 0;
+          for (const g of towers) {
+            const dx = pt.col - g.col;
+            const dy = pt.row - g.row;
+            if (dx * dx + dy * dy <= g.r2) cover += g.count;
+          }
+          byRow.set(pt.row, cover);
+        }
+        total += cover;
+      }
+    }
+    return total;
+  };
 }
 
 /** Cap A* simulations per zone so long pre-walled maps (spiral, serpentine)
@@ -531,7 +559,8 @@ export function extractZoneExposureFeatures(ctx: BotContext): number[] {
   if (paths.length === 0) return zoneExposure;
 
   const poolRange = medianPoolRange(ctx);
-  const baseArmyExp = computeArmyExposure(ctx, paths);
+  const armyExposure = armyExposureScorer(ctx);
+  const baseArmyExp = armyExposure(paths);
 
   const perPathSets: Set<string>[] = paths.map(p => {
     const s = new Set<string>();
@@ -582,7 +611,7 @@ export function extractZoneExposureFeatures(ctx: BotContext): number[] {
     }
     if (!newPaths) continue; // illegal block
 
-    const newArmyExp = computeArmyExposure(ctx, newPaths);
+    const newArmyExp = armyExposure(newPaths);
     const selfCov = countPathTilesInRange(cell.col, cell.row, poolRange, newPaths);
     const deltaExp = (newArmyExp - baseArmyExp) + selfCov;
     const z = cellZone(cell.col, cell.row, cols, rows);

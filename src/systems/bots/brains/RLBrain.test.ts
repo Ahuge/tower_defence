@@ -1092,7 +1092,7 @@ describe('schema-2 structured policy', () => {
     // at their random init; export_live_policy.py zeroes them so a live VS
     // CPU match feeds the policy exactly what it was trained and scored on.
     // The block ends the v1 state in v1-v8 and the global token in v9.
-    for (const f of ['arcane', 'mechanical', 'void', 'cypherpunk', 'shared']) {
+    for (const f of ['aliens', 'arcane', 'mechanical', 'void', 'cypherpunk', 'shared']) {
       const raw = JSON.parse(readFileSync(`public/rl-policies/policy-${f}-s2.json`, 'utf8'));
       const end = raw.structured_state_version === 9 ? RL_STRUCTURED_V9_GLOBAL_DIM : RL_STRUCTURED_STATE_DIM;
       for (const trunk of ['actor_in_w', 'critic_in_w']) {
