@@ -1,0 +1,9 @@
+mechanical-mix25-std30 82 / 400 20.5 +- 2.0 wave 21.8 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '2/50', 'plains': '0/50', 'serpentine': '42/50', 'siege': '1/50', 'spiral': '37/50'}
+mechanical-mix30-std30 98 / 400 24.5 +- 2.2 wave 22.1 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '4/50', 'plains': '0/50', 'serpentine': '46/50', 'siege': '2/50', 'spiral': '46/50'}
+mechanical-mix30-std20 497 / 800 62.1 +- 1.7 wave 16.6 {'crossroads': '1/100', 'fortress': '0/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '100/100', 'spiral': '96/100'}
+mechanical-mix30-random 174 / 400 43.5 +- 2.5 wave 13.9 {'random': '174/400'}
+arcane-mix25-std30 1 / 400 0.2 +- 0.2 wave 25.9 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '1/50', 'siege': '0/50', 'spiral': '0/50'}
+arcane-mix30-std30 11 / 400 2.8 +- 0.8 wave 26.0 {'crossroads': '2/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '3/50', 'plains': '2/50', 'serpentine': '2/50', 'siege': '2/50', 'spiral': '0/50'}
+arcane-mix30-std20 697 / 800 87.1 +- 1.2 wave 18.5 {'crossroads': '98/100', 'fortress': '100/100', 'gauntlet': '0/100', 'islands': '100/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '99/100', 'spiral': '100/100'}
+arcane-mix30-random 244 / 400 61.0 +- 2.4 wave 15.5 {'random': '244/400'}
+ALL EVALS DONE

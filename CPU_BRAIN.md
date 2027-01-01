@@ -112,8 +112,17 @@ bought via `frontier` / `send` decisions accumulate on a per-bot
 etc.) is routed via `TowerManager.botGoldRouter` → `BotAI.creditGold`
 so Circle Co-op bots get the bonuses their own towers trigger
 instead of fattening the human's shared pool. 1v1 CPU bots fire
-through an approximation-only shadow sim (`OpponentSimulation`)
-and currently don't simulate per-hit traits — a known limitation.
+through the `OpponentSimulation` shadow sim, which models per-hit
+traits but still simplifies projectile travel, targeting and creep
+resistances.
+
+**RL context parity.** `BotAI` now passes the same next-three-wave
+snapshot used by the headless trainer. Versus CPU context also exposes
+owned frontier state and public opponent facts (lives, wave, incoming
+sends, send income), never the hidden human grid. CPU frontier purchases
+and overcharge/dig/harvest actions use a real `FrontierManager`; the
+old flat-income approximation was removed so trained manage actions have
+live state to learn from.
 
 ## Adding a new brain
 

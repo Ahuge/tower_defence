@@ -1,0 +1,5 @@
+faction,shared_start_dev,ft_dev,fresh_base,fresh_ft,fresh_delta,fresh_ci95,std_wins,std_avg_base,std_avg_ft,std_avg_delta,std_avg_ci95,assessment
+military,17.5,19.0,15.15,18.68,3.52,2.71,20->20,13.49,12.53,-0.96,0.19,"large fresh endless gain; std wins tie, std avg regression"
+void,31.76,35.4,39.24,36.77,-2.46,2.49,29->26,25.98,24.6,-1.38,0.99,improves over shared init but still below baseline
+aliens,13.59,13.59,14.19,14.19,0.0,0.0,0->0,11.94,11.94,0.0,0.0,restored shared start; below baseline
+cypherpunk,23.29,23.29,23.56,23.56,0.0,0.0,0->0,22.51,22.51,0.0,0.0,restored shared start; below baseline

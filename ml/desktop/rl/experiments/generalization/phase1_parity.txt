@@ -1,0 +1,11 @@
+[  29.8s] nature: base=12.38 res=12.38 exact=80/80
+[  33.9s] mechanical: base=16.65 res=16.65 exact=80/80
+[  43.2s] arcane: base=22.73 res=22.73 exact=80/80
+[  63.6s] military: base=15.53 res=15.53 exact=80/80
+[  79.7s] aliens: base=13.79 res=13.79 exact=80/80
+[ 128.0s] infernal: base=22.18 res=22.18 exact=80/80
+[ 132.6s] void: base=39.45 res=39.45 exact=80/80
+[ 136.2s] celestial: base=20.77 res=20.77 exact=80/80
+[ 137.5s] cypherpunk: base=23.76 res=23.76 exact=80/80
+[ 162.3s] psionic: base=17.31 res=17.31 exact=80/80
+[ 172.0s] harmonic: base=31.44 res=31.44 exact=80/80

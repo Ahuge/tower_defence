@@ -1,0 +1,8 @@
+faction,dev_endless,fresh_base,fresh_new,fresh_delta,fresh_ci95,std_wins,std_avg_delta,std_avg_ci95,assessment
+arcane,23.1,22.56,22.89,0.33,0.24,1->1,-0.07,0.13,clean modest win
+celestial,21.1,20.69,20.96,0.28,0.12,0->0,0.25,0.16,clean modest win (std avg up)
+psionic,17.95,17.26,18.0,0.74,0.54,6->6,-0.09,0.22,clean modest win
+cypherpunk,24.2,23.56,24.21,0.65,0.56,0->0,-0.57,0.46,hold: std avg regression
+military,16.9,15.15,16.4,1.25,1.45,20->20,-0.15,0.13,"hold: fresh n.s., std avg slight down"
+aliens,13.79,13.79,13.79,0.0,0.0,0->0,0.0,0.0,restored baseline
+void,39.45,39.45,39.45,0.0,0.0,29->29,0.0,0.0,restored baseline

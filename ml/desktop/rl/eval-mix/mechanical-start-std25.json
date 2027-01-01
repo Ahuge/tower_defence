@@ -1,0 +1,6112 @@
+{
+  "policy": "policy-s2-mechanical-softrl-none-best.json",
+  "faction": "mechanical",
+  "difficulty": "hard",
+  "episodes": 400,
+  "deterministic": false,
+  "temperature": 1.0,
+  "repeats": 5,
+  "maps": [
+    "crossroads",
+    "fortress",
+    "gauntlet",
+    "islands",
+    "plains",
+    "serpentine",
+    "siege",
+    "spiral"
+  ],
+  "waves": 25,
+  "wins": 39,
+  "win_rate": 0.0975,
+  "win_rate_stderr": 0.014831870246196196,
+  "wins_per_repeat": [
+    11,
+    8,
+    7,
+    3,
+    10
+  ],
+  "avg_wave": 17.045,
+  "mean_reward": 4.900315,
+  "mean_episode_length": 58.5225,
+  "downgraded_actions": 0,
+  "per_map": {
+    "crossroads": "0/50",
+    "fortress": "0/50",
+    "gauntlet": "0/50",
+    "islands": "1/50",
+    "plains": "8/50",
+    "serpentine": "20/50",
+    "siege": "4/50",
+    "spiral": "6/50"
+  },
+  "episodes_detail": [
+    {
+      "ep": 0,
+      "repeat": 0,
+      "mapId": "crossroads",
+      "seed": 7,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": 0.318,
+      "steps": 55,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 14,
+        "1": 1
+      }
+    },
+    {
+      "ep": 1,
+      "repeat": 0,
+      "mapId": "fortress",
+      "seed": 107,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 8.368,
+      "steps": 38,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 10
+      }
+    },
+    {
+      "ep": 2,
+      "repeat": 0,
+      "mapId": "gauntlet",
+      "seed": 207,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -9.044,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "6": 3,
+        "0": 1
+      }
+    },
+    {
+      "ep": 3,
+      "repeat": 0,
+      "mapId": "islands",
+      "seed": 307,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 7.049,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 21
+      }
+    },
+    {
+      "ep": 4,
+      "repeat": 0,
+      "mapId": "plains",
+      "seed": 407,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.933,
+      "steps": 68,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 22
+      }
+    },
+    {
+      "ep": 5,
+      "repeat": 0,
+      "mapId": "serpentine",
+      "seed": 507,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 12.724,
+      "steps": 93,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 67,
+        "6": 26
+      }
+    },
+    {
+      "ep": 6,
+      "repeat": 0,
+      "mapId": "siege",
+      "seed": 607,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 4.64,
+      "steps": 64,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 22
+      }
+    },
+    {
+      "ep": 7,
+      "repeat": 0,
+      "mapId": "spiral",
+      "seed": 707,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 2.424,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 16
+      }
+    },
+    {
+      "ep": 8,
+      "repeat": 0,
+      "mapId": "crossroads",
+      "seed": 807,
+      "won": false,
+      "waveReached": 13,
+      "totalReward": -0.461,
+      "steps": 61,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 13
+      }
+    },
+    {
+      "ep": 9,
+      "repeat": 0,
+      "mapId": "fortress",
+      "seed": 907,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 10.08,
+      "steps": 42,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 10
+      }
+    },
+    {
+      "ep": 10,
+      "repeat": 0,
+      "mapId": "gauntlet",
+      "seed": 1007,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 11,
+      "repeat": 0,
+      "mapId": "islands",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.359,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 25
+      }
+    },
+    {
+      "ep": 12,
+      "repeat": 0,
+      "mapId": "plains",
+      "seed": 1207,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 9.139,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 25
+      }
+    },
+    {
+      "ep": 13,
+      "repeat": 0,
+      "mapId": "serpentine",
+      "seed": 1307,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 14.513,
+      "steps": 83,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 56,
+        "6": 27
+      }
+    },
+    {
+      "ep": 14,
+      "repeat": 0,
+      "mapId": "siege",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 6.043,
+      "steps": 59,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 21
+      }
+    },
+    {
+      "ep": 15,
+      "repeat": 0,
+      "mapId": "spiral",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": 3.258,
+      "steps": 31,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 8
+      }
+    },
+    {
+      "ep": 16,
+      "repeat": 0,
+      "mapId": "crossroads",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 2.592,
+      "steps": 65,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 17
+      }
+    },
+    {
+      "ep": 17,
+      "repeat": 0,
+      "mapId": "fortress",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": 9.224,
+      "steps": 55,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 41,
+        "6": 14
+      }
+    },
+    {
+      "ep": 18,
+      "repeat": 0,
+      "mapId": "gauntlet",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 19,
+      "repeat": 0,
+      "mapId": "islands",
+      "seed": 1907,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.605,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 22
+      }
+    },
+    {
+      "ep": 20,
+      "repeat": 0,
+      "mapId": "plains",
+      "seed": 2007,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.532,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 22,
+        "1": 1
+      }
+    },
+    {
+      "ep": 21,
+      "repeat": 0,
+      "mapId": "serpentine",
+      "seed": 2107,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 15.345,
+      "steps": 86,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 59,
+        "6": 27
+      }
+    },
+    {
+      "ep": 22,
+      "repeat": 0,
+      "mapId": "siege",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.016,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 22,
+        "1": 1
+      }
+    },
+    {
+      "ep": 23,
+      "repeat": 0,
+      "mapId": "spiral",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -1.211,
+      "steps": 34,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 8
+      }
+    },
+    {
+      "ep": 24,
+      "repeat": 0,
+      "mapId": "crossroads",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 3.051,
+      "steps": 66,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 16
+      }
+    },
+    {
+      "ep": 25,
+      "repeat": 0,
+      "mapId": "fortress",
+      "seed": 7,
+      "won": false,
+      "waveReached": 12,
+      "totalReward": 8.73,
+      "steps": 57,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 12
+      }
+    },
+    {
+      "ep": 26,
+      "repeat": 0,
+      "mapId": "gauntlet",
+      "seed": 107,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 27,
+      "repeat": 0,
+      "mapId": "islands",
+      "seed": 207,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.862,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 25
+      }
+    },
+    {
+      "ep": 28,
+      "repeat": 0,
+      "mapId": "plains",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.393,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 22
+      }
+    },
+    {
+      "ep": 29,
+      "repeat": 0,
+      "mapId": "serpentine",
+      "seed": 407,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 3.591,
+      "steps": 87,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 67,
+        "6": 20
+      }
+    },
+    {
+      "ep": 30,
+      "repeat": 0,
+      "mapId": "siege",
+      "seed": 507,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 4.917,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 21
+      }
+    },
+    {
+      "ep": 31,
+      "repeat": 0,
+      "mapId": "spiral",
+      "seed": 607,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 1.841,
+      "steps": 68,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 16,
+        "1": 1
+      }
+    },
+    {
+      "ep": 32,
+      "repeat": 0,
+      "mapId": "crossroads",
+      "seed": 707,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 5.566,
+      "steps": 58,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 20
+      }
+    },
+    {
+      "ep": 33,
+      "repeat": 0,
+      "mapId": "fortress",
+      "seed": 807,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 7.428,
+      "steps": 34,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 10
+      }
+    },
+    {
+      "ep": 34,
+      "repeat": 0,
+      "mapId": "gauntlet",
+      "seed": 907,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 35,
+      "repeat": 0,
+      "mapId": "islands",
+      "seed": 1007,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 10.858,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 25
+      }
+    },
+    {
+      "ep": 36,
+      "repeat": 0,
+      "mapId": "plains",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.692,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 22
+      }
+    },
+    {
+      "ep": 37,
+      "repeat": 0,
+      "mapId": "serpentine",
+      "seed": 1207,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 14.299,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 26
+      }
+    },
+    {
+      "ep": 38,
+      "repeat": 0,
+      "mapId": "siege",
+      "seed": 1307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.231,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 22
+      }
+    },
+    {
+      "ep": 39,
+      "repeat": 0,
+      "mapId": "spiral",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -4.065,
+      "steps": 35,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 8
+      }
+    },
+    {
+      "ep": 40,
+      "repeat": 0,
+      "mapId": "crossroads",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 5.213,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 56,
+        "6": 15
+      }
+    },
+    {
+      "ep": 41,
+      "repeat": 0,
+      "mapId": "fortress",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 10.79,
+      "steps": 47,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 10
+      }
+    },
+    {
+      "ep": 42,
+      "repeat": 0,
+      "mapId": "gauntlet",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.615,
+      "steps": 5,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 2,
+        "6": 3
+      }
+    },
+    {
+      "ep": 43,
+      "repeat": 0,
+      "mapId": "islands",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 6.902,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 21
+      }
+    },
+    {
+      "ep": 44,
+      "repeat": 0,
+      "mapId": "plains",
+      "seed": 1907,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 4.696,
+      "steps": 68,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 20
+      }
+    },
+    {
+      "ep": 45,
+      "repeat": 0,
+      "mapId": "serpentine",
+      "seed": 2007,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.71,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 22
+      }
+    },
+    {
+      "ep": 46,
+      "repeat": 0,
+      "mapId": "siege",
+      "seed": 2107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.968,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 23
+      }
+    },
+    {
+      "ep": 47,
+      "repeat": 0,
+      "mapId": "spiral",
+      "seed": 2207,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 11.989,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 26,
+        "1": 1
+      }
+    },
+    {
+      "ep": 48,
+      "repeat": 0,
+      "mapId": "crossroads",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": -0.391,
+      "steps": 51,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 14
+      }
+    },
+    {
+      "ep": 49,
+      "repeat": 0,
+      "mapId": "fortress",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.569,
+      "steps": 41,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 10
+      }
+    },
+    {
+      "ep": 50,
+      "repeat": 0,
+      "mapId": "gauntlet",
+      "seed": 7,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -7.97,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 51,
+      "repeat": 0,
+      "mapId": "islands",
+      "seed": 107,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 9.121,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 25
+      }
+    },
+    {
+      "ep": 52,
+      "repeat": 0,
+      "mapId": "plains",
+      "seed": 207,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.575,
+      "steps": 79,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 54,
+        "6": 25
+      }
+    },
+    {
+      "ep": 53,
+      "repeat": 0,
+      "mapId": "serpentine",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.691,
+      "steps": 88,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 65,
+        "6": 22,
+        "1": 1
+      }
+    },
+    {
+      "ep": 54,
+      "repeat": 0,
+      "mapId": "siege",
+      "seed": 407,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 4.682,
+      "steps": 65,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 43,
+        "6": 22
+      }
+    },
+    {
+      "ep": 55,
+      "repeat": 0,
+      "mapId": "spiral",
+      "seed": 507,
+      "won": false,
+      "waveReached": 19,
+      "totalReward": 6.912,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 53,
+        "6": 19
+      }
+    },
+    {
+      "ep": 56,
+      "repeat": 0,
+      "mapId": "crossroads",
+      "seed": 607,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 1.687,
+      "steps": 65,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 15
+      }
+    },
+    {
+      "ep": 57,
+      "repeat": 0,
+      "mapId": "fortress",
+      "seed": 707,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 10.138,
+      "steps": 55,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 16
+      }
+    },
+    {
+      "ep": 58,
+      "repeat": 0,
+      "mapId": "gauntlet",
+      "seed": 807,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.904,
+      "steps": 5,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 2,
+        "6": 3
+      }
+    },
+    {
+      "ep": 59,
+      "repeat": 0,
+      "mapId": "islands",
+      "seed": 907,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.565,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 22
+      }
+    },
+    {
+      "ep": 60,
+      "repeat": 0,
+      "mapId": "plains",
+      "seed": 1007,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 11.723,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 44,
+        "6": 26
+      }
+    },
+    {
+      "ep": 61,
+      "repeat": 0,
+      "mapId": "serpentine",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.074,
+      "steps": 98,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 76,
+        "6": 22
+      }
+    },
+    {
+      "ep": 62,
+      "repeat": 0,
+      "mapId": "siege",
+      "seed": 1207,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 6.683,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 25
+      }
+    },
+    {
+      "ep": 63,
+      "repeat": 0,
+      "mapId": "spiral",
+      "seed": 1307,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 6.583,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 58,
+        "6": 20
+      }
+    },
+    {
+      "ep": 64,
+      "repeat": 0,
+      "mapId": "crossroads",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 3.576,
+      "steps": 64,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 16
+      }
+    },
+    {
+      "ep": 65,
+      "repeat": 0,
+      "mapId": "fortress",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 8.453,
+      "steps": 38,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 10
+      }
+    },
+    {
+      "ep": 66,
+      "repeat": 0,
+      "mapId": "gauntlet",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 67,
+      "repeat": 0,
+      "mapId": "islands",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 7.212,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 21
+      }
+    },
+    {
+      "ep": 68,
+      "repeat": 0,
+      "mapId": "plains",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 9.268,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 26
+      }
+    },
+    {
+      "ep": 69,
+      "repeat": 0,
+      "mapId": "serpentine",
+      "seed": 1907,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 15.092,
+      "steps": 87,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 61,
+        "6": 26
+      }
+    },
+    {
+      "ep": 70,
+      "repeat": 0,
+      "mapId": "siege",
+      "seed": 2007,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 9.913,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 26
+      }
+    },
+    {
+      "ep": 71,
+      "repeat": 0,
+      "mapId": "spiral",
+      "seed": 2107,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 3.167,
+      "steps": 62,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 16,
+        "1": 1
+      }
+    },
+    {
+      "ep": 72,
+      "repeat": 0,
+      "mapId": "crossroads",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 5.921,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 18
+      }
+    },
+    {
+      "ep": 73,
+      "repeat": 0,
+      "mapId": "fortress",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 10.008,
+      "steps": 45,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 10
+      }
+    },
+    {
+      "ep": 74,
+      "repeat": 0,
+      "mapId": "gauntlet",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.28,
+      "steps": 6,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 2,
+        "6": 4
+      }
+    },
+    {
+      "ep": 75,
+      "repeat": 0,
+      "mapId": "islands",
+      "seed": 7,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.138,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 22
+      }
+    },
+    {
+      "ep": 76,
+      "repeat": 0,
+      "mapId": "plains",
+      "seed": 107,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 9.814,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 26
+      }
+    },
+    {
+      "ep": 77,
+      "repeat": 0,
+      "mapId": "serpentine",
+      "seed": 207,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 11.826,
+      "steps": 101,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 75,
+        "6": 26
+      }
+    },
+    {
+      "ep": 78,
+      "repeat": 0,
+      "mapId": "siege",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.918,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 22
+      }
+    },
+    {
+      "ep": 79,
+      "repeat": 0,
+      "mapId": "spiral",
+      "seed": 407,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 14.605,
+      "steps": 91,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 65,
+        "6": 26
+      }
+    },
+    {
+      "ep": 0,
+      "repeat": 1,
+      "mapId": "crossroads",
+      "seed": 7,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 2.517,
+      "steps": 57,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 41,
+        "6": 16
+      }
+    },
+    {
+      "ep": 1,
+      "repeat": 1,
+      "mapId": "fortress",
+      "seed": 107,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 11.432,
+      "steps": 58,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 43,
+        "6": 15
+      }
+    },
+    {
+      "ep": 2,
+      "repeat": 1,
+      "mapId": "gauntlet",
+      "seed": 207,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.84,
+      "steps": 5,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 2,
+        "6": 3
+      }
+    },
+    {
+      "ep": 3,
+      "repeat": 1,
+      "mapId": "islands",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.587,
+      "steps": 65,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 23
+      }
+    },
+    {
+      "ep": 4,
+      "repeat": 1,
+      "mapId": "plains",
+      "seed": 407,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.981,
+      "steps": 64,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 22
+      }
+    },
+    {
+      "ep": 5,
+      "repeat": 1,
+      "mapId": "serpentine",
+      "seed": 507,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 15.766,
+      "steps": 85,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 58,
+        "6": 27
+      }
+    },
+    {
+      "ep": 6,
+      "repeat": 1,
+      "mapId": "siege",
+      "seed": 607,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.497,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 25
+      }
+    },
+    {
+      "ep": 7,
+      "repeat": 1,
+      "mapId": "spiral",
+      "seed": 707,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -1.382,
+      "steps": 30,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 22,
+        "6": 8
+      }
+    },
+    {
+      "ep": 8,
+      "repeat": 1,
+      "mapId": "crossroads",
+      "seed": 807,
+      "won": false,
+      "waveReached": 11,
+      "totalReward": -1.446,
+      "steps": 51,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 12
+      }
+    },
+    {
+      "ep": 9,
+      "repeat": 1,
+      "mapId": "fortress",
+      "seed": 907,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 9.602,
+      "steps": 38,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 10
+      }
+    },
+    {
+      "ep": 10,
+      "repeat": 1,
+      "mapId": "gauntlet",
+      "seed": 1007,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 11,
+      "repeat": 1,
+      "mapId": "islands",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.271,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 23
+      }
+    },
+    {
+      "ep": 12,
+      "repeat": 1,
+      "mapId": "plains",
+      "seed": 1207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 4.602,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 22
+      }
+    },
+    {
+      "ep": 13,
+      "repeat": 1,
+      "mapId": "serpentine",
+      "seed": 1307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 8.525,
+      "steps": 88,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 66,
+        "6": 22
+      }
+    },
+    {
+      "ep": 14,
+      "repeat": 1,
+      "mapId": "siege",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.893,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 25
+      }
+    },
+    {
+      "ep": 15,
+      "repeat": 1,
+      "mapId": "spiral",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 12,
+      "totalReward": -2.496,
+      "steps": 41,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 12
+      }
+    },
+    {
+      "ep": 16,
+      "repeat": 1,
+      "mapId": "crossroads",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 4.063,
+      "steps": 60,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 44,
+        "6": 16
+      }
+    },
+    {
+      "ep": 17,
+      "repeat": 1,
+      "mapId": "fortress",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 10.153,
+      "steps": 39,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 10
+      }
+    },
+    {
+      "ep": 18,
+      "repeat": 1,
+      "mapId": "gauntlet",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 19,
+      "repeat": 1,
+      "mapId": "islands",
+      "seed": 1907,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.426,
+      "steps": 68,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 25,
+        "1": 1
+      }
+    },
+    {
+      "ep": 20,
+      "repeat": 1,
+      "mapId": "plains",
+      "seed": 2007,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.987,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 25
+      }
+    },
+    {
+      "ep": 21,
+      "repeat": 1,
+      "mapId": "serpentine",
+      "seed": 2107,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 7.087,
+      "steps": 90,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 67,
+        "6": 21,
+        "1": 2
+      }
+    },
+    {
+      "ep": 22,
+      "repeat": 1,
+      "mapId": "siege",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.612,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 25,
+        "1": 1
+      }
+    },
+    {
+      "ep": 23,
+      "repeat": 1,
+      "mapId": "spiral",
+      "seed": 2307,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 17.618,
+      "steps": 88,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 62,
+        "6": 26
+      }
+    },
+    {
+      "ep": 24,
+      "repeat": 1,
+      "mapId": "crossroads",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 1.402,
+      "steps": 56,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 16
+      }
+    },
+    {
+      "ep": 25,
+      "repeat": 1,
+      "mapId": "fortress",
+      "seed": 7,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.645,
+      "steps": 47,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 10
+      }
+    },
+    {
+      "ep": 26,
+      "repeat": 1,
+      "mapId": "gauntlet",
+      "seed": 107,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 27,
+      "repeat": 1,
+      "mapId": "islands",
+      "seed": 207,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 9.31,
+      "steps": 81,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 56,
+        "6": 25
+      }
+    },
+    {
+      "ep": 28,
+      "repeat": 1,
+      "mapId": "plains",
+      "seed": 307,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.773,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 44,
+        "6": 25
+      }
+    },
+    {
+      "ep": 29,
+      "repeat": 1,
+      "mapId": "serpentine",
+      "seed": 407,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 5.681,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 59,
+        "6": 21
+      }
+    },
+    {
+      "ep": 30,
+      "repeat": 1,
+      "mapId": "siege",
+      "seed": 507,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.058,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 22
+      }
+    },
+    {
+      "ep": 31,
+      "repeat": 1,
+      "mapId": "spiral",
+      "seed": 607,
+      "won": false,
+      "waveReached": 13,
+      "totalReward": -0.963,
+      "steps": 54,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 41,
+        "6": 13
+      }
+    },
+    {
+      "ep": 32,
+      "repeat": 1,
+      "mapId": "crossroads",
+      "seed": 707,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 3.304,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 17
+      }
+    },
+    {
+      "ep": 33,
+      "repeat": 1,
+      "mapId": "fortress",
+      "seed": 807,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 10.341,
+      "steps": 39,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 10
+      }
+    },
+    {
+      "ep": 34,
+      "repeat": 1,
+      "mapId": "gauntlet",
+      "seed": 907,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 35,
+      "repeat": 1,
+      "mapId": "islands",
+      "seed": 1007,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.781,
+      "steps": 60,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 22,
+        "1": 2
+      }
+    },
+    {
+      "ep": 36,
+      "repeat": 1,
+      "mapId": "plains",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.562,
+      "steps": 63,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 41,
+        "6": 22
+      }
+    },
+    {
+      "ep": 37,
+      "repeat": 1,
+      "mapId": "serpentine",
+      "seed": 1207,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 10.921,
+      "steps": 83,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 57,
+        "6": 26
+      }
+    },
+    {
+      "ep": 38,
+      "repeat": 1,
+      "mapId": "siege",
+      "seed": 1307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.071,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 56,
+        "6": 22
+      }
+    },
+    {
+      "ep": 39,
+      "repeat": 1,
+      "mapId": "spiral",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 4.269,
+      "steps": 60,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 18
+      }
+    },
+    {
+      "ep": 40,
+      "repeat": 1,
+      "mapId": "crossroads",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 5.157,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 56,
+        "6": 16
+      }
+    },
+    {
+      "ep": 41,
+      "repeat": 1,
+      "mapId": "fortress",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 9.854,
+      "steps": 39,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 10
+      }
+    },
+    {
+      "ep": 42,
+      "repeat": 1,
+      "mapId": "gauntlet",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 43,
+      "repeat": 1,
+      "mapId": "islands",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.585,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 22
+      }
+    },
+    {
+      "ep": 44,
+      "repeat": 1,
+      "mapId": "plains",
+      "seed": 1907,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.998,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 25
+      }
+    },
+    {
+      "ep": 45,
+      "repeat": 1,
+      "mapId": "serpentine",
+      "seed": 2007,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.955,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 23
+      }
+    },
+    {
+      "ep": 46,
+      "repeat": 1,
+      "mapId": "siege",
+      "seed": 2107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.598,
+      "steps": 83,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 61,
+        "6": 22
+      }
+    },
+    {
+      "ep": 47,
+      "repeat": 1,
+      "mapId": "spiral",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": 1.06,
+      "steps": 41,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 9
+      }
+    },
+    {
+      "ep": 48,
+      "repeat": 1,
+      "mapId": "crossroads",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 5.8,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 16
+      }
+    },
+    {
+      "ep": 49,
+      "repeat": 1,
+      "mapId": "fortress",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.236,
+      "steps": 46,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 10
+      }
+    },
+    {
+      "ep": 50,
+      "repeat": 1,
+      "mapId": "gauntlet",
+      "seed": 7,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 51,
+      "repeat": 1,
+      "mapId": "islands",
+      "seed": 107,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 9.303,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 26
+      }
+    },
+    {
+      "ep": 52,
+      "repeat": 1,
+      "mapId": "plains",
+      "seed": 207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.951,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 22
+      }
+    },
+    {
+      "ep": 53,
+      "repeat": 1,
+      "mapId": "serpentine",
+      "seed": 307,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 6.435,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 21
+      }
+    },
+    {
+      "ep": 54,
+      "repeat": 1,
+      "mapId": "siege",
+      "seed": 407,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 5.225,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 54,
+        "6": 21
+      }
+    },
+    {
+      "ep": 55,
+      "repeat": 1,
+      "mapId": "spiral",
+      "seed": 507,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 5.587,
+      "steps": 63,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 18
+      }
+    },
+    {
+      "ep": 56,
+      "repeat": 1,
+      "mapId": "crossroads",
+      "seed": 607,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 5.138,
+      "steps": 66,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 18
+      }
+    },
+    {
+      "ep": 57,
+      "repeat": 1,
+      "mapId": "fortress",
+      "seed": 707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 8.982,
+      "steps": 45,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 10
+      }
+    },
+    {
+      "ep": 58,
+      "repeat": 1,
+      "mapId": "gauntlet",
+      "seed": 807,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 59,
+      "repeat": 1,
+      "mapId": "islands",
+      "seed": 907,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.798,
+      "steps": 62,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 22
+      }
+    },
+    {
+      "ep": 60,
+      "repeat": 1,
+      "mapId": "plains",
+      "seed": 1007,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 10.394,
+      "steps": 82,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 27
+      }
+    },
+    {
+      "ep": 61,
+      "repeat": 1,
+      "mapId": "serpentine",
+      "seed": 1107,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 14.435,
+      "steps": 94,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 68,
+        "6": 26
+      }
+    },
+    {
+      "ep": 62,
+      "repeat": 1,
+      "mapId": "siege",
+      "seed": 1207,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.953,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 25
+      }
+    },
+    {
+      "ep": 63,
+      "repeat": 1,
+      "mapId": "spiral",
+      "seed": 1307,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 4.636,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 59,
+        "6": 17
+      }
+    },
+    {
+      "ep": 64,
+      "repeat": 1,
+      "mapId": "crossroads",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 7.789,
+      "steps": 65,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 20
+      }
+    },
+    {
+      "ep": 65,
+      "repeat": 1,
+      "mapId": "fortress",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.008,
+      "steps": 39,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 10
+      }
+    },
+    {
+      "ep": 66,
+      "repeat": 1,
+      "mapId": "gauntlet",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 67,
+      "repeat": 1,
+      "mapId": "islands",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 4.843,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 20
+      }
+    },
+    {
+      "ep": 68,
+      "repeat": 1,
+      "mapId": "plains",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.346,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 54,
+        "6": 26
+      }
+    },
+    {
+      "ep": 69,
+      "repeat": 1,
+      "mapId": "serpentine",
+      "seed": 1907,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 15.238,
+      "steps": 95,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 68,
+        "6": 27
+      }
+    },
+    {
+      "ep": 70,
+      "repeat": 1,
+      "mapId": "siege",
+      "seed": 2007,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.639,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 25
+      }
+    },
+    {
+      "ep": 71,
+      "repeat": 1,
+      "mapId": "spiral",
+      "seed": 2107,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 15.757,
+      "steps": 88,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 62,
+        "6": 26
+      }
+    },
+    {
+      "ep": 72,
+      "repeat": 1,
+      "mapId": "crossroads",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 2.834,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 17
+      }
+    },
+    {
+      "ep": 73,
+      "repeat": 1,
+      "mapId": "fortress",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 2.351,
+      "steps": 25,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 15,
+        "6": 10
+      }
+    },
+    {
+      "ep": 74,
+      "repeat": 1,
+      "mapId": "gauntlet",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 5,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 4
+      }
+    },
+    {
+      "ep": 75,
+      "repeat": 1,
+      "mapId": "islands",
+      "seed": 7,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.003,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 25
+      }
+    },
+    {
+      "ep": 76,
+      "repeat": 1,
+      "mapId": "plains",
+      "seed": 107,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 9.899,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 26
+      }
+    },
+    {
+      "ep": 77,
+      "repeat": 1,
+      "mapId": "serpentine",
+      "seed": 207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.708,
+      "steps": 93,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 71,
+        "6": 22
+      }
+    },
+    {
+      "ep": 78,
+      "repeat": 1,
+      "mapId": "siege",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 4.654,
+      "steps": 62,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 22
+      }
+    },
+    {
+      "ep": 79,
+      "repeat": 1,
+      "mapId": "spiral",
+      "seed": 407,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 2.866,
+      "steps": 61,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 15
+      }
+    },
+    {
+      "ep": 0,
+      "repeat": 2,
+      "mapId": "crossroads",
+      "seed": 7,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 5.047,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 53,
+        "6": 17
+      }
+    },
+    {
+      "ep": 1,
+      "repeat": 2,
+      "mapId": "fortress",
+      "seed": 107,
+      "won": false,
+      "waveReached": 11,
+      "totalReward": 4.46,
+      "steps": 42,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 11
+      }
+    },
+    {
+      "ep": 2,
+      "repeat": 2,
+      "mapId": "gauntlet",
+      "seed": 207,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 3,
+      "repeat": 2,
+      "mapId": "islands",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.817,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 56,
+        "6": 22
+      }
+    },
+    {
+      "ep": 4,
+      "repeat": 2,
+      "mapId": "plains",
+      "seed": 407,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.066,
+      "steps": 68,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 22
+      }
+    },
+    {
+      "ep": 5,
+      "repeat": 2,
+      "mapId": "serpentine",
+      "seed": 507,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 6.556,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 21
+      }
+    },
+    {
+      "ep": 6,
+      "repeat": 2,
+      "mapId": "siege",
+      "seed": 607,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 5.617,
+      "steps": 61,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 21
+      }
+    },
+    {
+      "ep": 7,
+      "repeat": 2,
+      "mapId": "spiral",
+      "seed": 707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": -2.209,
+      "steps": 50,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 10
+      }
+    },
+    {
+      "ep": 8,
+      "repeat": 2,
+      "mapId": "crossroads",
+      "seed": 807,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 4.28,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 59,
+        "6": 18
+      }
+    },
+    {
+      "ep": 9,
+      "repeat": 2,
+      "mapId": "fortress",
+      "seed": 907,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 9.033,
+      "steps": 41,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 10
+      }
+    },
+    {
+      "ep": 10,
+      "repeat": 2,
+      "mapId": "gauntlet",
+      "seed": 1007,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 11,
+      "repeat": 2,
+      "mapId": "islands",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 10.335,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 25
+      }
+    },
+    {
+      "ep": 12,
+      "repeat": 2,
+      "mapId": "plains",
+      "seed": 1207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.257,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 54,
+        "6": 22
+      }
+    },
+    {
+      "ep": 13,
+      "repeat": 2,
+      "mapId": "serpentine",
+      "seed": 1307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.351,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 22
+      }
+    },
+    {
+      "ep": 14,
+      "repeat": 2,
+      "mapId": "siege",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 4.855,
+      "steps": 83,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 63,
+        "6": 19,
+        "1": 1
+      }
+    },
+    {
+      "ep": 15,
+      "repeat": 2,
+      "mapId": "spiral",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": -4.016,
+      "steps": 34,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 9,
+        "1": 1
+      }
+    },
+    {
+      "ep": 16,
+      "repeat": 2,
+      "mapId": "crossroads",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 2.29,
+      "steps": 63,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 16
+      }
+    },
+    {
+      "ep": 17,
+      "repeat": 2,
+      "mapId": "fortress",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.218,
+      "steps": 40,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 10
+      }
+    },
+    {
+      "ep": 18,
+      "repeat": 2,
+      "mapId": "gauntlet",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 19,
+      "repeat": 2,
+      "mapId": "islands",
+      "seed": 1907,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.098,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 22
+      }
+    },
+    {
+      "ep": 20,
+      "repeat": 2,
+      "mapId": "plains",
+      "seed": 2007,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.531,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 58,
+        "6": 22
+      }
+    },
+    {
+      "ep": 21,
+      "repeat": 2,
+      "mapId": "serpentine",
+      "seed": 2107,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 9.863,
+      "steps": 100,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 74,
+        "6": 25,
+        "1": 1
+      }
+    },
+    {
+      "ep": 22,
+      "repeat": 2,
+      "mapId": "siege",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 5.468,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 22,
+        "1": 1
+      }
+    },
+    {
+      "ep": 23,
+      "repeat": 2,
+      "mapId": "spiral",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.193,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 25
+      }
+    },
+    {
+      "ep": 24,
+      "repeat": 2,
+      "mapId": "crossroads",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 0.97,
+      "steps": 54,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 15
+      }
+    },
+    {
+      "ep": 25,
+      "repeat": 2,
+      "mapId": "fortress",
+      "seed": 7,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.328,
+      "steps": 40,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 10
+      }
+    },
+    {
+      "ep": 26,
+      "repeat": 2,
+      "mapId": "gauntlet",
+      "seed": 107,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 27,
+      "repeat": 2,
+      "mapId": "islands",
+      "seed": 207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.455,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 53,
+        "6": 22
+      }
+    },
+    {
+      "ep": 28,
+      "repeat": 2,
+      "mapId": "plains",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.212,
+      "steps": 65,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 43,
+        "6": 22
+      }
+    },
+    {
+      "ep": 29,
+      "repeat": 2,
+      "mapId": "serpentine",
+      "seed": 407,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 13.942,
+      "steps": 90,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 64,
+        "6": 26
+      }
+    },
+    {
+      "ep": 30,
+      "repeat": 2,
+      "mapId": "siege",
+      "seed": 507,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.35,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 22
+      }
+    },
+    {
+      "ep": 31,
+      "repeat": 2,
+      "mapId": "spiral",
+      "seed": 607,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 4.986,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 21
+      }
+    },
+    {
+      "ep": 32,
+      "repeat": 2,
+      "mapId": "crossroads",
+      "seed": 707,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": -1.061,
+      "steps": 60,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 14
+      }
+    },
+    {
+      "ep": 33,
+      "repeat": 2,
+      "mapId": "fortress",
+      "seed": 807,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 9.248,
+      "steps": 39,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 10
+      }
+    },
+    {
+      "ep": 34,
+      "repeat": 2,
+      "mapId": "gauntlet",
+      "seed": 907,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 35,
+      "repeat": 2,
+      "mapId": "islands",
+      "seed": 1007,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.014,
+      "steps": 68,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 22
+      }
+    },
+    {
+      "ep": 36,
+      "repeat": 2,
+      "mapId": "plains",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 5.33,
+      "steps": 66,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 20
+      }
+    },
+    {
+      "ep": 37,
+      "repeat": 2,
+      "mapId": "serpentine",
+      "seed": 1207,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.765,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 25,
+        "1": 1
+      }
+    },
+    {
+      "ep": 38,
+      "repeat": 2,
+      "mapId": "siege",
+      "seed": 1307,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 10.04,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 26
+      }
+    },
+    {
+      "ep": 39,
+      "repeat": 2,
+      "mapId": "spiral",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": -1.985,
+      "steps": 41,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 10
+      }
+    },
+    {
+      "ep": 40,
+      "repeat": 2,
+      "mapId": "crossroads",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 5.36,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 56,
+        "6": 18
+      }
+    },
+    {
+      "ep": 41,
+      "repeat": 2,
+      "mapId": "fortress",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.004,
+      "steps": 42,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 10
+      }
+    },
+    {
+      "ep": 42,
+      "repeat": 2,
+      "mapId": "gauntlet",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 43,
+      "repeat": 2,
+      "mapId": "islands",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.26,
+      "steps": 64,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 22
+      }
+    },
+    {
+      "ep": 44,
+      "repeat": 2,
+      "mapId": "plains",
+      "seed": 1907,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 6.18,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 21
+      }
+    },
+    {
+      "ep": 45,
+      "repeat": 2,
+      "mapId": "serpentine",
+      "seed": 2007,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.816,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 22
+      }
+    },
+    {
+      "ep": 46,
+      "repeat": 2,
+      "mapId": "siege",
+      "seed": 2107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.876,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 22,
+        "1": 1
+      }
+    },
+    {
+      "ep": 47,
+      "repeat": 2,
+      "mapId": "spiral",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 1.465,
+      "steps": 49,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 15
+      }
+    },
+    {
+      "ep": 48,
+      "repeat": 2,
+      "mapId": "crossroads",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": -0.864,
+      "steps": 42,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 9
+      }
+    },
+    {
+      "ep": 49,
+      "repeat": 2,
+      "mapId": "fortress",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 8.103,
+      "steps": 44,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 10
+      }
+    },
+    {
+      "ep": 50,
+      "repeat": 2,
+      "mapId": "gauntlet",
+      "seed": 7,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 51,
+      "repeat": 2,
+      "mapId": "islands",
+      "seed": 107,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.357,
+      "steps": 79,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 54,
+        "6": 25
+      }
+    },
+    {
+      "ep": 52,
+      "repeat": 2,
+      "mapId": "plains",
+      "seed": 207,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 12.714,
+      "steps": 79,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 53,
+        "6": 26
+      }
+    },
+    {
+      "ep": 53,
+      "repeat": 2,
+      "mapId": "serpentine",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.738,
+      "steps": 82,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 60,
+        "6": 22
+      }
+    },
+    {
+      "ep": 54,
+      "repeat": 2,
+      "mapId": "siege",
+      "seed": 407,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.812,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 22
+      }
+    },
+    {
+      "ep": 55,
+      "repeat": 2,
+      "mapId": "spiral",
+      "seed": 507,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 12.632,
+      "steps": 93,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 67,
+        "6": 26
+      }
+    },
+    {
+      "ep": 56,
+      "repeat": 2,
+      "mapId": "crossroads",
+      "seed": 607,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 2.582,
+      "steps": 66,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 15
+      }
+    },
+    {
+      "ep": 57,
+      "repeat": 2,
+      "mapId": "fortress",
+      "seed": 707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.705,
+      "steps": 41,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 10
+      }
+    },
+    {
+      "ep": 58,
+      "repeat": 2,
+      "mapId": "gauntlet",
+      "seed": 807,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 59,
+      "repeat": 2,
+      "mapId": "islands",
+      "seed": 907,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.615,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 22
+      }
+    },
+    {
+      "ep": 60,
+      "repeat": 2,
+      "mapId": "plains",
+      "seed": 1007,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.215,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 25
+      }
+    },
+    {
+      "ep": 61,
+      "repeat": 2,
+      "mapId": "serpentine",
+      "seed": 1107,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 15.078,
+      "steps": 91,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 63,
+        "6": 27,
+        "1": 1
+      }
+    },
+    {
+      "ep": 62,
+      "repeat": 2,
+      "mapId": "siege",
+      "seed": 1207,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 7.568,
+      "steps": 66,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 21
+      }
+    },
+    {
+      "ep": 63,
+      "repeat": 2,
+      "mapId": "spiral",
+      "seed": 1307,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 3.379,
+      "steps": 66,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 16
+      }
+    },
+    {
+      "ep": 64,
+      "repeat": 2,
+      "mapId": "crossroads",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 3.411,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 15
+      }
+    },
+    {
+      "ep": 65,
+      "repeat": 2,
+      "mapId": "fortress",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.527,
+      "steps": 46,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 10
+      }
+    },
+    {
+      "ep": 66,
+      "repeat": 2,
+      "mapId": "gauntlet",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 4,
+      "totalReward": -9.63,
+      "steps": 6,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 2,
+        "6": 4
+      }
+    },
+    {
+      "ep": 67,
+      "repeat": 2,
+      "mapId": "islands",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.599,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 22
+      }
+    },
+    {
+      "ep": 68,
+      "repeat": 2,
+      "mapId": "plains",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 19,
+      "totalReward": 3.556,
+      "steps": 64,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 19
+      }
+    },
+    {
+      "ep": 69,
+      "repeat": 2,
+      "mapId": "serpentine",
+      "seed": 1907,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 6.51,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 20
+      }
+    },
+    {
+      "ep": 70,
+      "repeat": 2,
+      "mapId": "siege",
+      "seed": 2007,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.35,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 22,
+        "1": 1
+      }
+    },
+    {
+      "ep": 71,
+      "repeat": 2,
+      "mapId": "spiral",
+      "seed": 2107,
+      "won": false,
+      "waveReached": 19,
+      "totalReward": 5.708,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 19
+      }
+    },
+    {
+      "ep": 72,
+      "repeat": 2,
+      "mapId": "crossroads",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 5.439,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 56,
+        "6": 17
+      }
+    },
+    {
+      "ep": 73,
+      "repeat": 2,
+      "mapId": "fortress",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.228,
+      "steps": 43,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 10
+      }
+    },
+    {
+      "ep": 74,
+      "repeat": 2,
+      "mapId": "gauntlet",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 5,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 4
+      }
+    },
+    {
+      "ep": 75,
+      "repeat": 2,
+      "mapId": "islands",
+      "seed": 7,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.269,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 22
+      }
+    },
+    {
+      "ep": 76,
+      "repeat": 2,
+      "mapId": "plains",
+      "seed": 107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 4.694,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 22
+      }
+    },
+    {
+      "ep": 77,
+      "repeat": 2,
+      "mapId": "serpentine",
+      "seed": 207,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 15.55,
+      "steps": 89,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 61,
+        "6": 26,
+        "1": 2
+      }
+    },
+    {
+      "ep": 78,
+      "repeat": 2,
+      "mapId": "siege",
+      "seed": 307,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 11.358,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 26
+      }
+    },
+    {
+      "ep": 79,
+      "repeat": 2,
+      "mapId": "spiral",
+      "seed": 407,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": 1.742,
+      "steps": 44,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 9,
+        "1": 1
+      }
+    },
+    {
+      "ep": 0,
+      "repeat": 3,
+      "mapId": "crossroads",
+      "seed": 7,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 3.168,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 17
+      }
+    },
+    {
+      "ep": 1,
+      "repeat": 3,
+      "mapId": "fortress",
+      "seed": 107,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 10.499,
+      "steps": 40,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 30,
+        "6": 10
+      }
+    },
+    {
+      "ep": 2,
+      "repeat": 3,
+      "mapId": "gauntlet",
+      "seed": 207,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 3,
+      "repeat": 3,
+      "mapId": "islands",
+      "seed": 307,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 6.446,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 21
+      }
+    },
+    {
+      "ep": 4,
+      "repeat": 3,
+      "mapId": "plains",
+      "seed": 407,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.517,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 25
+      }
+    },
+    {
+      "ep": 5,
+      "repeat": 3,
+      "mapId": "serpentine",
+      "seed": 507,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.262,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 23
+      }
+    },
+    {
+      "ep": 6,
+      "repeat": 3,
+      "mapId": "siege",
+      "seed": 607,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.036,
+      "steps": 60,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 38,
+        "6": 22
+      }
+    },
+    {
+      "ep": 7,
+      "repeat": 3,
+      "mapId": "spiral",
+      "seed": 707,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": -0.197,
+      "steps": 54,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 14
+      }
+    },
+    {
+      "ep": 8,
+      "repeat": 3,
+      "mapId": "crossroads",
+      "seed": 807,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 4.957,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 17
+      }
+    },
+    {
+      "ep": 9,
+      "repeat": 3,
+      "mapId": "fortress",
+      "seed": 907,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 7.743,
+      "steps": 37,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 10
+      }
+    },
+    {
+      "ep": 10,
+      "repeat": 3,
+      "mapId": "gauntlet",
+      "seed": 1007,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 11,
+      "repeat": 3,
+      "mapId": "islands",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.102,
+      "steps": 73,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 22
+      }
+    },
+    {
+      "ep": 12,
+      "repeat": 3,
+      "mapId": "plains",
+      "seed": 1207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.782,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 22
+      }
+    },
+    {
+      "ep": 13,
+      "repeat": 3,
+      "mapId": "serpentine",
+      "seed": 1307,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 5.121,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 21,
+        "1": 1
+      }
+    },
+    {
+      "ep": 14,
+      "repeat": 3,
+      "mapId": "siege",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 7.285,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 54,
+        "6": 21
+      }
+    },
+    {
+      "ep": 15,
+      "repeat": 3,
+      "mapId": "spiral",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 8.24,
+      "steps": 88,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 67,
+        "6": 20,
+        "1": 1
+      }
+    },
+    {
+      "ep": 16,
+      "repeat": 3,
+      "mapId": "crossroads",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 3.496,
+      "steps": 58,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 16
+      }
+    },
+    {
+      "ep": 17,
+      "repeat": 3,
+      "mapId": "fortress",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.246,
+      "steps": 43,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 33,
+        "6": 10
+      }
+    },
+    {
+      "ep": 18,
+      "repeat": 3,
+      "mapId": "gauntlet",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 19,
+      "repeat": 3,
+      "mapId": "islands",
+      "seed": 1907,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.259,
+      "steps": 68,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 22
+      }
+    },
+    {
+      "ep": 20,
+      "repeat": 3,
+      "mapId": "plains",
+      "seed": 2007,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.504,
+      "steps": 64,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 41,
+        "6": 22,
+        "1": 1
+      }
+    },
+    {
+      "ep": 21,
+      "repeat": 3,
+      "mapId": "serpentine",
+      "seed": 2107,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 14.979,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 26,
+        "1": 1
+      }
+    },
+    {
+      "ep": 22,
+      "repeat": 3,
+      "mapId": "siege",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.73,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 58,
+        "6": 22
+      }
+    },
+    {
+      "ep": 23,
+      "repeat": 3,
+      "mapId": "spiral",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 6.352,
+      "steps": 84,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 66,
+        "6": 18
+      }
+    },
+    {
+      "ep": 24,
+      "repeat": 3,
+      "mapId": "crossroads",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 2.266,
+      "steps": 61,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 15,
+        "1": 1
+      }
+    },
+    {
+      "ep": 25,
+      "repeat": 3,
+      "mapId": "fortress",
+      "seed": 7,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.916,
+      "steps": 46,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 10
+      }
+    },
+    {
+      "ep": 26,
+      "repeat": 3,
+      "mapId": "gauntlet",
+      "seed": 107,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 27,
+      "repeat": 3,
+      "mapId": "islands",
+      "seed": 207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.66,
+      "steps": 65,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 22,
+        "1": 1
+      }
+    },
+    {
+      "ep": 28,
+      "repeat": 3,
+      "mapId": "plains",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 4.974,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 22
+      }
+    },
+    {
+      "ep": 29,
+      "repeat": 3,
+      "mapId": "serpentine",
+      "seed": 407,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 7.103,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 59,
+        "6": 21
+      }
+    },
+    {
+      "ep": 30,
+      "repeat": 3,
+      "mapId": "siege",
+      "seed": 507,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.897,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 53,
+        "6": 22
+      }
+    },
+    {
+      "ep": 31,
+      "repeat": 3,
+      "mapId": "spiral",
+      "seed": 607,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 10.797,
+      "steps": 92,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 67,
+        "6": 25
+      }
+    },
+    {
+      "ep": 32,
+      "repeat": 3,
+      "mapId": "crossroads",
+      "seed": 707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": -0.614,
+      "steps": 37,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 10
+      }
+    },
+    {
+      "ep": 33,
+      "repeat": 3,
+      "mapId": "fortress",
+      "seed": 807,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 7.368,
+      "steps": 37,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 27,
+        "6": 10
+      }
+    },
+    {
+      "ep": 34,
+      "repeat": 3,
+      "mapId": "gauntlet",
+      "seed": 907,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 35,
+      "repeat": 3,
+      "mapId": "islands",
+      "seed": 1007,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 11.339,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 26,
+        "1": 1
+      }
+    },
+    {
+      "ep": 36,
+      "repeat": 3,
+      "mapId": "plains",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.848,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 22
+      }
+    },
+    {
+      "ep": 37,
+      "repeat": 3,
+      "mapId": "serpentine",
+      "seed": 1207,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 5.852,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 53,
+        "6": 21
+      }
+    },
+    {
+      "ep": 38,
+      "repeat": 3,
+      "mapId": "siege",
+      "seed": 1307,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.175,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 53,
+        "6": 25
+      }
+    },
+    {
+      "ep": 39,
+      "repeat": 3,
+      "mapId": "spiral",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.962,
+      "steps": 84,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 58,
+        "6": 25,
+        "1": 1
+      }
+    },
+    {
+      "ep": 40,
+      "repeat": 3,
+      "mapId": "crossroads",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 6.331,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 20
+      }
+    },
+    {
+      "ep": 41,
+      "repeat": 3,
+      "mapId": "fortress",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 12,
+      "totalReward": 6.247,
+      "steps": 53,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 41,
+        "6": 12
+      }
+    },
+    {
+      "ep": 42,
+      "repeat": 3,
+      "mapId": "gauntlet",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 43,
+      "repeat": 3,
+      "mapId": "islands",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 5.598,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 20
+      }
+    },
+    {
+      "ep": 44,
+      "repeat": 3,
+      "mapId": "plains",
+      "seed": 1907,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.161,
+      "steps": 64,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 22
+      }
+    },
+    {
+      "ep": 45,
+      "repeat": 3,
+      "mapId": "serpentine",
+      "seed": 2007,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.993,
+      "steps": 86,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 60,
+        "6": 26
+      }
+    },
+    {
+      "ep": 46,
+      "repeat": 3,
+      "mapId": "siege",
+      "seed": 2107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.193,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 22
+      }
+    },
+    {
+      "ep": 47,
+      "repeat": 3,
+      "mapId": "spiral",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 19,
+      "totalReward": 5.322,
+      "steps": 90,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 70,
+        "6": 20
+      }
+    },
+    {
+      "ep": 48,
+      "repeat": 3,
+      "mapId": "crossroads",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 3.017,
+      "steps": 63,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 16
+      }
+    },
+    {
+      "ep": 49,
+      "repeat": 3,
+      "mapId": "fortress",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 9.722,
+      "steps": 39,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 10
+      }
+    },
+    {
+      "ep": 50,
+      "repeat": 3,
+      "mapId": "gauntlet",
+      "seed": 7,
+      "won": false,
+      "waveReached": 4,
+      "totalReward": -8.61,
+      "steps": 6,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 2,
+        "6": 4
+      }
+    },
+    {
+      "ep": 51,
+      "repeat": 3,
+      "mapId": "islands",
+      "seed": 107,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 10.252,
+      "steps": 79,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 54,
+        "6": 25
+      }
+    },
+    {
+      "ep": 52,
+      "repeat": 3,
+      "mapId": "plains",
+      "seed": 207,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 4.165,
+      "steps": 60,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 21
+      }
+    },
+    {
+      "ep": 53,
+      "repeat": 3,
+      "mapId": "serpentine",
+      "seed": 307,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 15.344,
+      "steps": 84,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 57,
+        "6": 26,
+        "1": 1
+      }
+    },
+    {
+      "ep": 54,
+      "repeat": 3,
+      "mapId": "siege",
+      "seed": 407,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 2.661,
+      "steps": 55,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 36,
+        "6": 18,
+        "1": 1
+      }
+    },
+    {
+      "ep": 55,
+      "repeat": 3,
+      "mapId": "spiral",
+      "seed": 507,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 5.095,
+      "steps": 62,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 16
+      }
+    },
+    {
+      "ep": 56,
+      "repeat": 3,
+      "mapId": "crossroads",
+      "seed": 607,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": 0.955,
+      "steps": 63,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 14
+      }
+    },
+    {
+      "ep": 57,
+      "repeat": 3,
+      "mapId": "fortress",
+      "seed": 707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 7.322,
+      "steps": 36,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 26,
+        "6": 10
+      }
+    },
+    {
+      "ep": 58,
+      "repeat": 3,
+      "mapId": "gauntlet",
+      "seed": 807,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 59,
+      "repeat": 3,
+      "mapId": "islands",
+      "seed": 907,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.994,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 25
+      }
+    },
+    {
+      "ep": 60,
+      "repeat": 3,
+      "mapId": "plains",
+      "seed": 1007,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.192,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 25
+      }
+    },
+    {
+      "ep": 61,
+      "repeat": 3,
+      "mapId": "serpentine",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.451,
+      "steps": 79,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 57,
+        "6": 22
+      }
+    },
+    {
+      "ep": 62,
+      "repeat": 3,
+      "mapId": "siege",
+      "seed": 1207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.381,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 54,
+        "6": 22
+      }
+    },
+    {
+      "ep": 63,
+      "repeat": 3,
+      "mapId": "spiral",
+      "seed": 1307,
+      "won": false,
+      "waveReached": 6,
+      "totalReward": -2.722,
+      "steps": 29,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 23,
+        "6": 6
+      }
+    },
+    {
+      "ep": 64,
+      "repeat": 3,
+      "mapId": "crossroads",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 7.829,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 20
+      }
+    },
+    {
+      "ep": 65,
+      "repeat": 3,
+      "mapId": "fortress",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 10.616,
+      "steps": 42,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 10
+      }
+    },
+    {
+      "ep": 66,
+      "repeat": 3,
+      "mapId": "gauntlet",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.61,
+      "steps": 5,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 2,
+        "6": 3
+      }
+    },
+    {
+      "ep": 67,
+      "repeat": 3,
+      "mapId": "islands",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.774,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 22
+      }
+    },
+    {
+      "ep": 68,
+      "repeat": 3,
+      "mapId": "plains",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.832,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 22
+      }
+    },
+    {
+      "ep": 69,
+      "repeat": 3,
+      "mapId": "serpentine",
+      "seed": 1907,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 5.763,
+      "steps": 88,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 68,
+        "6": 20
+      }
+    },
+    {
+      "ep": 70,
+      "repeat": 3,
+      "mapId": "siege",
+      "seed": 2007,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.721,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 22
+      }
+    },
+    {
+      "ep": 71,
+      "repeat": 3,
+      "mapId": "spiral",
+      "seed": 2107,
+      "won": false,
+      "waveReached": 13,
+      "totalReward": -1.045,
+      "steps": 47,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 13
+      }
+    },
+    {
+      "ep": 72,
+      "repeat": 3,
+      "mapId": "crossroads",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 4.981,
+      "steps": 68,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 18
+      }
+    },
+    {
+      "ep": 73,
+      "repeat": 3,
+      "mapId": "fortress",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 10.662,
+      "steps": 38,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 10
+      }
+    },
+    {
+      "ep": 74,
+      "repeat": 3,
+      "mapId": "gauntlet",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 5,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 4
+      }
+    },
+    {
+      "ep": 75,
+      "repeat": 3,
+      "mapId": "islands",
+      "seed": 7,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 4.862,
+      "steps": 68,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 20
+      }
+    },
+    {
+      "ep": 76,
+      "repeat": 3,
+      "mapId": "plains",
+      "seed": 107,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.278,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 25
+      }
+    },
+    {
+      "ep": 77,
+      "repeat": 3,
+      "mapId": "serpentine",
+      "seed": 207,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 6.973,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 22,
+        "1": 1
+      }
+    },
+    {
+      "ep": 78,
+      "repeat": 3,
+      "mapId": "siege",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.698,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 22
+      }
+    },
+    {
+      "ep": 79,
+      "repeat": 3,
+      "mapId": "spiral",
+      "seed": 407,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 3.885,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 17,
+        "1": 1
+      }
+    },
+    {
+      "ep": 0,
+      "repeat": 4,
+      "mapId": "crossroads",
+      "seed": 7,
+      "won": false,
+      "waveReached": 13,
+      "totalReward": 0.147,
+      "steps": 64,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 13
+      }
+    },
+    {
+      "ep": 1,
+      "repeat": 4,
+      "mapId": "fortress",
+      "seed": 107,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 10.479,
+      "steps": 39,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 10
+      }
+    },
+    {
+      "ep": 2,
+      "repeat": 4,
+      "mapId": "gauntlet",
+      "seed": 207,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 3,
+      "repeat": 4,
+      "mapId": "islands",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.918,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 22
+      }
+    },
+    {
+      "ep": 4,
+      "repeat": 4,
+      "mapId": "plains",
+      "seed": 407,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.255,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 54,
+        "6": 26
+      }
+    },
+    {
+      "ep": 5,
+      "repeat": 4,
+      "mapId": "serpentine",
+      "seed": 507,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.344,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 22
+      }
+    },
+    {
+      "ep": 6,
+      "repeat": 4,
+      "mapId": "siege",
+      "seed": 607,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": -0.222,
+      "steps": 51,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 35,
+        "6": 16
+      }
+    },
+    {
+      "ep": 7,
+      "repeat": 4,
+      "mapId": "spiral",
+      "seed": 707,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 6.153,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 53,
+        "6": 21
+      }
+    },
+    {
+      "ep": 8,
+      "repeat": 4,
+      "mapId": "crossroads",
+      "seed": 807,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": -0.084,
+      "steps": 57,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 43,
+        "6": 14
+      }
+    },
+    {
+      "ep": 9,
+      "repeat": 4,
+      "mapId": "fortress",
+      "seed": 907,
+      "won": false,
+      "waveReached": 8,
+      "totalReward": -3.172,
+      "steps": 28,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 20,
+        "6": 8
+      }
+    },
+    {
+      "ep": 10,
+      "repeat": 4,
+      "mapId": "gauntlet",
+      "seed": 1007,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 11,
+      "repeat": 4,
+      "mapId": "islands",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 9.814,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 44,
+        "6": 25
+      }
+    },
+    {
+      "ep": 12,
+      "repeat": 4,
+      "mapId": "plains",
+      "seed": 1207,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 7.743,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 53,
+        "6": 25
+      }
+    },
+    {
+      "ep": 13,
+      "repeat": 4,
+      "mapId": "serpentine",
+      "seed": 1307,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 10.305,
+      "steps": 89,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 63,
+        "6": 26
+      }
+    },
+    {
+      "ep": 14,
+      "repeat": 4,
+      "mapId": "siege",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 5.218,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 57,
+        "6": 21
+      }
+    },
+    {
+      "ep": 15,
+      "repeat": 4,
+      "mapId": "spiral",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 7,
+      "totalReward": -2.861,
+      "steps": 31,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 24,
+        "6": 7
+      }
+    },
+    {
+      "ep": 16,
+      "repeat": 4,
+      "mapId": "crossroads",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 1.821,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 51,
+        "6": 16
+      }
+    },
+    {
+      "ep": 17,
+      "repeat": 4,
+      "mapId": "fortress",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 6.869,
+      "steps": 35,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 25,
+        "6": 10
+      }
+    },
+    {
+      "ep": 18,
+      "repeat": 4,
+      "mapId": "gauntlet",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -7.645,
+      "steps": 5,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 2,
+        "6": 3
+      }
+    },
+    {
+      "ep": 19,
+      "repeat": 4,
+      "mapId": "islands",
+      "seed": 1907,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.709,
+      "steps": 66,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 44,
+        "6": 22
+      }
+    },
+    {
+      "ep": 20,
+      "repeat": 4,
+      "mapId": "plains",
+      "seed": 2007,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 10.965,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 26
+      }
+    },
+    {
+      "ep": 21,
+      "repeat": 4,
+      "mapId": "serpentine",
+      "seed": 2107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.198,
+      "steps": 86,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 64,
+        "6": 22
+      }
+    },
+    {
+      "ep": 22,
+      "repeat": 4,
+      "mapId": "siege",
+      "seed": 2207,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 10.269,
+      "steps": 81,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 26
+      }
+    },
+    {
+      "ep": 23,
+      "repeat": 4,
+      "mapId": "spiral",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": -3.174,
+      "steps": 39,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 29,
+        "6": 10
+      }
+    },
+    {
+      "ep": 24,
+      "repeat": 4,
+      "mapId": "crossroads",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 5.195,
+      "steps": 65,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 17
+      }
+    },
+    {
+      "ep": 25,
+      "repeat": 4,
+      "mapId": "fortress",
+      "seed": 7,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 9.791,
+      "steps": 54,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 39,
+        "6": 15
+      }
+    },
+    {
+      "ep": 26,
+      "repeat": 4,
+      "mapId": "gauntlet",
+      "seed": 107,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 27,
+      "repeat": 4,
+      "mapId": "islands",
+      "seed": 207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.845,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 23
+      }
+    },
+    {
+      "ep": 28,
+      "repeat": 4,
+      "mapId": "plains",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.104,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 22
+      }
+    },
+    {
+      "ep": 29,
+      "repeat": 4,
+      "mapId": "serpentine",
+      "seed": 407,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 10.676,
+      "steps": 88,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 60,
+        "6": 26,
+        "1": 2
+      }
+    },
+    {
+      "ep": 30,
+      "repeat": 4,
+      "mapId": "siege",
+      "seed": 507,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.633,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 53,
+        "6": 22
+      }
+    },
+    {
+      "ep": 31,
+      "repeat": 4,
+      "mapId": "spiral",
+      "seed": 607,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 0.541,
+      "steps": 63,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 45,
+        "6": 18
+      }
+    },
+    {
+      "ep": 32,
+      "repeat": 4,
+      "mapId": "crossroads",
+      "seed": 707,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 4.373,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 17
+      }
+    },
+    {
+      "ep": 33,
+      "repeat": 4,
+      "mapId": "fortress",
+      "seed": 807,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -6.59,
+      "steps": 10,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 5,
+        "6": 5
+      }
+    },
+    {
+      "ep": 34,
+      "repeat": 4,
+      "mapId": "gauntlet",
+      "seed": 907,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 35,
+      "repeat": 4,
+      "mapId": "islands",
+      "seed": 1007,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 6.556,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 21
+      }
+    },
+    {
+      "ep": 36,
+      "repeat": 4,
+      "mapId": "plains",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 7.609,
+      "steps": 68,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 21
+      }
+    },
+    {
+      "ep": 37,
+      "repeat": 4,
+      "mapId": "serpentine",
+      "seed": 1207,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 9.211,
+      "steps": 82,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 55,
+        "6": 26,
+        "1": 1
+      }
+    },
+    {
+      "ep": 38,
+      "repeat": 4,
+      "mapId": "siege",
+      "seed": 1307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.536,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 22
+      }
+    },
+    {
+      "ep": 39,
+      "repeat": 4,
+      "mapId": "spiral",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 6.159,
+      "steps": 67,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 20,
+        "1": 1
+      }
+    },
+    {
+      "ep": 40,
+      "repeat": 4,
+      "mapId": "crossroads",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 0.989,
+      "steps": 57,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 41,
+        "6": 16
+      }
+    },
+    {
+      "ep": 41,
+      "repeat": 4,
+      "mapId": "fortress",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 8.513,
+      "steps": 38,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 28,
+        "6": 10
+      }
+    },
+    {
+      "ep": 42,
+      "repeat": 4,
+      "mapId": "gauntlet",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 43,
+      "repeat": 4,
+      "mapId": "islands",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 4.886,
+      "steps": 69,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 20,
+        "1": 2
+      }
+    },
+    {
+      "ep": 44,
+      "repeat": 4,
+      "mapId": "plains",
+      "seed": 1907,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.857,
+      "steps": 63,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 41,
+        "6": 22
+      }
+    },
+    {
+      "ep": 45,
+      "repeat": 4,
+      "mapId": "serpentine",
+      "seed": 2007,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 12.97,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 28
+      }
+    },
+    {
+      "ep": 46,
+      "repeat": 4,
+      "mapId": "siege",
+      "seed": 2107,
+      "won": false,
+      "waveReached": 25,
+      "totalReward": 8.052,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 25
+      }
+    },
+    {
+      "ep": 47,
+      "repeat": 4,
+      "mapId": "spiral",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": -3.398,
+      "steps": 43,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 34,
+        "6": 9
+      }
+    },
+    {
+      "ep": 48,
+      "repeat": 4,
+      "mapId": "crossroads",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 6.557,
+      "steps": 64,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 16
+      }
+    },
+    {
+      "ep": 49,
+      "repeat": 4,
+      "mapId": "fortress",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 9.447,
+      "steps": 41,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 10
+      }
+    },
+    {
+      "ep": 50,
+      "repeat": 4,
+      "mapId": "gauntlet",
+      "seed": 7,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.315,
+      "steps": 5,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 2,
+        "6": 3
+      }
+    },
+    {
+      "ep": 51,
+      "repeat": 4,
+      "mapId": "islands",
+      "seed": 107,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.993,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 49,
+        "6": 22
+      }
+    },
+    {
+      "ep": 52,
+      "repeat": 4,
+      "mapId": "plains",
+      "seed": 207,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 10.105,
+      "steps": 76,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 26
+      }
+    },
+    {
+      "ep": 53,
+      "repeat": 4,
+      "mapId": "serpentine",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.984,
+      "steps": 78,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 56,
+        "6": 22
+      }
+    },
+    {
+      "ep": 54,
+      "repeat": 4,
+      "mapId": "siege",
+      "seed": 407,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.819,
+      "steps": 62,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 22
+      }
+    },
+    {
+      "ep": 55,
+      "repeat": 4,
+      "mapId": "spiral",
+      "seed": 507,
+      "won": false,
+      "waveReached": 15,
+      "totalReward": 0.444,
+      "steps": 53,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 37,
+        "6": 15,
+        "1": 1
+      }
+    },
+    {
+      "ep": 56,
+      "repeat": 4,
+      "mapId": "crossroads",
+      "seed": 607,
+      "won": false,
+      "waveReached": 16,
+      "totalReward": 2.965,
+      "steps": 66,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 16
+      }
+    },
+    {
+      "ep": 57,
+      "repeat": 4,
+      "mapId": "fortress",
+      "seed": 707,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 14.168,
+      "steps": 65,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 47,
+        "6": 18
+      }
+    },
+    {
+      "ep": 58,
+      "repeat": 4,
+      "mapId": "gauntlet",
+      "seed": 807,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 59,
+      "repeat": 4,
+      "mapId": "islands",
+      "seed": 907,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.612,
+      "steps": 68,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 46,
+        "6": 22
+      }
+    },
+    {
+      "ep": 60,
+      "repeat": 4,
+      "mapId": "plains",
+      "seed": 1007,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 13.406,
+      "steps": 80,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 53,
+        "6": 27
+      }
+    },
+    {
+      "ep": 61,
+      "repeat": 4,
+      "mapId": "serpentine",
+      "seed": 1107,
+      "won": false,
+      "waveReached": 20,
+      "totalReward": 3.579,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 50,
+        "6": 20
+      }
+    },
+    {
+      "ep": 62,
+      "repeat": 4,
+      "mapId": "siege",
+      "seed": 1207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.294,
+      "steps": 74,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 52,
+        "6": 22
+      }
+    },
+    {
+      "ep": 63,
+      "repeat": 4,
+      "mapId": "spiral",
+      "seed": 1307,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 13.115,
+      "steps": 92,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 66,
+        "6": 26
+      }
+    },
+    {
+      "ep": 64,
+      "repeat": 4,
+      "mapId": "crossroads",
+      "seed": 1407,
+      "won": false,
+      "waveReached": 17,
+      "totalReward": 3.253,
+      "steps": 71,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 54,
+        "6": 17
+      }
+    },
+    {
+      "ep": 65,
+      "repeat": 4,
+      "mapId": "fortress",
+      "seed": 1507,
+      "won": false,
+      "waveReached": 10,
+      "totalReward": 11.409,
+      "steps": 42,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 32,
+        "6": 10
+      }
+    },
+    {
+      "ep": 66,
+      "repeat": 4,
+      "mapId": "gauntlet",
+      "seed": 1607,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 4,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 3
+      }
+    },
+    {
+      "ep": 67,
+      "repeat": 4,
+      "mapId": "islands",
+      "seed": 1707,
+      "won": false,
+      "waveReached": 18,
+      "totalReward": 2.878,
+      "steps": 60,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 18
+      }
+    },
+    {
+      "ep": 68,
+      "repeat": 4,
+      "mapId": "plains",
+      "seed": 1807,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 8.119,
+      "steps": 64,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 42,
+        "6": 22
+      }
+    },
+    {
+      "ep": 69,
+      "repeat": 4,
+      "mapId": "serpentine",
+      "seed": 1907,
+      "won": true,
+      "waveReached": 25,
+      "totalReward": 13.475,
+      "steps": 84,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 58,
+        "6": 26
+      }
+    },
+    {
+      "ep": 70,
+      "repeat": 4,
+      "mapId": "siege",
+      "seed": 2007,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.21,
+      "steps": 70,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 22
+      }
+    },
+    {
+      "ep": 71,
+      "repeat": 4,
+      "mapId": "spiral",
+      "seed": 2107,
+      "won": false,
+      "waveReached": 9,
+      "totalReward": 0.689,
+      "steps": 40,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 31,
+        "6": 9
+      }
+    },
+    {
+      "ep": 72,
+      "repeat": 4,
+      "mapId": "crossroads",
+      "seed": 2207,
+      "won": false,
+      "waveReached": 19,
+      "totalReward": 4.822,
+      "steps": 77,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 58,
+        "6": 19
+      }
+    },
+    {
+      "ep": 73,
+      "repeat": 4,
+      "mapId": "fortress",
+      "seed": 2307,
+      "won": false,
+      "waveReached": 5,
+      "totalReward": -4.868,
+      "steps": 13,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 8,
+        "6": 5
+      }
+    },
+    {
+      "ep": 74,
+      "repeat": 4,
+      "mapId": "gauntlet",
+      "seed": 2407,
+      "won": false,
+      "waveReached": 3,
+      "totalReward": -6.94,
+      "steps": 5,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 1,
+        "6": 4
+      }
+    },
+    {
+      "ep": 75,
+      "repeat": 4,
+      "mapId": "islands",
+      "seed": 7,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 5.329,
+      "steps": 62,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 40,
+        "6": 22
+      }
+    },
+    {
+      "ep": 76,
+      "repeat": 4,
+      "mapId": "plains",
+      "seed": 107,
+      "won": false,
+      "waveReached": 21,
+      "totalReward": 5.846,
+      "steps": 75,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 54,
+        "6": 21
+      }
+    },
+    {
+      "ep": 77,
+      "repeat": 4,
+      "mapId": "serpentine",
+      "seed": 207,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 7.642,
+      "steps": 101,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 79,
+        "6": 22
+      }
+    },
+    {
+      "ep": 78,
+      "repeat": 4,
+      "mapId": "siege",
+      "seed": 307,
+      "won": false,
+      "waveReached": 22,
+      "totalReward": 6.993,
+      "steps": 72,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 48,
+        "6": 22,
+        "1": 2
+      }
+    },
+    {
+      "ep": 79,
+      "repeat": 4,
+      "mapId": "spiral",
+      "seed": 407,
+      "won": false,
+      "waveReached": 14,
+      "totalReward": 0.809,
+      "steps": 58,
+      "downgradedActions": 0,
+      "kinds": {
+        "0": 44,
+        "6": 14
+      }
+    }
+  ],
+  "seeds": [
+    7,
+    107,
+    207,
+    307,
+    407,
+    507,
+    607,
+    707,
+    807,
+    907,
+    1007,
+    1107,
+    1207,
+    1307,
+    1407,
+    1507,
+    1607,
+    1707,
+    1807,
+    1907,
+    2007,
+    2107,
+    2207,
+    2307,
+    2407
+  ]
+}

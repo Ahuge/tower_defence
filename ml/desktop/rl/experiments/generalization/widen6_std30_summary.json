@@ -1,0 +1,134 @@
+[
+  {
+    "faction": "arcane",
+    "kind": "base",
+    "wins": 1,
+    "avg_wave": 26.21
+  },
+  {
+    "faction": "arcane",
+    "kind": "w6",
+    "wins": 1,
+    "avg_wave": 26.21
+  },
+  {
+    "faction": "mechanical",
+    "kind": "base",
+    "wins": 20,
+    "avg_wave": 22.32
+  },
+  {
+    "faction": "mechanical",
+    "kind": "w6",
+    "wins": 10,
+    "avg_wave": 21.69
+  },
+  {
+    "faction": "nature",
+    "kind": "base",
+    "wins": 0,
+    "avg_wave": 15.34
+  },
+  {
+    "faction": "nature",
+    "kind": "w6",
+    "wins": 0,
+    "avg_wave": 15.34
+  },
+  {
+    "faction": "void",
+    "kind": "base",
+    "wins": 29,
+    "avg_wave": 25.98
+  },
+  {
+    "faction": "void",
+    "kind": "w6",
+    "wins": 29,
+    "avg_wave": 25.98
+  },
+  {
+    "faction": "military",
+    "kind": "base",
+    "wins": 20,
+    "avg_wave": 13.49
+  },
+  {
+    "faction": "military",
+    "kind": "w6",
+    "wins": 20,
+    "avg_wave": 12.76
+  },
+  {
+    "faction": "aliens",
+    "kind": "base",
+    "wins": 0,
+    "avg_wave": 11.94
+  },
+  {
+    "faction": "aliens",
+    "kind": "w6",
+    "wins": 0,
+    "avg_wave": 11.94
+  },
+  {
+    "faction": "cypherpunk",
+    "kind": "base",
+    "wins": 0,
+    "avg_wave": 22.51
+  },
+  {
+    "faction": "cypherpunk",
+    "kind": "w6",
+    "wins": 0,
+    "avg_wave": 22.51
+  },
+  {
+    "faction": "infernal",
+    "kind": "base",
+    "wins": 36,
+    "avg_wave": 27.07
+  },
+  {
+    "faction": "infernal",
+    "kind": "w6",
+    "wins": 36,
+    "avg_wave": 27.07
+  },
+  {
+    "faction": "celestial",
+    "kind": "base",
+    "wins": 0,
+    "avg_wave": 22.5
+  },
+  {
+    "faction": "celestial",
+    "kind": "w6",
+    "wins": 0,
+    "avg_wave": 22.5
+  },
+  {
+    "faction": "psionic",
+    "kind": "base",
+    "wins": 6,
+    "avg_wave": 18.77
+  },
+  {
+    "faction": "psionic",
+    "kind": "w6",
+    "wins": 0,
+    "avg_wave": 18.38
+  },
+  {
+    "faction": "harmonic",
+    "kind": "base",
+    "wins": 43,
+    "avg_wave": 20.44
+  },
+  {
+    "faction": "harmonic",
+    "kind": "w6",
+    "wins": 49,
+    "avg_wave": 20.62
+  }
+]

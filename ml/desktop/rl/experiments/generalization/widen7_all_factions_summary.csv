@@ -1,0 +1,12 @@
+faction,widen7_dev_best,guardrail,fresh_delta,fresh_ci95,std_wins,std_avg_wave,decision
+arcane,22.73,restored baseline (iter10 guard wins0<1),0.00,0.00,1->1,26.21->26.21,keep baseline
+mechanical,18.4,pass (iter5 rejected; iter10 passed),+2.17,0.76,20->22,22.32->22.51,ADOPT widen7
+nature,12.6,pass,+0.54,0.41,0->0,15.34->15.60,ADOPT widen7 (modest)
+void,39.45,restored baseline (iter5/10 lower endless),0.00,0.00,29->29,25.98->25.98,keep baseline
+military,15.8,pass,+1.36,1.99,20->20,13.49->13.31,hold (n.s.; widen6 stronger but guard issue)
+aliens,13.79,restored baseline (iter10 lower endless),0.00,0.00,0->0,11.94->11.94,keep baseline
+cypherpunk,23.76,restored baseline (iter10 lower endless),0.00,0.00,0->0,22.51->22.51,keep baseline
+infernal,31.2,"pass; std wins improved, avg wave -1.04",+8.30,2.81,36->40,27.07->26.04,ADOPT widen7 (large endless; std wins improved)
+celestial,20.8,pass,+0.10,0.08,0->0,22.50->22.40,hold (negligible/mixed)
+psionic,17.31,restored baseline (iter5/10 guard wins0<6),0.00,0.00,6->6,18.77->18.77,keep baseline (widen still fails guard)
+harmonic,32.1,pass,+0.82,0.49,43->46,20.44->20.48,"widen6 better (+1.30 fresh, 43->49 std): keep widen6"

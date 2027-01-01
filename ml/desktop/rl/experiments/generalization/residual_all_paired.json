@@ -1,0 +1,112 @@
+[
+  {
+    "faction": "arcane",
+    "base": 22.73,
+    "res": 22.73,
+    "delta": 0.0,
+    "ci95": 0.0,
+    "better": 0,
+    "worse": 0,
+    "tie": 80
+  },
+  {
+    "faction": "mechanical",
+    "base": 16.65,
+    "res": 16.79,
+    "delta": 0.14,
+    "ci95": 0.42,
+    "better": 14,
+    "worse": 22,
+    "tie": 44
+  },
+  {
+    "faction": "nature",
+    "base": 12.38,
+    "res": 12.38,
+    "delta": 0.0,
+    "ci95": 0.0,
+    "better": 0,
+    "worse": 0,
+    "tie": 80
+  },
+  {
+    "faction": "void",
+    "base": 39.45,
+    "res": 39.51,
+    "delta": 0.06,
+    "ci95": 2.12,
+    "better": 20,
+    "worse": 17,
+    "tie": 43
+  },
+  {
+    "faction": "military",
+    "base": 15.53,
+    "res": 15.53,
+    "delta": 0.0,
+    "ci95": 0.0,
+    "better": 0,
+    "worse": 0,
+    "tie": 80
+  },
+  {
+    "faction": "aliens",
+    "base": 13.79,
+    "res": 13.84,
+    "delta": 0.05,
+    "ci95": 0.33,
+    "better": 12,
+    "worse": 8,
+    "tie": 60
+  },
+  {
+    "faction": "cypherpunk",
+    "base": 23.76,
+    "res": 23.99,
+    "delta": 0.23,
+    "ci95": 0.52,
+    "better": 5,
+    "worse": 15,
+    "tie": 60
+  },
+  {
+    "faction": "infernal",
+    "base": 22.18,
+    "res": 22.43,
+    "delta": 0.25,
+    "ci95": 1.39,
+    "better": 34,
+    "worse": 14,
+    "tie": 32
+  },
+  {
+    "faction": "celestial",
+    "base": 20.77,
+    "res": 21.0,
+    "delta": 0.23,
+    "ci95": 0.13,
+    "better": 10,
+    "worse": 0,
+    "tie": 70
+  },
+  {
+    "faction": "psionic",
+    "base": 17.31,
+    "res": 18.46,
+    "delta": 1.15,
+    "ci95": 0.54,
+    "better": 20,
+    "worse": 3,
+    "tie": 57
+  },
+  {
+    "faction": "harmonic",
+    "base": 31.44,
+    "res": 31.44,
+    "delta": 0.0,
+    "ci95": 0.0,
+    "better": 0,
+    "worse": 0,
+    "tie": 80
+  }
+]

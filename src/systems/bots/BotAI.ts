@@ -6,11 +6,9 @@
  *     human-path TowerManager so all game systems treat bot towers
  *     like any other tower.
  *
- *   - 1v1 Versus (simulated-peer): one driver owns a single bot on
- *     a private grid. Placements synthesize `tower_placed` /
- *     `tower_upgraded` / `tower_sold` messages into the local
- *     VersusManager so the existing 1v1 opponent pipeline
- *     (OpponentSimulation, minimap, send-flow) works unchanged.
+ *   - 1v1 Versus: one driver owns a single bot playing its own real
+ *     game (`CpuBoard`). The board supplies the economy and the tower
+ *     list, so the bot sees exactly what training shows it.
  *
  * Responsibilities (the "hard mechanics" layer):
  *   1. Cheap. Per-frame work is bounded — each bot decides at most
@@ -27,15 +25,17 @@ import { TowerType, getTowerType } from '../../data/TowerTypes';
 import { FactionId, FACTIONS } from '../../data/Factions';
 import { Grid } from '../Grid';
 import { PathPoint } from '../Pathfinding';
+import { WaveDefinition } from '../../data/WaveDefinitions';
 import { EconomyManager } from '../EconomyManager';
 import { EventBus } from '../EventBus';
-import { BotBrain, BotContext, Cell, PlacedTower, createBrain } from './BotBrain';
+import { BotBrain, BotContext, Cell, PlacedTower, OwnedFrontierBuilding, VersusPublicState, createBrain } from './BotBrain';
 // Side-effect imports: register available brains in BRAIN_REGISTRY.
 // New brains need to be imported here (or elsewhere pulled in at
 // module-load time) to surface in lookups.
 import './brains/DumbBrain';
 import './brains/BalancedBrain';
 import './brains/AttackerDefenderBrain';
+import { RLBrain, PolicyWeights } from './brains/RLBrain';
 
 /** One bot slot's per-frame state. */
 interface BotState {
@@ -48,11 +48,15 @@ interface BotState {
    *  Co-op this is the bot's zone; in 1v1 Versus it's every
    *  placeable cell on the CPU's private grid. Pruned lazily. */
   candidateCells: Cell[];
+  /** Every cell the bot was given at the start. */
+  zoneCells: Cell[];
   /** Cheapest tower cost — used as the "is this bot able to spend
    *  at all?" gate before calling the brain. */
   cheapestCost: number;
   /** Time remaining until the next decision attempt, in ms. */
   cooldown: number;
+  /** `fastBuild` brains only: finished building for this phase. */
+  buildDone: boolean;
   /** Towers this bot has successfully placed, for upgrade/sell
    *  scoring. Kept in sync with the scene via the driver's own
    *  placement callback — the scene is not the source of truth. */
@@ -61,6 +65,9 @@ interface BotState {
    *  sends / frontier. Paid out at each `creditWaveClear` on top of
    *  the standard EconomyManager wave-clear bonus. */
   incomeBonus: number;
+  /** Send-only slice of incomeBonus, exposed to structured Versus
+   *  policies so they can learn send ROI without conflating frontier. */
+  sendIncome: number;
   /**
    * Each bot gets its own full EconomyManager + EventBus, identical
    * to what the human player uses. Same class, same subscriptions,
@@ -140,6 +147,9 @@ export type FrontierOptionsSupplier = () => { id: string; cost: number; income: 
 /** Fresh-decide cadence, milliseconds. Kept at 4s per the current
  *  tuning — longer feels passive, shorter feels twitchy. */
 const BASE_COOLDOWN_MS = 4000;
+/** Cadence for `fastBuild` brains: one move per frame, at most 64/s.
+ *  One per frame (never a loop) keeps a long build phase from hitching. */
+const FAST_COOLDOWN_MS = 1000 / 64;
 
 export class BotAI {
   private bots: BotState[] = [];
@@ -152,7 +162,15 @@ export class BotAI {
   private frontierActionCallback: BotFrontierActionCallback | null = null;
   private sendOptionsSupplier: SendOptionsSupplier | null = null;
   private frontierOptionsSupplier: FrontierOptionsSupplier | null = null;
+  private frontierOwnedSupplier: (() => OwnedFrontierBuilding[]) | null = null;
+  private upcomingWavesSupplier: (() => WaveDefinition[]) | null = null;
+  private versusStateSupplier: (() => VersusPublicState | null) | null = null;
   private betweenWavesSupplier: (() => boolean) | null = null;
+  private buildPhaseSupplier: (() => boolean) | null = null;
+  private placedTowersSupplier: (() => PlacedTower[]) | null = null;
+  /** Match-level context passed to brains (map/mode/waveCap). Constant
+   *  for a match; omitted callers leave the state features zeroed. */
+  private matchContext: Pick<BotContext, 'mapId' | 'matchMode' | 'waveCap'> = {};
   /** Suppliers for state that mutates between bot ticks — kept as
    *  closures so the driver doesn't hoard a whole-GameScene reference
    *  (keeps the bot module loosely coupled and easier to test). */
@@ -184,20 +202,40 @@ export class BotAI {
    *  suppliers disables the corresponding decision kind — brains
    *  will see empty `sendOptions` / `frontierOptions` lists and
    *  simply won't pick those decisions. */
+  /** Supply constant match context for horizon/map-conditioned policies. */
+  setMatchContext(ctx: Pick<BotContext, 'mapId' | 'matchMode' | 'waveCap'>): void {
+    this.matchContext = { ...ctx };
+  }
+
   setMetaCallbacks(opts: {
     sendCb?: BotSendCallback | null;
     frontierCb?: BotFrontierCallback | null;
     frontierActionCb?: BotFrontierActionCallback | null;
     sendOpts?: SendOptionsSupplier | null;
     frontierOpts?: FrontierOptionsSupplier | null;
+    frontierOwned?: (() => OwnedFrontierBuilding[]) | null;
+    upcomingWaves?: (() => WaveDefinition[]) | null;
+    versusState?: (() => VersusPublicState | null) | null;
     betweenWaves?: (() => boolean) | null;
+    /** When `fastBuild` brains may build. Defaults to `betweenWaves`; 1v1
+     *  also waits for the bot's own board to clear, so it spends the whole
+     *  wave's gold at once like it does in training. */
+    buildPhase?: (() => boolean) | null;
+    /** The board's own tower list. Needed where towers come and go without
+     *  the bot choosing it (expiry, spawned units) or can share a cell. */
+    placedTowers?: (() => PlacedTower[]) | null;
   }): void {
     if (opts.sendCb !== undefined) this.sendCallback = opts.sendCb;
     if (opts.frontierCb !== undefined) this.frontierCallback = opts.frontierCb;
     if (opts.frontierActionCb !== undefined) this.frontierActionCallback = opts.frontierActionCb;
     if (opts.sendOpts !== undefined) this.sendOptionsSupplier = opts.sendOpts;
     if (opts.frontierOpts !== undefined) this.frontierOptionsSupplier = opts.frontierOpts;
+    if (opts.frontierOwned !== undefined) this.frontierOwnedSupplier = opts.frontierOwned;
+    if (opts.upcomingWaves !== undefined) this.upcomingWavesSupplier = opts.upcomingWaves;
+    if (opts.versusState !== undefined) this.versusStateSupplier = opts.versusState;
     if (opts.betweenWaves !== undefined) this.betweenWavesSupplier = opts.betweenWaves;
+    if (opts.buildPhase !== undefined) this.buildPhaseSupplier = opts.buildPhase;
+    if (opts.placedTowers !== undefined) this.placedTowersSupplier = opts.placedTowers;
   }
 
   /**
@@ -238,6 +276,15 @@ export class BotAI {
     if (bot) bot.incomeBonus += amount;
   }
 
+  /** Send-only income tracking for structured Versus policies. The
+   *  generic incomeBonus remains unchanged for legacy brains. */
+  addSendIncome(playerIndex: number, amount: number): void {
+    const bot = this.bots.find(b => b.playerIndex === playerIndex);
+    if (!bot) return;
+    bot.incomeBonus += amount;
+    bot.sendIncome += amount;
+  }
+
   /** Deposit gold directly into a bot's economy. Used for per-hit
    *  gold bonuses (`gold_on_hit`, `jackpot`) that `TowerManager`
    *  collects off bot-owned towers — these don't go through the
@@ -258,9 +305,14 @@ export class BotAI {
     return m;
   }
 
-  /** Read-only view of this bot's currently-placed towers. Used by
-   *  1v1 Versus to keep OpponentSimulation's grid in sync after
-   *  upgrades/sells. */
+  /** Permanent gold/wave income this bot has bought through sends.
+   *  Frontier income is owned by FrontierManager and reported separately
+   *  by the scene supplier. */
+  getSendIncome(playerIndex: number): number {
+    return this.bots.find(b => b.playerIndex === playerIndex)?.sendIncome ?? 0;
+  }
+
+  /** Read-only view of this bot's currently-placed towers. */
   getPlacedTowers(playerIndex: number): PlacedTower[] {
     const bot = this.bots.find(b => b.playerIndex === playerIndex);
     return bot ? bot.placed.slice() : [];
@@ -268,9 +320,14 @@ export class BotAI {
 
   /** Register a bot slot. `brainId` defaults to 'dumb'; pass a
    *  different id (e.g. 'balanced') to upgrade individual bots
-   *  without touching the driver. Falls back to DumbBrain if the
-   *  id is unknown. */
-  addBot(playerIndex: number, faction: FactionId, zoneCells: Cell[], brainId: string = 'dumb'): void {
+   *  without touching the driver. RL brains use ids `rl-<faction>`
+   *  with the policy weights supplied by the lobby (fetched from
+   *  /rl-policies/). Falls back to DumbBrain if the id is unknown. */
+  addBot(playerIndex: number, faction: FactionId, zoneCells: Cell[], brainId: string = 'dumb',
+         policyJSON?: PolicyWeights | null,
+         /** Play from an existing economy (1v1: the bot's own board, which
+          *  also pays it) instead of a private one. */
+         wallet?: { events: EventBus; economy: EconomyManager }): void {
     const factionDef = FACTIONS[faction];
     if (!factionDef) return;
 
@@ -280,7 +337,27 @@ export class BotAI {
       .sort((a, b) => a.cost - b.cost);
     if (pool.length === 0) return;
 
-    const brain = createBrain(brainId) ?? createBrain('dumb');
+    let brain: BotBrain | null;
+    if (brainId.startsWith('rl-')) {
+      // RL policy brain: samples its moves (no trajectory recording).
+      // Sampling wins clearly more than argmax on the 800-game hard
+      // protocol (Arcane 75% -> 83%, Mechanical 21% -> 35%; see the RL
+      // README). It draws from a private RNG so it never consumes the
+      // match's shared game RNG (Versus mirrors waves from a shared seed).
+      // Placement uses the imitation scorer preloaded by the lobby
+      // (scorerModelLoader) when available, else the heuristic scorer.
+      // Schema-2 policies (see rlPolicyFiles) bring their own
+      // temperature and disabled kinds in their `play` block.
+      brain = new RLBrain({
+        faction,
+        policyJSON: policyJSON ?? undefined,
+        deterministic: false,
+        policySeed: Math.floor(Math.random() * 0x7fffffff),
+        recordTrajectory: false,
+      });
+    } else {
+      brain = createBrain(brainId) ?? createBrain('dumb');
+    }
     if (!brain) return; // should never hit — 'dumb' is always registered.
 
     // Each bot spins up its own EventBus + EconomyManager. The
@@ -288,8 +365,9 @@ export class BotAI {
     // 'waveStarted' on its own bus — identical to the human's
     // economy wiring — so adding a new economy event type applies
     // uniformly to both players.
-    const events = new EventBus();
-    const economy = new EconomyManager(events);
+    const events = wallet?.events ?? new EventBus();
+    const economy = wallet?.economy ?? new EconomyManager(events);
+    economy.captured = false;
 
     const state: BotState = {
       playerIndex,
@@ -297,11 +375,14 @@ export class BotAI {
       brain,
       towerPool: pool,
       candidateCells: zoneCells.slice(),
+      zoneCells: zoneCells.slice(),
       cheapestCost: pool[0].cost,
       // Stagger initial cooldowns so bots don't all fire on frame 1.
-      cooldown: Math.random() * BASE_COOLDOWN_MS,
+      cooldown: brain.fastBuild ? 0 : Math.random() * BASE_COOLDOWN_MS,
+      buildDone: false,
       placed: [],
       incomeBonus: 0,
+      sendIncome: 0,
       events,
       economy,
     };
@@ -334,13 +415,24 @@ export class BotAI {
     this.cellsDirty = true;
   }
 
+  /** True once this bot has nothing more to do before the next wave.
+   *  Bots on the slow cadence never hold a wave up. */
+  isReadyForWave(playerIndex: number): boolean {
+    const bot = this.bots.find(b => b.playerIndex === playerIndex);
+    return !bot?.brain.fastBuild || bot.buildDone;
+  }
+
   /** Per-frame tick. `delta` is milliseconds since last frame. */
   tick(delta: number): void {
     if (this.bots.length === 0) return;
 
     if (this.cellsDirty) {
       for (const b of this.bots) {
-        b.candidateCells = b.candidateCells.filter(c => this.grid.canPlaceTower(c.col, c.row));
+        // With a board supplying the towers, start again from the whole zone:
+        // sold and expired towers free their cells, and mobile units never
+        // used one up.
+        const from = this.placedTowersSupplier ? b.zoneCells : b.candidateCells;
+        b.candidateCells = from.filter(c => this.grid.canPlaceTower(c.col, c.row));
       }
       this.cellsDirty = false;
     }
@@ -349,15 +441,25 @@ export class BotAI {
     const lives = this.getLives();
 
     for (const b of this.bots) {
+      const fast = b.brain.fastBuild === true;
+      if (fast) {
+        const building = (this.buildPhaseSupplier ?? this.betweenWavesSupplier)?.() ?? false;
+        if (!building) { b.buildDone = false; continue; }
+        if (b.buildDone) continue;
+      }
       b.cooldown -= delta;
       if (b.cooldown > 0) continue;
-      b.cooldown += BASE_COOLDOWN_MS;
+      b.cooldown = fast ? FAST_COOLDOWN_MS : b.cooldown + BASE_COOLDOWN_MS;
+      // A skip or a move that can't be carried out ends the phase, as in
+      // HeadlessMatch; every move that goes through re-opens it below.
+      b.buildDone = true;
 
       // Read from the bot's own EconomyManager — same source of
       // truth as b.economy.spend() below, so there's never any
       // divergence between "what the brain sees as budget" and
       // "what we can actually spend".
       const budget = b.economy.gold;
+      if (this.placedTowersSupplier) b.placed = this.placedTowersSupplier();
 
       const sendOptions = this.sendOptionsSupplier?.() ?? [];
       const frontierOptions = this.frontierOptionsSupplier?.() ?? [];
@@ -393,7 +495,11 @@ export class BotAI {
         placedTowers: b.placed.slice(),
         sendOptions,
         frontierOptions,
+        frontierOwned: this.frontierOwnedSupplier?.() ?? [],
+        upcomingWaves: this.upcomingWavesSupplier?.() ?? [],
+        versus: this.versusStateSupplier?.() ?? undefined,
         betweenWaves,
+        ...this.matchContext,
       };
 
       const decision = b.brain.decide(ctx);
@@ -421,6 +527,7 @@ export class BotAI {
               sellValue: result.sellValue,
             });
             this.cellsDirty = true;
+            b.buildDone = false;
           } else {
             b.economy.addGold(cost);
           }
@@ -448,6 +555,7 @@ export class BotAI {
             owned.upgradeBranches = result.upgradeBranches ?? [];
             owned.branchUpgradeCosts = result.branchUpgradeCosts ?? {};
             owned.sellValue = result.sellValue;
+            b.buildDone = false;
           } else {
             b.economy.addGold(spent);
           }
@@ -464,6 +572,7 @@ export class BotAI {
           b.placed.splice(idx, 1);
           // The cell may now be placeable again on the next tick.
           this.cellsDirty = true;
+          b.buildDone = false;
           break;
         }
 
@@ -473,7 +582,8 @@ export class BotAI {
           if (!opt || !opt.unlocked || opt.cost > budget) continue;
           if (!b.economy.spend(opt.cost)) continue;
           const ok = this.sendCallback(b.playerIndex, opt.id, opt.cost, opt.income);
-          if (!ok) b.economy.addGold(opt.cost);
+          if (ok) b.buildDone = false;
+          else b.economy.addGold(opt.cost);
           break;
         }
 
@@ -483,7 +593,8 @@ export class BotAI {
           if (!opt || opt.cost > budget) continue;
           if (!b.economy.spend(opt.cost)) continue;
           const ok = this.frontierCallback(b.playerIndex, opt.id, opt.cost);
-          if (!ok) b.economy.addGold(opt.cost);
+          if (ok) b.buildDone = false;
+          else b.economy.addGold(opt.cost);
           break;
         }
 
@@ -497,7 +608,7 @@ export class BotAI {
           if (decision.idx !== undefined) target.idx = decision.idx;
           if (decision.defId) target.defId = decision.defId;
           if (target.idx === undefined && !target.defId) continue;
-          this.frontierActionCallback(b.playerIndex, decision.action, target);
+          if (this.frontierActionCallback(b.playerIndex, decision.action, target)) b.buildDone = false;
           break;
         }
 

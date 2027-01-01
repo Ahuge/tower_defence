@@ -1,0 +1,4 @@
+run,guard,dev_endless,fresh_delta,fresh_ci95,std_wins,std_avg_delta,std_avg_ci95,assessment
+military_widen8,0.95 wins/avg,17.6,2.27,1.87,20->20,-0.39,0.14,significant fresh endless gain; standard avg regression
+military_widen8_mixed1:1,0.95 wins/avg,16.0,-0.16,1.21,20->20,-0.21,0.11,no endless gain; std avg regression
+military_widen8_KL0.01,0.95 wins / 0.98 avg,16.0,0.62,0.97,20->20,-0.05,0.07,guard-safe but fresh endless n.s. (+0.62)

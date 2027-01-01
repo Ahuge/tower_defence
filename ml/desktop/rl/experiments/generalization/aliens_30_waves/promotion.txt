@@ -1,0 +1,9 @@
+avg wave shipped -> candidate (delta [95% CI]*, wins); * = CI excludes 0
+
+aliens  (vs policy-shared-s2.json)
+  std20   17.71 ->  18.18  +0.47 [+0.21, +0.81]*  wins 104 -> 134* of 160
+  std30   21.01 ->  26.11  +5.10 [+4.46, +5.75]*  wins 1 -> 98* of 160
+  rstd30  15.11 ->  15.78  +0.66 [+0.04, +1.27]*  wins 0 -> 3 of 160
+  end60   18.99 ->  20.18  +1.19 [+0.44, +1.93]*  wins 0 -> 0 of 160
+  rend60  15.19 ->  15.34  +0.15 [-0.17, +0.46]   wins 0 -> 0 of 160
+  => SHIP  gain: ['std30']  drop: -

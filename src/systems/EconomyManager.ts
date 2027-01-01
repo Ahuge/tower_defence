@@ -11,6 +11,9 @@ export class EconomyManager {
   resources: ResourceManager;
   private events: EventBus;
   private currentWave = 0;
+  /** False for a CPU's economy: its gold must not be recorded as the
+   *  human's when live capture is on. */
+  captured = true;
 
   constructor(events: EventBus, resourceMgr?: ResourceManager) {
     this.events = events;
@@ -29,6 +32,7 @@ export class EconomyManager {
 
     events.on('creepKilled', (_id: number, reward: number) => {
       this.addGold(reward);
+      if (!this.captured) return;
       // Live-capture: track kill income by source
       void import('./learning/LiveCapture').then(m => {
         if (m.isCaptureEnabled()) m.recordIncome('kills', reward);
@@ -37,6 +41,7 @@ export class EconomyManager {
 
     events.on('waveCleared', () => {
       this.addGold(WAVE_CLEAR_BONUS);
+      if (!this.captured) return;
       // Live-capture: track wave-clear bonus
       void import('./learning/LiveCapture').then(m => {
         if (m.isCaptureEnabled()) m.recordIncome('waveBonus', WAVE_CLEAR_BONUS);

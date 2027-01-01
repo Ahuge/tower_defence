@@ -1,0 +1,7 @@
+mechanical-mix30b-std30 96 / 400 24.0 +- 2.1 wave 18.5 {'crossroads': '0/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '0/50', 'plains': '0/50', 'serpentine': '48/50', 'siege': '0/50', 'spiral': '48/50'}
+mechanical-mix30b-std20 249 / 800 31.1 +- 1.6 wave 15.9 {'crossroads': '6/100', 'fortress': '0/100', 'gauntlet': '0/100', 'islands': '11/100', 'plains': '20/100', 'serpentine': '100/100', 'siege': '13/100', 'spiral': '99/100'}
+mechanical-mix30b-random 165 / 400 41.2 +- 2.5 wave 13.6 {'random': '165/400'}
+arcane-mix30b-std30 11 / 400 2.8 +- 0.8 wave 26.3 {'crossroads': '4/50', 'fortress': '0/50', 'gauntlet': '0/50', 'islands': '2/50', 'plains': '3/50', 'serpentine': '2/50', 'siege': '0/50', 'spiral': '0/50'}
+arcane-mix30b-std20 697 / 800 87.1 +- 1.2 wave 18.5 {'crossroads': '100/100', 'fortress': '99/100', 'gauntlet': '0/100', 'islands': '98/100', 'plains': '100/100', 'serpentine': '100/100', 'siege': '100/100', 'spiral': '100/100'}
+arcane-mix30b-random 249 / 400 62.3 +- 2.4 wave 15.9 {'random': '249/400'}
+ALL EVALS DONE

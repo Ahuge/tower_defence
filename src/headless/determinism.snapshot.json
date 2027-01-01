@@ -4,50 +4,50 @@
     "outcome": "win",
     "waveReached": 5,
     "livesRemaining": 18,
-    "goldEarned": 150,
+    "goldEarned": 200,
     "goldSpent": 198,
-    "creepsKilled": 30,
+    "creepsKilled": 40,
     "towersBuilt": 5
   },
   {
     "key": "arcane|normal|balanced|standard|5|1002",
-    "outcome": "win",
+    "outcome": "loss",
     "waveReached": 5,
-    "livesRemaining": 1,
-    "goldEarned": 65,
+    "livesRemaining": 0,
+    "goldEarned": 75,
     "goldSpent": 160,
-    "creepsKilled": 13,
+    "creepsKilled": 15,
     "towersBuilt": 3
   },
   {
     "key": "nature|normal|balanced|standard|5|1003",
-    "outcome": "loss",
+    "outcome": "win",
     "waveReached": 5,
-    "livesRemaining": 0,
-    "goldEarned": 90,
+    "livesRemaining": 13,
+    "goldEarned": 175,
     "goldSpent": 60,
-    "creepsKilled": 18,
+    "creepsKilled": 35,
     "towersBuilt": 2
   },
   {
     "key": "void|normal|balanced|standard|5|1004",
     "outcome": "win",
     "waveReached": 5,
-    "livesRemaining": 13,
-    "goldEarned": 155,
+    "livesRemaining": 12,
+    "goldEarned": 214,
     "goldSpent": 95,
-    "creepsKilled": 25,
+    "creepsKilled": 34,
     "towersBuilt": 4
   },
   {
     "key": "military|normal|balanced|standard|5|4005",
     "outcome": "win",
     "waveReached": 5,
-    "livesRemaining": 11,
-    "goldEarned": 165,
-    "goldSpent": 165,
-    "creepsKilled": 33,
-    "towersBuilt": 3
+    "livesRemaining": 5,
+    "goldEarned": 135,
+    "goldSpent": 125,
+    "creepsKilled": 27,
+    "towersBuilt": 2
   },
   {
     "key": "aliens|normal|balanced|standard|5|1006",
@@ -55,9 +55,9 @@
     "waveReached": 5,
     "livesRemaining": 6,
     "goldEarned": 140,
-    "goldSpent": 177,
+    "goldSpent": 137,
     "creepsKilled": 28,
-    "towersBuilt": 5
+    "towersBuilt": 3
   },
   {
     "key": "cypherpunk|normal|balanced|standard|5|1007",
@@ -74,19 +74,19 @@
     "outcome": "win",
     "waveReached": 5,
     "livesRemaining": 16,
-    "goldEarned": 192,
+    "goldEarned": 262,
     "goldSpent": 191,
-    "creepsKilled": 28,
+    "creepsKilled": 38,
     "towersBuilt": 6
   },
   {
     "key": "celestial|normal|balanced|standard|5|1009",
     "outcome": "win",
     "waveReached": 5,
-    "livesRemaining": 16,
-    "goldEarned": 140,
+    "livesRemaining": 17,
+    "goldEarned": 190,
     "goldSpent": 155,
-    "creepsKilled": 28,
+    "creepsKilled": 38,
     "towersBuilt": 4
   },
   {
@@ -115,18 +115,18 @@
     "waveReached": 5,
     "livesRemaining": 20,
     "goldEarned": 275,
-    "goldSpent": 550,
+    "goldSpent": 425,
     "creepsKilled": 55,
-    "towersBuilt": 22
+    "towersBuilt": 17
   },
   {
     "key": "nature|easy|nature|standard|5|2002",
     "outcome": "win",
     "waveReached": 5,
-    "livesRemaining": 18,
-    "goldEarned": 120,
-    "goldSpent": 337,
-    "creepsKilled": 24,
+    "livesRemaining": 19,
+    "goldEarned": 165,
+    "goldSpent": 342,
+    "creepsKilled": 33,
     "towersBuilt": 10
   },
   {

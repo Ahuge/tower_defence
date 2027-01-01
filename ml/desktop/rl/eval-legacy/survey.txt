@@ -1,0 +1,10 @@
+aliens 69 / 160 43.1 wave 14.2 {'crossroads': '0/20', 'fortress': '0/20', 'gauntlet': '0/20', 'islands': '19/20', 'plains': '18/20', 'serpentine': '19/20', 'siege': '13/20', 'spiral': '0/20'}
+celestial 120 / 160 75.0 wave 18.3 {'crossroads': '20/20', 'fortress': '20/20', 'gauntlet': '0/20', 'islands': '20/20', 'plains': '20/20', 'serpentine': '20/20', 'siege': '20/20', 'spiral': '0/20'}
+cypherpunk 132 / 160 82.5 wave 18.7 {'crossroads': '20/20', 'fortress': '20/20', 'gauntlet': '0/20', 'islands': '15/20', 'plains': '19/20', 'serpentine': '20/20', 'siege': '18/20', 'spiral': '20/20'}
+harmonic 99 / 160 61.9 wave 14.8 {'crossroads': '19/20', 'fortress': '0/20', 'gauntlet': '0/20', 'islands': '20/20', 'plains': '20/20', 'serpentine': '20/20', 'siege': '20/20', 'spiral': '0/20'}
+infernal 98 / 160 61.3 wave 18.5 {'crossroads': '1/20', 'fortress': '0/20', 'gauntlet': '0/20', 'islands': '19/20', 'plains': '20/20', 'serpentine': '20/20', 'siege': '20/20', 'spiral': '18/20'}
+military 27 / 160 16.9 wave 11.2 {'crossroads': '0/20', 'fortress': '0/20', 'gauntlet': '0/20', 'islands': '0/20', 'plains': '0/20', 'serpentine': '20/20', 'siege': '0/20', 'spiral': '7/20'}
+nature 74 / 160 46.2 wave 12.6 {'crossroads': '0/20', 'fortress': '0/20', 'gauntlet': '0/20', 'islands': '16/20', 'plains': '19/20', 'serpentine': '20/20', 'siege': '19/20', 'spiral': '0/20'}
+psionic 122 / 160 76.2 wave 17.7 {'crossroads': '14/20', 'fortress': '18/20', 'gauntlet': '0/20', 'islands': '19/20', 'plains': '20/20', 'serpentine': '20/20', 'siege': '19/20', 'spiral': '12/20'}
+void 134 / 160 83.8 wave 18.6 {'crossroads': '16/20', 'fortress': '20/20', 'gauntlet': '0/20', 'islands': '20/20', 'plains': '20/20', 'serpentine': '19/20', 'siege': '20/20', 'spiral': '19/20'}
+SURVEY DONE
